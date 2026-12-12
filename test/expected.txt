@@ -1,9 +1,9 @@
 load -> 0
 commands registered: 30
-permissions registered: 18
+permissions registered: 19
 event subscriptions: 6
 --- default config.toml ---
-# How many homes a player may set, unless they have essentials.sethome.unlimited.
+# How many homes a player may set, unless they have calcentials.sethome.unlimited.
 max_homes = 3
 # Seconds a teleport request stays open.
 tpa_timeout_seconds = 120

@@ -6,7 +6,7 @@ Messages use Calcite's markup: colours such as `<green>` and `<gold>`, and style
 
 | Option | Default | What it does |
 | --- | --- | --- |
-| `max_homes` | `3` | How many homes a player can set. `essentials.sethome.unlimited` removes the limit. |
+| `max_homes` | `3` | How many homes a player can set. `calcentials.sethome.unlimited` removes the limit. |
 | `tpa_timeout_seconds` | `120` | How long a teleport request stays open. |
 | `spawn_on_first_join` | `true` | Whether new players go to the spawn when they first join. This only works if a spawn is set. |
 | `motd` | two lines | The message of the day, one string for each line. Players see it on join and with `/motd`. |

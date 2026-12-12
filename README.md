@@ -1,4 +1,9 @@
-# Calcentials
+<h1 align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="assets/banner-dark.png">
+    <img src="assets/banner-light.png" alt="Calcentials: essential commands for Calcite servers. /home, /warp, /spawn, /back, /tpa, /kit and /r, over a pixel landscape with a house." width="100%">
+  </picture>
+</h1>
 
 **Calcentials is a set of essential commands for [Calcite](https://calcitemc.com) servers.** It gives you homes, warps, spawn, `/back`, teleport requests, kits and other features that EssentialsX gives Paper servers.
 
@@ -26,7 +31,7 @@ The name is Calcite and Essentials put together. It is one native [Calx](https:/
 
 Calcentials does not copy commands that Calcite or vanilla already has. Use Calcite's `/gmc`, `/gms`, `/gma`, `/gmsp` and `/calcite flyspeed`. Use vanilla's `/msg`, `/tell`, `/w`, `/time`, `/weather`, `/tp` and `/effect`.
 
-The permission nodes are the same as in EssentialsX (`essentials.home`, `essentials.tpa` and so on). A permission setup made for EssentialsX works without changes.
+Every permission node has the form `calcentials.<command>`. [Permissions](docs/permissions.md) lists them with their defaults.
 
 ## Why one file?
 
@@ -61,6 +66,7 @@ You can also build Calcentials from source. See [Building](#building).
 - [Coming from EssentialsX](docs/migrating-from-essentialsx.md): what maps over and what is different
 - [Architecture](docs/architecture.md): how the plugin is built and why
 - [Status](docs/status.md): what works on Calcite today
+- [Brand](docs/brand.md): the logo, colours and fonts
 
 ## Building
 
@@ -96,4 +102,4 @@ This project follows a [Code of Conduct](CODE_OF_CONDUCT.md). To report a securi
 
 [MIT](LICENSE). The vendored Calcite SDK in `vendor/calcite-sdk` is MIT-licensed by its authors. See [`vendor/calcite-sdk/LICENSE`](vendor/calcite-sdk/LICENSE).
 
-Calcentials is not affiliated with EssentialsX. It uses the EssentialsX permission node names so that existing permission setups carry over.
+Calcentials is not affiliated with EssentialsX.

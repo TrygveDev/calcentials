@@ -4,15 +4,39 @@ Calcentials is a port of the most-used parts of EssentialsX for Calcite. It is n
 
 ## What carries over
 
-- **Permission nodes.** Calcentials uses the same `essentials.*` node names, so existing grants work. See [Permissions](permissions.md) for the differences.
 - **Command names and aliases.** `/sethome`, `/home`, `/warp`, `/spawn`, `/back`, `/tpa`, `/tpaccept`, `/tpyes`, `/r`, `/kit`, `/bc` and the others work as in EssentialsX.
 - **Behaviour.** Homes are per player, warps are server-wide, `/back` covers teleports and deaths, and teleport requests time out.
 
 ## What does not carry over
 
 - **Data files.** Calcentials does not import EssentialsX `userdata/*.yml` or `warps/*.yml` yet. Players set their homes again. An importer is welcome as a contribution.
+- **Permission nodes.** Calcentials has its own `calcentials.*` nodes. Grant them in place of the EssentialsX ones. The table below maps them.
 - **Config.** EssentialsX's `config.yml` and Calcentials's `config.toml` have different formats. [Configuration](configuration.md) lists Calcentials's options.
 - **Kits.** In Calcentials, kits are lines in `config.toml`, not `kits.yml`. Items have no NBT, enchantments or names yet.
+
+## Permission nodes
+
+| EssentialsX node | Calcentials node |
+| --- | --- |
+| `essentials.home` | `calcentials.home` |
+| `essentials.sethome` | `calcentials.sethome` |
+| `essentials.sethome.multiple.unlimited` | `calcentials.sethome.unlimited` |
+| `essentials.warp`, `essentials.warps.*` | `calcentials.warp` |
+| `essentials.setwarp`, `essentials.delwarp` | `calcentials.setwarp` |
+| `essentials.spawn` | `calcentials.spawn` |
+| `essentials.setspawn` | `calcentials.setspawn` |
+| `essentials.back`, `essentials.back.ondeath` | `calcentials.back` |
+| `essentials.tpa`, `essentials.tpahere`, `essentials.tpaccept`, `essentials.tpdeny` | `calcentials.tpa` |
+| `essentials.msg` (for `/r`) | `calcentials.reply` |
+| `essentials.heal`, `essentials.heal.others` | `calcentials.heal` |
+| `essentials.feed`, `essentials.feed.others` | `calcentials.feed` |
+| `essentials.broadcast` | `calcentials.broadcast` |
+| `essentials.afk` | `calcentials.afk` |
+| `essentials.god` | `calcentials.god` |
+| `essentials.motd` | `calcentials.motd` |
+| `essentials.kit`, `essentials.kits.*` | `calcentials.kit` |
+| `essentials.top` | `calcentials.top` |
+| `essentials.ping` | `calcentials.ping` |
 
 ## Commands Calcentials leaves to Calcite and vanilla
 

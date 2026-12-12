@@ -1,5 +1,5 @@
-// Calcentials: the everyday server commands EssentialsX gives Paper servers, ported to Calcite as one
-// native Calx plugin in one file.
+// Calcentials: everyday server commands for Calcite, in the spirit of EssentialsX, as one native Calx
+// plugin in one file.
 //
 // Homes, warps, spawn, /back, teleport requests, /r, heal and feed, broadcasts, AFK, god mode, the
 // MOTD, kits, /top and /ping. Commands Calcite or vanilla already has (game mode shortcuts, /msg,
@@ -43,8 +43,9 @@ pub struct Calcentials {
     p_setspawn: PermSetSpawn
     p_back: PermBack
     p_tpa: PermTpa
-    p_msg: PermMsg
+    p_reply: PermReply
     p_heal: PermHeal
+    p_feed: PermFeed
     p_broadcast: PermBroadcast
     p_afk: PermAfk
     p_god: PermGod
@@ -103,7 +104,7 @@ pub struct Calcentials {
 /// `%player%` is replaced with the player's name.
 @config
 pub struct Config {
-    /// How many homes a player may set, unless they have essentials.sethome.unlimited.
+    /// How many homes a player may set, unless they have calcentials.sethome.unlimited.
     pub max_homes: i32 = 3
     /// Seconds a teleport request stays open.
     pub tpa_timeout_seconds: i32 = 120
@@ -159,60 +160,63 @@ pub struct ServerData {
 }
 
 // --- permissions ---------------------------------------------------------------------------------
-// The nodes are EssentialsX's own, so permission setups made for EssentialsX carry over.
+// Every node is `calcentials.<command>`. Players get the everyday ones; ops at level 2 get the rest.
 
-@permission("essentials.home")
+@permission("calcentials.home")
 pub struct PermHome {}
 
-@permission("essentials.sethome")
+@permission("calcentials.sethome")
 pub struct PermSetHome {}
 
-@permission("essentials.sethome.unlimited", default: Access.Op, level: 2)
+@permission("calcentials.sethome.unlimited", default: Access.Op, level: 2)
 pub struct PermUnlimitedHomes {}
 
-@permission("essentials.warp")
+@permission("calcentials.warp")
 pub struct PermWarp {}
 
-@permission("essentials.setwarp", default: Access.Op, level: 2)
+@permission("calcentials.setwarp", default: Access.Op, level: 2)
 pub struct PermSetWarp {}
 
-@permission("essentials.spawn")
+@permission("calcentials.spawn")
 pub struct PermSpawn {}
 
-@permission("essentials.setspawn", default: Access.Op, level: 2)
+@permission("calcentials.setspawn", default: Access.Op, level: 2)
 pub struct PermSetSpawn {}
 
-@permission("essentials.back")
+@permission("calcentials.back")
 pub struct PermBack {}
 
-@permission("essentials.tpa")
+@permission("calcentials.tpa")
 pub struct PermTpa {}
 
-@permission("essentials.msg")
-pub struct PermMsg {}
+@permission("calcentials.reply")
+pub struct PermReply {}
 
-@permission("essentials.heal", default: Access.Op, level: 2)
+@permission("calcentials.heal", default: Access.Op, level: 2)
 pub struct PermHeal {}
 
-@permission("essentials.broadcast", default: Access.Op, level: 2)
+@permission("calcentials.feed", default: Access.Op, level: 2)
+pub struct PermFeed {}
+
+@permission("calcentials.broadcast", default: Access.Op, level: 2)
 pub struct PermBroadcast {}
 
-@permission("essentials.afk")
+@permission("calcentials.afk")
 pub struct PermAfk {}
 
-@permission("essentials.god", default: Access.Op, level: 2)
+@permission("calcentials.god", default: Access.Op, level: 2)
 pub struct PermGod {}
 
-@permission("essentials.motd")
+@permission("calcentials.motd")
 pub struct PermMotd {}
 
-@permission("essentials.kit")
+@permission("calcentials.kit")
 pub struct PermKit {}
 
-@permission("essentials.top", default: Access.Op, level: 2)
+@permission("calcentials.top", default: Access.Op, level: 2)
 pub struct PermTop {}
 
-@permission("essentials.ping")
+@permission("calcentials.ping")
 pub struct PermPing {}
 
 // --- helpers -------------------------------------------------------------------------------------
@@ -301,7 +305,7 @@ fn player_of_entity(ctx: RegionCtx, entity: u64) -> Player? ! AbiError {
 // --- homes ---------------------------------------------------------------------------------------
 
 /// `/sethome [name]`: sets a home where you stand.
-@command("sethome", requires: "essentials.sethome")
+@command("sethome", requires: "calcentials.sethome")
 pub fn sethome(ctx: RegionCtx, src: Source, name: String = "home") -> Text ! Text {
     let p = try me(src)
     let cfg = try Config.get(ctx)
@@ -317,7 +321,7 @@ pub fn sethome(ctx: RegionCtx, src: Source, name: String = "home") -> Text ! Tex
 }
 
 /// `/home [name]`: teleports you to a home.
-@command("home", requires: "essentials.home")
+@command("home", requires: "calcentials.home")
 pub fn home(ctx: RegionCtx, src: Source, name: String = "home") -> Text ! Text {
     let p = try me(src)
     let data = try EssData.of(ctx, p)
@@ -333,7 +337,7 @@ pub fn home(ctx: RegionCtx, src: Source, name: String = "home") -> Text ! Text {
 }
 
 /// `/delhome <name>`: deletes a home.
-@command("delhome", requires: "essentials.sethome")
+@command("delhome", requires: "calcentials.sethome")
 pub fn delhome(ctx: RegionCtx, src: Source, name: String) -> Text ! Text {
     let p = try me(src)
     var data = try EssData.of(ctx, p)
@@ -346,7 +350,7 @@ pub fn delhome(ctx: RegionCtx, src: Source, name: String) -> Text ! Text {
 }
 
 /// `/homes`: lists your homes.
-@command("homes", requires: "essentials.home")
+@command("homes", requires: "calcentials.home")
 pub fn homes(ctx: RegionCtx, src: Source) -> Text ! Text {
     let p = try me(src)
     let data = try EssData.of(ctx, p)
@@ -359,7 +363,7 @@ pub fn homes(ctx: RegionCtx, src: Source) -> Text ! Text {
 // --- warps ---------------------------------------------------------------------------------------
 
 /// `/setwarp <name>`: sets a warp where you stand.
-@command("setwarp", requires: "essentials.setwarp")
+@command("setwarp", requires: "calcentials.setwarp")
 pub fn setwarp(ctx: RegionCtx, src: Source, name: String) -> Text ! Text {
     let p = try me(src)
     var server = try ServerData.of(ctx)
@@ -370,7 +374,7 @@ pub fn setwarp(ctx: RegionCtx, src: Source, name: String) -> Text ! Text {
 }
 
 /// `/warp <name>`: teleports you to a warp.
-@command("warp", requires: "essentials.warp")
+@command("warp", requires: "calcentials.warp")
 pub fn warp(ctx: RegionCtx, src: Source, name: String) -> Text ! Text {
     let p = try me(src)
     let server = try ServerData.of(ctx)
@@ -381,7 +385,7 @@ pub fn warp(ctx: RegionCtx, src: Source, name: String) -> Text ! Text {
 }
 
 /// `/delwarp <name>`: deletes a warp.
-@command("delwarp", requires: "essentials.setwarp")
+@command("delwarp", requires: "calcentials.setwarp")
 pub fn delwarp(ctx: RegionCtx, src: Source, name: String) -> Text ! Text {
     _ = try me(src)
     var server = try ServerData.of(ctx)
@@ -394,7 +398,7 @@ pub fn delwarp(ctx: RegionCtx, src: Source, name: String) -> Text ! Text {
 }
 
 /// `/warps`: lists the warps. The console can run it too.
-@command("warps", requires: "essentials.warp")
+@command("warps", requires: "calcentials.warp")
 pub fn warps(ctx: GlobalCtx) -> Text ! Text {
     let server = try ServerData.of(ctx)
     if server.warps.is_empty() {
@@ -406,7 +410,7 @@ pub fn warps(ctx: GlobalCtx) -> Text ! Text {
 // --- spawn and /back -----------------------------------------------------------------------------
 
 /// `/setspawn`: sets the server's spawn where you stand.
-@command("setspawn", requires: "essentials.setspawn")
+@command("setspawn", requires: "calcentials.setspawn")
 pub fn setspawn(ctx: RegionCtx, src: Source) -> Text ! Text {
     let p = try me(src)
     var server = try ServerData.of(ctx)
@@ -416,7 +420,7 @@ pub fn setspawn(ctx: RegionCtx, src: Source) -> Text ! Text {
 }
 
 /// `/spawn`: teleports you to the spawn.
-@command("spawn", requires: "essentials.spawn")
+@command("spawn", requires: "calcentials.spawn")
 pub fn spawn(ctx: RegionCtx, src: Source) -> Text ! Text {
     let p = try me(src)
     let server = try ServerData.of(ctx)
@@ -426,7 +430,7 @@ pub fn spawn(ctx: RegionCtx, src: Source) -> Text ! Text {
 }
 
 /// `/back`: returns you to where you were before your last teleport, or where you died.
-@command("back", requires: "essentials.back")
+@command("back", requires: "calcentials.back")
 pub fn back(ctx: RegionCtx, src: Source) -> Text ! Text {
     let p = try me(src)
     let data = try EssData.of(ctx, p)
@@ -501,19 +505,19 @@ fn ask(ctx: RegionCtx, src: Source, target: Player, here: bool) -> Text ! Text {
 }
 
 /// `/tpa <player>`: asks to teleport to a player.
-@command("tpa", requires: "essentials.tpa")
+@command("tpa", requires: "calcentials.tpa")
 pub fn tpa(ctx: RegionCtx, src: Source, target: Player) -> Text ! Text {
     return try ask(ctx, src, target, false)
 }
 
 /// `/tpahere <player>`: asks a player to teleport to you.
-@command("tpahere", requires: "essentials.tpa")
+@command("tpahere", requires: "calcentials.tpa")
 pub fn tpahere(ctx: RegionCtx, src: Source, target: Player) -> Text ! Text {
     return try ask(ctx, src, target, true)
 }
 
 /// `/tpaccept`: accepts your open teleport request.
-@command("tpaccept", requires: "essentials.tpa", aliases: "tpyes")
+@command("tpaccept", requires: "calcentials.tpa", aliases: "tpyes")
 pub fn tpaccept(ctx: RegionCtx, src: Source) -> Text ! Text {
     let p = try me(src)
     var live = try EssLive.of(ctx, p)
@@ -537,7 +541,7 @@ pub fn tpaccept(ctx: RegionCtx, src: Source) -> Text ! Text {
 }
 
 /// `/tpdeny`: turns down your open teleport request.
-@command("tpdeny", requires: "essentials.tpa", aliases: "tpno")
+@command("tpdeny", requires: "calcentials.tpa", aliases: "tpno")
 pub fn tpdeny(ctx: RegionCtx, src: Source) -> Text ! Text {
     let p = try me(src)
     var live = try EssLive.of(ctx, p)
@@ -622,7 +626,7 @@ fn on_private(ctx: RegionCtx, m: PrivateMsg) ! AbiError {
 }
 
 /// `/r <message>`: replies to the last player you messaged or heard from.
-@command("r", requires: "essentials.msg", aliases: "reply")
+@command("r", requires: "calcentials.reply", aliases: "reply")
 pub fn reply_to(ctx: RegionCtx, src: Source, text: Greedy) -> Text ! Text {
     let p = try me(src)
     let live = try EssLive.of(ctx, p)
@@ -653,7 +657,7 @@ fn subject(ctx: GlobalCtx, src: Source, target: Player?) -> String ! Text {
 }
 
 /// `/heal [player]`: restores health.
-@command("heal", requires: "essentials.heal")
+@command("heal", requires: "calcentials.heal")
 pub fn heal(ctx: GlobalCtx, src: Source, target: Player?) -> Text ! Text {
     let name = try subject(ctx, src, target)
     try ctx.command_run_console("effect give {name} minecraft:instant_health 1 10 true")
@@ -663,7 +667,7 @@ pub fn heal(ctx: GlobalCtx, src: Source, target: Player?) -> Text ! Text {
 }
 
 /// `/feed [player]`: fills hunger and saturation.
-@command("feed", requires: "essentials.heal")
+@command("feed", requires: "calcentials.feed")
 pub fn feed(ctx: GlobalCtx, src: Source, target: Player?) -> Text ! Text {
     let name = try subject(ctx, src, target)
     try ctx.command_run_console("effect give {name} minecraft:saturation 1 10 true")
@@ -673,7 +677,7 @@ pub fn feed(ctx: GlobalCtx, src: Source, target: Player?) -> Text ! Text {
 // --- broadcast, AFK, god, MOTD -------------------------------------------------------------------
 
 /// `/broadcast <message>`: sends a message to everyone. Markup in it is kept.
-@command("broadcast", requires: "essentials.broadcast", aliases: "bc")
+@command("broadcast", requires: "calcentials.broadcast", aliases: "bc")
 pub fn broadcast(ctx: GlobalCtx, text: Greedy) ! Text {
     let cfg = try Config.get(ctx)
     let line = cfg.broadcast_format.replace("%message%", text.text)
@@ -686,7 +690,7 @@ fn announce(ctx: RegionCtx, markup: own String) ! AbiError {
 }
 
 /// `/afk`: marks you away, or back.
-@command("afk", requires: "essentials.afk")
+@command("afk", requires: "calcentials.afk")
 pub fn afk(ctx: RegionCtx, src: Source) ! Text {
     let p = try me(src)
     var live = try EssLive.of(ctx, p)
@@ -698,7 +702,7 @@ pub fn afk(ctx: RegionCtx, src: Source) ! Text {
 }
 
 /// `/god`: turns damage off for you, or back on. Lasts until you log out.
-@command("god", requires: "essentials.god")
+@command("god", requires: "calcentials.god")
 pub fn god(ctx: RegionCtx, src: Source) -> Text ! Text {
     let p = try me(src)
     var live = try EssLive.of(ctx, p)
@@ -715,7 +719,7 @@ fn show_motd(ctx: RegionCtx, p: Player, cfg: Config) ! AbiError {
 }
 
 /// `/motd`: shows the message of the day.
-@command("motd", requires: "essentials.motd")
+@command("motd", requires: "calcentials.motd")
 pub fn motd(ctx: RegionCtx, src: Source) ! Text {
     let p = try me(src)
     let cfg = try Config.get(ctx)
@@ -761,7 +765,7 @@ fn kit_names(cfg: Config) -> List<String> {
 }
 
 /// `/kit <name>`: gives you a kit.
-@command("kit", requires: "essentials.kit")
+@command("kit", requires: "calcentials.kit")
 pub fn kit(ctx: RegionCtx, src: Source, name: String) -> Text ! Text {
     let p = try me(src)
     let cfg = try Config.get(ctx)
@@ -807,7 +811,7 @@ pub fn kit(ctx: RegionCtx, src: Source, name: String) -> Text ! Text {
 }
 
 /// `/kits`: lists the kits.
-@command("kits", requires: "essentials.kit")
+@command("kits", requires: "calcentials.kit")
 pub fn kits(ctx: GlobalCtx) -> Text ! Text {
     let cfg = try Config.get(ctx)
     let names = kit_names(cfg)
@@ -820,7 +824,7 @@ pub fn kits(ctx: GlobalCtx) -> Text ! Text {
 // --- /top and /ping ------------------------------------------------------------------------------
 
 /// `/top`: teleports you to the highest block above you.
-@command("top", requires: "essentials.top")
+@command("top", requires: "calcentials.top")
 pub fn top(ctx: RegionCtx, src: Source) -> Text ! Text {
     let p = try me(src)
     let here = try ctx.player_location(p)
@@ -832,7 +836,7 @@ pub fn top(ctx: RegionCtx, src: Source) -> Text ! Text {
 }
 
 /// `/ping`: shows your latency.
-@command("ping", requires: "essentials.ping")
+@command("ping", requires: "calcentials.ping")
 pub fn ping(ctx: RegionCtx, src: Source) -> Text ! Text {
     let p = try me(src)
     for info in try ctx.server_players() {
