@@ -18,15 +18,16 @@ jobs:
           - { target: linux-x64, os: ubuntu-latest }
           - { target: linux-arm64, os: ubuntu-24.04-arm }
           - { target: windows-x64, os: windows-latest }
-          - { target: macos-arm64, os: macos-latest }
+          # macOS is left out until Calx links plugin dylibs with their host imports undefined
+          # (ld64 refuses them today): see https://github.com/TrygveDev/mortar/issues/4
     runs-on: ${{ matrix.os }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: ./.github/actions/install-calx
       - name: Build
         shell: bash
         run: sh scripts/package.sh --build-only
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: native-${{ matrix.target }}
           path: |
@@ -40,8 +41,8 @@ jobs:
     needs: native
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
         with:
           pattern: native-*
           path: out/native
@@ -50,7 +51,7 @@ jobs:
         run: |
           sh scripts/package.sh --pack-only
           (cd dist && sha256sum mortar.calcite > mortar.calcite.sha256)
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: mortar.calcite
           path: dist/
