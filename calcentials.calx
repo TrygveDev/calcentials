@@ -1,4 +1,4 @@
-// Mortar: the everyday server commands EssentialsX gives Paper servers, ported to Calcite as one
+// Calcentials: the everyday server commands EssentialsX gives Paper servers, ported to Calcite as one
 // native Calx plugin in one file.
 //
 // Homes, warps, spawn, /back, teleport requests, /r, heal and feed, broadcasts, AFK, god mode, the
@@ -14,7 +14,7 @@
 // - Anything that touches a player in another region goes as a message to that player's region,
 //   never as a cross-region call.
 // - Config is read only by commands and the join handler, never in the damage or death handlers.
-module mortar
+module calcentials
 
 import calcite.{
     AbiError, Entity, GlobalCtx, HEIGHTMAP_MOTION_BLOCKING, Location, Player, REGISTRY_ITEM, RegionCtx, Uuid, World,
@@ -25,8 +25,8 @@ import calcite.kit.{Delivery, Event, Greedy, Place, Source, Text, To, nbt_str, n
 // --- the plugin ----------------------------------------------------------------------------------
 
 /// Every part of the plugin, registered in this order as it loads.
-@plugin(id: "mortar", name: "Mortar", version: "0.1.0")
-pub struct Mortar {
+@plugin(id: "calcentials", name: "Calcentials", version: "0.1.0")
+pub struct Calcentials {
     // Config and stored data.
     config: Config
     player_data: EssData
@@ -99,7 +99,7 @@ pub struct Mortar {
 
 // --- config --------------------------------------------------------------------------------------
 
-/// `plugins/mortar/config.toml`. Messages use Calcite's markup, such as `<green>` and `<bold>`.
+/// `plugins/calcentials/config.toml`. Messages use Calcite's markup, such as `<green>` and `<bold>`.
 /// `%player%` is replaced with the player's name.
 @config
 pub struct Config {
@@ -123,7 +123,7 @@ pub struct Config {
 
 // --- stored data ---------------------------------------------------------------------------------
 
-/// What Mortar saves for each player, beside the world.
+/// What Calcentials saves for each player, beside the world.
 @save(per: Owner.Player)
 pub struct EssData {
     /// Homes by name.
@@ -136,7 +136,7 @@ pub struct EssData {
     pub joined_before: bool = false
 }
 
-/// What Mortar keeps for each online player, dropped when they leave.
+/// What Calcentials keeps for each online player, dropped when they leave.
 @session(per: Owner.Player)
 pub struct EssLive {
     pub afk: bool = false
@@ -151,7 +151,7 @@ pub struct EssLive {
     pub tpa_until: i64 = 0
 }
 
-/// What Mortar saves for the whole server.
+/// What Calcentials saves for the whole server.
 @save(per: Owner.Global)
 pub struct ServerData {
     pub spawn: Place? = none
@@ -551,7 +551,7 @@ pub fn tpdeny(ctx: RegionCtx, src: Source) -> Text ! Text {
 }
 
 // --- /r for vanilla's private messages -----------------------------------------------------------
-// Vanilla already has /msg, /tell and /w. Mortar watches those commands so /r knows who to answer.
+// Vanilla already has /msg, /tell and /w. Calcentials watches those commands so /r knows who to answer.
 
 /// Who a player last messaged or heard from, set in the other player's region.
 @message(region: "on_reply_link")
@@ -641,7 +641,7 @@ pub fn reply_to(ctx: RegionCtx, src: Source, text: Greedy) -> Text ! Text {
 
 // --- heal and feed (the console runs these too) --------------------------------------------------
 // These run vanilla commands as the console, so the plugin needs the `console` capability: add
-// `mortar` to `trusted-plugins` in calcite.properties.
+// `calcentials` to `trusted-plugins` in calcite.properties.
 
 /// Who a command is about: the target, or the player who ran it.
 fn subject(ctx: GlobalCtx, src: Source, target: Player?) -> String ! Text {

@@ -4,7 +4,7 @@ This code is adapted from the [Contributor Covenant](https://www.contributor-cov
 
 ## Our pledge
 
-We want everyone to be able to take part in Mortar without harassment. This applies whatever your age, body size, disability, ethnicity, sex characteristics, gender identity and expression, level of experience, education, socio-economic status, nationality, appearance, race, religion, or sexual identity and orientation.
+We want everyone to be able to take part in Calcentials without harassment. This applies whatever your age, body size, disability, ethnicity, sex characteristics, gender identity and expression, level of experience, education, socio-economic status, nationality, appearance, race, religion, or sexual identity and orientation.
 
 ## Our standards
 

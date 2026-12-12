@@ -1,6 +1,6 @@
 # Changelog
 
-All notable changes to Mortar are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and Mortar uses [Semantic Versioning](https://semver.org/).
+All notable changes to Calcentials are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and Calcentials uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
@@ -18,5 +18,5 @@ All notable changes to Mortar are listed here. The format follows [Keep a Change
 - `/heal`, `/feed`, `/broadcast` (`/bc`), `/god`, `/top`, `/afk`, `/motd`, `/ping`
 - The EssentialsX permission node names, so existing permission setups carry over
 
-[Unreleased]: https://github.com/TrygveDev/mortar/compare/v0.1.0...HEAD
-[0.1.0]: https://github.com/TrygveDev/mortar/releases/tag/v0.1.0
+[Unreleased]: https://github.com/TrygveDev/calcentials/compare/v0.1.0...HEAD
+[0.1.0]: https://github.com/TrygveDev/calcentials/releases/tag/v0.1.0

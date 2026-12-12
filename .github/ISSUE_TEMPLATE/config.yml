@@ -1,10 +1,10 @@
 blank_issues_enabled: false
 contact_links:
   - name: Question or idea
-    url: https://github.com/TrygveDev/mortar/discussions
+    url: https://github.com/TrygveDev/calcentials/discussions
     about: Ask questions and talk about ideas in Discussions.
   - name: Security issue
-    url: https://github.com/TrygveDev/mortar/security/advisories/new
+    url: https://github.com/TrygveDev/calcentials/security/advisories/new
     about: Report security issues privately, not in a public issue.
   - name: Calcite server or SDK bug
     url: https://github.com/ellipog/calcite/issues

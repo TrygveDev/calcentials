@@ -1,6 +1,6 @@
 # Configuration
 
-On first start, Mortar writes `plugins/mortar/config.toml` with every option and a comment for each. Edit the file and restart the server to apply the changes.
+On first start, Calcentials writes `plugins/calcentials/config.toml` with every option and a comment for each. Edit the file and restart the server to apply the changes.
 
 Messages use Calcite's markup: colours such as `<green>` and `<gold>`, and styles such as `<bold>` and `<italic>`. In a message, `%player%` is the player's name.
 
@@ -34,7 +34,7 @@ If you leave out `count`, it is 1. A player needs a free main-inventory slot for
 
 ## Where data is stored
 
-Calcite stores Mortar's data. The server operator does not need to set anything up.
+Calcite stores Calcentials's data. The server operator does not need to set anything up.
 
 - **For each player:** homes, the `/back` location, kit cooldowns, and whether they joined before.
 - **For the server:** the spawn and the warps.

@@ -1,4 +1,4 @@
-// --- smoke test runner (appended to a copy of mortar.calx by test/run.sh, never shipped) --------------
+// --- smoke test runner (appended to a copy of calcentials.calx by test/run.sh, never shipped) --------------
 // Loads the plugin against the mock host in host.c and drives commands through
 // `calcite_v1_on_call`, printing what the host saw.
 
@@ -65,7 +65,7 @@ fn main() {
     println("--- default config.toml ---")
     print(Config.config_default_text())
     println("--- manifest ---")
-    print(Mortar.manifest())
+    print(Calcentials.manifest())
     run("/homes (player)", REGION, "homes", "player", [])
     run("/warps (console)", GLOBAL, "warps", "console", [])
     run("/kits (console)", GLOBAL, "kits", "console", [])

@@ -14,13 +14,13 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
-      - name: Tag matches plugin.toml and mortar.calx
+      - name: Tag matches plugin.toml and calcentials.calx
         run: |
           tag="${GITHUB_REF_NAME#v}"
           manifest=$(sed -n 's/^version = "\(.*\)"/\1/p' plugin.toml)
-          source=$(sed -n 's/^@plugin(.*version: "\([^"]*\)".*/\1/p' mortar.calx)
+          source=$(sed -n 's/^@plugin(.*version: "\([^"]*\)".*/\1/p' calcentials.calx)
           if [ "$tag" != "$manifest" ] || [ "$tag" != "$source" ]; then
-            echo "::error::The tag is $tag, plugin.toml says $manifest and mortar.calx says $source"
+            echo "::error::The tag is $tag, plugin.toml says $manifest and calcentials.calx says $source"
             exit 1
           fi
 
@@ -38,7 +38,7 @@ jobs:
       - uses: actions/checkout@v7
       - uses: actions/download-artifact@v8
         with:
-          name: mortar.calcite
+          name: calcentials.calcite
           path: dist
       - name: Create the release
         env:
@@ -50,5 +50,5 @@ jobs:
             on { print }' CHANGELOG.md)
           prerelease=""
           case "$GITHUB_REF_NAME" in *-*) prerelease="--prerelease" ;; esac
-          gh release create "$GITHUB_REF_NAME" dist/mortar.calcite dist/mortar.calcite.sha256 \
-            --title "Mortar ${GITHUB_REF_NAME#v}" --notes "${notes:-See CHANGELOG.md.}" $prerelease
+          gh release create "$GITHUB_REF_NAME" dist/calcentials.calcite dist/calcentials.calcite.sha256 \
+            --title "Calcentials ${GITHUB_REF_NAME#v}" --notes "${notes:-See CHANGELOG.md.}" $prerelease

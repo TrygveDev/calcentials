@@ -1,5 +1,5 @@
 name: Bug report
-description: Something in Mortar doesn't work as it should.
+description: Something in Calcentials doesn't work as it should.
 labels: [bug]
 body:
   - type: markdown
@@ -17,9 +17,9 @@ body:
     validations:
       required: true
   - type: input
-    id: mortar
+    id: calcentials
     attributes:
-      label: Mortar version
+      label: Calcentials version
       placeholder: 0.1.0
     validations:
       required: true
@@ -41,11 +41,11 @@ body:
     id: logs
     attributes:
       label: Server log
-      description: Any lines from the log that mention mortar. Remove anything private.
+      description: Any lines from the log that mention calcentials. Remove anything private.
       render: text
   - type: textarea
     id: config
     attributes:
       label: Config
-      description: The parts of plugins/mortar/config.toml that you changed, if any.
+      description: The parts of plugins/calcentials/config.toml that you changed, if any.
       render: toml

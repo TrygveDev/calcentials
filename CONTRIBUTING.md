@@ -1,13 +1,13 @@
-# Contributing to Mortar
+# Contributing to Calcentials
 
 Thanks for helping. You can help with bug reports, features, docs and tests. You do not need to know Calx well to start. The plugin is one readable file, and the smoke test runs without a server.
 
 ## Ways to help
 
-- **Report a bug or ask for a feature.** Use the [issue forms](https://github.com/TrygveDev/mortar/issues/new/choose).
+- **Report a bug or ask for a feature.** Use the [issue forms](https://github.com/TrygveDev/calcentials/issues/new/choose).
 - **Port an EssentialsX feature.** [Coming from EssentialsX](docs/migrating-from-essentialsx.md#not-ported-yet) lists the features that are not ported yet. Comment on the issue, or open one, before you start, so that two people do not do the same work.
 - **Improve the docs.** If something was unclear to you, it is probably unclear to others.
-- **Pick a good first issue.** These have the [`good first issue`](https://github.com/TrygveDev/mortar/labels/good%20first%20issue) label.
+- **Pick a good first issue.** These have the [`good first issue`](https://github.com/TrygveDev/calcentials/labels/good%20first%20issue) label.
 
 ## Set up
 
@@ -26,7 +26,7 @@ Thanks for helping. You can help with bug reports, features, docs and tests. You
 2. Fork the repository, clone your fork, and check that everything passes:
 
    ```sh
-   calx check --plugin mortar.calx
+   calx check --plugin calcentials.calx
    sh test/run.sh
    ```
 
@@ -35,21 +35,21 @@ On Windows, run the `sh` commands in Git Bash.
 ## Make a change
 
 1. Create a branch from `main`.
-2. Make the change in `mortar.calx`. Keep the plugin in that one file. That is the point of the project, and CI checks it.
+2. Make the change in `calcentials.calx`. Keep the plugin in that one file. That is the point of the project, and CI checks it.
 3. Follow the rules in [Architecture](docs/architecture.md#rules-the-code-follows):
    - Keep no state in the plugin. Store values in `EssData`, `EssLive` or `ServerData`.
    - Read each record once and write it once at most in each command or event.
    - To affect a player in another region, send a `@message` to their region. Do not call into it.
    - Do not subscribe to movement events.
-4. Do not add a command that Calcite or vanilla already has. See [Not in Mortar](docs/commands.md#not-in-mortar).
+4. Do not add a command that Calcite or vanilla already has. See [Not in Calcentials](docs/commands.md#not-in-calcentials).
 5. For a new permission node, use the EssentialsX name if EssentialsX has one.
 6. Add the command to `test/runner_main.calx`. Then run `UPDATE=1 sh test/run.sh`, and check the diff of `test/expected.txt`.
 7. Update the docs in `docs/` and add a line under **Unreleased** in [CHANGELOG.md](CHANGELOG.md).
 8. Format the code and check it:
 
    ```sh
-   calx fmt mortar.calx test/runner_main.calx
-   calx check --plugin mortar.calx
+   calx fmt calcentials.calx test/runner_main.calx
+   calx check --plugin calcentials.calx
    sh test/run.sh
    ```
 
@@ -73,7 +73,7 @@ On Windows, run the `sh` commands in Git Bash.
 
 - To update it, run `sh scripts/update-sdk.sh <calcite-commit>`.
 - If the SDK has a bug, fix it in [Calcite](https://github.com/ellipog/calcite) first. Until Calcite merges the fix, put the patch in `vendor/patches/`.
-- If Mortar needs a host call that the SDK does not have, open an issue or a pull request on Calcite. Then link it from the Mortar issue.
+- If Calcentials needs a host call that the SDK does not have, open an issue or a pull request on Calcite. Then link it from the Calcentials issue.
 
 ## Code of conduct
 

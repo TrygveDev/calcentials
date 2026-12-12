@@ -1,14 +1,14 @@
-# Mortar
+# Calcentials
 
-**Mortar is a set of essential commands for [Calcite](https://calcitemc.com) servers.** It gives you homes, warps, spawn, `/back`, teleport requests, kits and other features that EssentialsX gives Paper servers.
+**Calcentials is a set of essential commands for [Calcite](https://calcitemc.com) servers.** It gives you homes, warps, spawn, `/back`, teleport requests, kits and other features that EssentialsX gives Paper servers.
 
-It is one native [Calx](https://calxlang.com) file. Lime mortar is made from calcite, and this plugin holds a Calcite server together.
+The name is Calcite and Essentials put together. It is one native [Calx](https://calxlang.com) file.
 
-[![CI](https://github.com/TrygveDev/mortar/actions/workflows/ci.yml/badge.svg)](https://github.com/TrygveDev/mortar/actions/workflows/ci.yml)
+[![CI](https://github.com/TrygveDev/calcentials/actions/workflows/ci.yml/badge.svg)](https://github.com/TrygveDev/calcentials/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
 > [!IMPORTANT]
-> Mortar targets the Calcite plugin API `calcite_v1`. Calcite's host does not run plugin commands, events and player calls yet; that work is in progress upstream. Mortar builds and passes its tests today, and it will work on a server when Calcite's host supports these features. See [Status](docs/status.md).
+> Calcentials targets the Calcite plugin API `calcite_v1`. Calcite's host does not run plugin commands, events and player calls yet; that work is in progress upstream. Calcentials builds and passes its tests today, and it will work on a server when Calcite's host supports these features. See [Status](docs/status.md).
 
 ## Features
 
@@ -24,34 +24,34 @@ It is one native [Calx](https://calxlang.com) file. Lime mortar is made from cal
 | **Admin** | `/heal`, `/feed`, `/broadcast`, `/god`, `/top` |
 | **Social** | `/afk`, `/motd`, `/ping`, a message of the day and a first-join welcome |
 
-Mortar does not copy commands that Calcite or vanilla already has. Use Calcite's `/gmc`, `/gms`, `/gma`, `/gmsp` and `/calcite flyspeed`. Use vanilla's `/msg`, `/tell`, `/w`, `/time`, `/weather`, `/tp` and `/effect`.
+Calcentials does not copy commands that Calcite or vanilla already has. Use Calcite's `/gmc`, `/gms`, `/gma`, `/gmsp` and `/calcite flyspeed`. Use vanilla's `/msg`, `/tell`, `/w`, `/time`, `/weather`, `/tp` and `/effect`.
 
 The permission nodes are the same as in EssentialsX (`essentials.home`, `essentials.tpa` and so on). A permission setup made for EssentialsX works without changes.
 
 ## Why one file?
 
-A Calcite plugin runs in the server process, in each region's tick. Mortar follows Calcite's rules for fast plugins:
+A Calcite plugin runs in the server process, in each region's tick. Calcentials follows Calcite's rules for fast plugins:
 
 - **It keeps no global state.** Player data is in host-owned records: one saved record and one session record per player, and one saved record for the server.
 - **It handles no movement events.** It subscribes only to join, command, teleport, chat, damage and death, so the movement path has no plugin code.
 - **It makes no cross-region calls.** A teleport request or a reply is a message to the other player's region.
 - **It reads each record once.** A command reads each record it needs once and writes it once at most.
 
-All of this fits in [`mortar.calx`](mortar.calx), about 900 lines. You can read the whole plugin in one sitting. [Architecture](docs/architecture.md) has the details.
+All of this fits in [`calcentials.calx`](calcentials.calx), about 900 lines. You can read the whole plugin in one sitting. [Architecture](docs/architecture.md) has the details.
 
 ## Install
 
-1. Download `mortar.calcite` from the [latest release](https://github.com/TrygveDev/mortar/releases/latest).
-2. Stop the server. Put `mortar.calcite` in its `plugins/` folder. Do not unpack the file.
-3. Add `mortar` to `trusted-plugins` in `calcite.properties`. Calcite needs this for every prebuilt plugin. `/heal` and `/feed` also need it, because they run console commands.
+1. Download `calcentials.calcite` from the [latest release](https://github.com/TrygveDev/calcentials/releases/latest).
+2. Stop the server. Put `calcentials.calcite` in its `plugins/` folder. Do not unpack the file.
+3. Add `calcentials` to `trusted-plugins` in `calcite.properties`. Calcite needs this for every prebuilt plugin. `/heal` and `/feed` also need it, because they run console commands.
 
    ```properties
-   trusted-plugins=mortar
+   trusted-plugins=calcentials
    ```
 
-4. Start the server. Mortar writes its config to `plugins/mortar/config.toml`.
+4. Start the server. Calcentials writes its config to `plugins/calcentials/config.toml`.
 
-You can also build Mortar from source. See [Building](#building).
+You can also build Calcentials from source. See [Building](#building).
 
 ## Documentation
 
@@ -79,16 +79,16 @@ $env:CALX_VERSION = Get-Content .calx-version; irm https://calxlang.com/install.
 Then:
 
 ```sh
-calx check --plugin mortar.calx   # type-check
+calx check --plugin calcentials.calx   # type-check
 sh test/run.sh                    # smoke test against a mock Calcite host
-sh scripts/package.sh             # build dist/mortar.calcite for this system
+sh scripts/package.sh             # build dist/calcentials.calcite for this system
 ```
 
 The Calcite SDK is in [`vendor/calcite-sdk`](vendor/), pinned to a Calcite commit. [`scripts/update-sdk.sh`](scripts/update-sdk.sh) updates it.
 
 ## Contributing
 
-Contributions are welcome: bug reports, ports of more EssentialsX features, docs and tests. Read [CONTRIBUTING.md](CONTRIBUTING.md) to get started. Good first issues have the [`good first issue`](https://github.com/TrygveDev/mortar/labels/good%20first%20issue) label.
+Contributions are welcome: bug reports, ports of more EssentialsX features, docs and tests. Read [CONTRIBUTING.md](CONTRIBUTING.md) to get started. Good first issues have the [`good first issue`](https://github.com/TrygveDev/calcentials/labels/good%20first%20issue) label.
 
 This project follows a [Code of Conduct](CODE_OF_CONDUCT.md). To report a security issue, see [SECURITY.md](SECURITY.md).
 
@@ -96,4 +96,4 @@ This project follows a [Code of Conduct](CODE_OF_CONDUCT.md). To report a securi
 
 [MIT](LICENSE). The vendored Calcite SDK in `vendor/calcite-sdk` is MIT-licensed by its authors. See [`vendor/calcite-sdk/LICENSE`](vendor/calcite-sdk/LICENSE).
 
-Mortar is not affiliated with EssentialsX. It uses the EssentialsX permission node names so that existing permission setups carry over.
+Calcentials is not affiliated with EssentialsX. It uses the EssentialsX permission node names so that existing permission setups carry over.

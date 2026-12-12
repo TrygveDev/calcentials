@@ -1,8 +1,8 @@
-id = "mortar"
-name = "Mortar"
+id = "calcentials"
+name = "Calcentials"
 version = "0.1.0"
 api_version = "1.0"
-main = "mortar.calx"
+main = "calcentials.calx"
 # commands and events for what players run and do, persistence for homes, warps and kit cooldowns,
 # world_write to teleport players and fill kits, and console for /heal and /feed.
 capabilities = ["commands", "events", "persistence", "world_write", "console"]

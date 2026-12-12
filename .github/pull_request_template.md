@@ -8,8 +8,8 @@
 
 ## Checklist
 
-- [ ] `calx fmt --check mortar.calx test/runner_main.calx` passes
-- [ ] `calx check --plugin mortar.calx` passes
+- [ ] `calx fmt --check calcentials.calx test/runner_main.calx` passes
+- [ ] `calx check --plugin calcentials.calx` passes
 - [ ] `sh test/run.sh` passes, and `test/expected.txt` is updated if the output changed on purpose
-- [ ] Plugin code stays in `mortar.calx`
+- [ ] Plugin code stays in `calcentials.calx`
 - [ ] Docs in `docs/` and `CHANGELOG.md` (under Unreleased) are updated for user-facing changes

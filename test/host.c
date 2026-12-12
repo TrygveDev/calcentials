@@ -1,4 +1,4 @@
-// A mock Calcite host for Mortar's smoke test: it records each call the plugin makes as a note
+// A mock Calcite host for Calcentials's smoke test: it records each call the plugin makes as a note
 // and answers with fixed values. Adapted from the mock host in Calcite's src/test/plugin_sdk.calx
 // (MIT, Copyright (c) 2026 Aaen Studios).
 
@@ -62,7 +62,7 @@ static int find(uint64_t key, uint32_t life, const uint8_t* name, size_t name_le
 }
 
 static int32_t h_log(void* h, uint64_t ctx, uint32_t level, const uint8_t* m, size_t n) { note("log %u %.*s", level, (int)n, m); return 0; }
-static int32_t h_plugin_id(void* h, uint64_t ctx, uint8_t* out, size_t cap) { return give((const uint8_t*)"mortar", 6, out, cap); }
+static int32_t h_plugin_id(void* h, uint64_t ctx, uint8_t* out, size_t cap) { return give((const uint8_t*)"calcentials", 11, out, cap); }
 static int32_t h_input(void* h, uint64_t ctx, uint8_t* out, size_t cap) { return give(input, input_len, out, cap); }
 static uint8_t targets[4096];
 static size_t targets_len;

@@ -1,15 +1,15 @@
 # Status
 
-Mortar is written against `calcite_v1`, the stable plugin API in Calcite. The plugin compiles and passes its tests. Calcite's server does not yet do everything that the API describes, so Mortar cannot run on a live server today.
+Calcentials is written against `calcite_v1`, the stable plugin API in Calcite. The plugin compiles and passes its tests. Calcite's server does not yet do everything that the API describes, so Calcentials cannot run on a live server today.
 
 ## What Calcite needs
 
-| Feature | Mortar uses it for | Upstream |
+| Feature | Calcentials uses it for | Upstream |
 | --- | --- | --- |
 | Online-player directory, `player_join` dispatch, `player_name` | MOTD, first join, names | [ellipog/calcite#175](https://github.com/ellipog/calcite/pull/175) |
 | `player_by_name`, `player_by_uuid`, `player_online`, `player_location`, `player_game_mode` | `/tpa`, `/r`, `/top`, saving places | [ellipog/calcite#186](https://github.com/ellipog/calcite/pull/186) |
 | `player_send` | Feedback to other players, `/r`, teleport requests | [ellipog/calcite#187](https://github.com/ellipog/calcite/pull/187) |
-| `player_set_game_mode` | Not used by Mortar, part of the same work | [ellipog/calcite#188](https://github.com/ellipog/calcite/pull/188) |
+| `player_set_game_mode` | Not used by Calcentials, part of the same work | [ellipog/calcite#188](https://github.com/ellipog/calcite/pull/188) |
 | `player_teleport` | Homes, warps, spawn, `/back`, `/tpa`, `/top` | [ellipog/calcite#189](https://github.com/ellipog/calcite/pull/189) |
 | Commands with no arguments in the SDK | `/warps`, `/kits` | [ellipog/calcite#183](https://github.com/ellipog/calcite/pull/183) (patched in `vendor/patches`) |
 | Plugin commands in the server's command tree | Every command | Not started |
@@ -24,4 +24,4 @@ This table changes as Calcite adds these features. To help, see Calcite's [plugi
 - `calx check --plugin` passes, so the plugin meets the safe-only rules for plugins
 - `calx fmt --check` passes
 - The smoke test passes against the mock host. It covers registration (26 commands and 4 aliases, 18 permissions, 6 events), the default config, sessions, `/r` linking from vanilla `/msg`, console commands and broadcasts.
-- Release builds pass on Linux x64, Linux Arm64 and Windows x64 in CI. macOS builds do not link yet (see [#4](https://github.com/TrygveDev/mortar/issues/4)).
+- Release builds pass on Linux x64, Linux Arm64 and Windows x64 in CI. macOS builds do not link yet (see [#4](https://github.com/TrygveDev/calcentials/issues/4)).

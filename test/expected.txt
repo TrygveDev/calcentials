@@ -27,8 +27,8 @@ kits = [
 # Seconds before a player can take the same kit again. 0 means no limit.
 kit_cooldown_seconds = 86400
 --- manifest ---
-id = "mortar"
-name = "Mortar"
+id = "calcentials"
+name = "Calcentials"
 version = "0.1.0"
 api_version = "1.0"
 == /homes (player) -> 0

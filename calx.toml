@@ -1,7 +1,7 @@
 [package]
-name = "mortar"
+name = "calcentials"
 version = "0.1.0"
-description = "Mortar: the essentials of a Calcite server. Homes, warps, spawn, teleport requests, kits and more, in one Calx file"
+description = "Calcentials: the essentials of a Calcite server. Homes, warps, spawn, teleport requests, kits and more, in one Calx file"
 # The SDK's glue module is the only one allowed `unsafe` and `extern`.
 allow_unsafe_modules = ["calcite.abi"]
 

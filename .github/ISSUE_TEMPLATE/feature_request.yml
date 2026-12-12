@@ -19,6 +19,6 @@ body:
     attributes:
       label: Checks
       options:
-        - label: Calcite and vanilla don't already have this command (see docs/commands.md, "Not in Mortar")
+        - label: Calcite and vanilla don't already have this command (see docs/commands.md, "Not in Calcentials")
           required: true
         - label: I'd like to work on this myself

@@ -21,17 +21,17 @@ jobs:
       - uses: actions/checkout@v7
       - uses: ./.github/actions/install-calx
       - name: Format
-        run: calx fmt --check mortar.calx test/runner_main.calx
+        run: calx fmt --check calcentials.calx test/runner_main.calx
       - name: Check as a plugin
-        run: calx check --plugin mortar.calx
+        run: calx check --plugin calcentials.calx
       - name: Smoke test
         run: sh test/run.sh
       - name: One file
-        # Mortar is one file by design: the plugin's code stays in mortar.calx.
+        # Calcentials is one file by design: the plugin's code stays in calcentials.calx.
         run: |
-          extra=$(git ls-files '*.calx' | grep -v -e '^mortar.calx$' -e '^test/' -e '^vendor/' || true)
+          extra=$(git ls-files '*.calx' | grep -v -e '^calcentials.calx$' -e '^test/' -e '^vendor/' || true)
           if [ -n "$extra" ]; then
-            echo "::error::Plugin code belongs in mortar.calx, but these files were added: $extra"
+            echo "::error::Plugin code belongs in calcentials.calx, but these files were added: $extra"
             exit 1
           fi
 

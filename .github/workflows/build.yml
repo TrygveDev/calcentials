@@ -1,4 +1,4 @@
-# Builds Mortar's native library on each system Calcite runs on, and packs them into one bundle.
+# Builds Calcentials's native library on each system Calcite runs on, and packs them into one bundle.
 # CI and releases both call this.
 name: Build
 
@@ -19,7 +19,7 @@ jobs:
           - { target: linux-arm64, os: ubuntu-24.04-arm }
           - { target: windows-x64, os: windows-latest }
           # macOS is left out until Calx links plugin dylibs with their host imports undefined
-          # (ld64 refuses them today): see https://github.com/TrygveDev/mortar/issues/4
+          # (ld64 refuses them today): see https://github.com/TrygveDev/calcentials/issues/4
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v7
@@ -47,12 +47,12 @@ jobs:
           pattern: native-*
           path: out/native
           merge-multiple: true
-      - name: Pack mortar.calcite
+      - name: Pack calcentials.calcite
         run: |
           sh scripts/package.sh --pack-only
-          (cd dist && sha256sum mortar.calcite > mortar.calcite.sha256)
+          (cd dist && sha256sum calcentials.calcite > calcentials.calcite.sha256)
       - uses: actions/upload-artifact@v7
         with:
-          name: mortar.calcite
+          name: calcentials.calcite
           path: dist/
           if-no-files-found: error

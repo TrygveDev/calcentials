@@ -1,6 +1,6 @@
 # Architecture
 
-Mortar is one file, [`mortar.calx`](../mortar.calx). This page explains how the file is laid out, and why.
+Calcentials is one file, [`calcentials.calx`](../calcentials.calx). This page explains how the file is laid out, and why.
 
 ## How a Calcite plugin runs
 
@@ -11,11 +11,11 @@ Calcite splits the world into regions and ticks each region on its own thread. A
 
 The Calx SDK makes these scopes types (`RegionCtx` and `GlobalCtx`). Code that tries to use a region-only call from global scope does not compile.
 
-## Layout of `mortar.calx`
+## Layout of `calcentials.calx`
 
 The file is in sections, in this order:
 
-1. **The plugin.** `@plugin struct Mortar` lists every part. Calcite registers the parts in this order when it loads the plugin.
+1. **The plugin.** `@plugin struct Calcentials` lists every part. Calcite registers the parts in this order when it loads the plugin.
 2. **Config.** `@config struct Config`. The SDK writes the default `config.toml` from this struct and its doc comments.
 3. **Stored data.** Three records that the host owns:
    - `@save(per: Owner.Player) EssData` is saved for each player: homes, `/back` and kit cooldowns.
@@ -28,13 +28,13 @@ The file is in sections, in this order:
 
 ## Rules the code follows
 
-**No state in the plugin.** Region threads run at the same time, so a global variable in a plugin is a data race. Mortar keeps every value in a host-owned record. The host saves and loads these records, so a plugin reload or a server restart loses nothing.
+**No state in the plugin.** Region threads run at the same time, so a global variable in a plugin is a data race. Calcentials keeps every value in a host-owned record. The host saves and loads these records, so a plugin reload or a server restart loses nothing.
 
 **Each record once.** A command reads each record it needs once. It changes the value and writes it once at most. A session record is written only if it changed.
 
-**Messages, not calls, across regions.** `/tpa` and `/r` affect a player who can be in another region. Mortar sends a message (`TpaAsk`, `TpaGo`, `PrivateMsg`, `ReplyLink`), and Calcite delivers it in that player's region tick. `/tpaccept` for `/tpahere` uses two messages. The first goes to the region of the player who asked, to read where they stand. The second goes to the region of the player who accepted, to teleport them.
+**Messages, not calls, across regions.** `/tpa` and `/r` affect a player who can be in another region. Calcentials sends a message (`TpaAsk`, `TpaGo`, `PrivateMsg`, `ReplyLink`), and Calcite delivers it in that player's region tick. `/tpaccept` for `/tpahere` uses two messages. The first goes to the region of the player who asked, to read where they stand. The second goes to the region of the player who accepted, to teleport them.
 
-**Few events, and no movement events.** Movement events fire for every player on every tick. Mortar does not use them. AFK ends when a player chats, not when they move. The damage handler is the busiest one. For a mob, it costs one entity snapshot call. For a player, it also reads one session record.
+**Few events, and no movement events.** Movement events fire for every player on every tick. Calcentials does not use them. AFK ends when a player chats, not when they move. The damage handler is the busiest one. For a mob, it costs one entity snapshot call. For a player, it also reads one session record.
 
 **Config off the hot path.** Only commands and the join handler read the config. The damage, death and teleport handlers do not.
 
@@ -42,8 +42,8 @@ The file is in sections, in this order:
 
 `vendor/calcite-sdk` is a copy of `plugins/sdk` from Calcite, pinned in `vendor/calcite-sdk.rev`. `vendor/patches/` holds the fixes that Calcite has not merged yet. `scripts/update-sdk.sh` downloads the pinned commit and applies the patches.
 
-To see the code that the attributes generate, run `calx expand mortar.calx`.
+To see the code that the attributes generate, run `calx expand calcentials.calx`.
 
 ## Tests
 
-`test/run.sh` puts `mortar.calx` and `test/runner_main.calx` into one program. It links the program against `test/host.c`, a mock Calcite host that records each call. Then it runs commands and events, and prints what the host saw. The mock has no world, so world calls such as teleports return "unsupported". The test checks registration, config, permissions, sessions, messages and replies.
+`test/run.sh` puts `calcentials.calx` and `test/runner_main.calx` into one program. It links the program against `test/host.c`, a mock Calcite host that records each call. Then it runs commands and events, and prints what the host saw. The mock has no world, so world calls such as teleports return "unsupported". The test checks registration, config, permissions, sessions, messages and replies.

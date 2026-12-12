@@ -32,7 +32,7 @@ Names of homes, warps and kits are not case-sensitive. `/home Base` and `/home b
 | `/spawn` | `essentials.spawn` | Teleports you to the spawn. |
 | `/back` | `essentials.back` | Teleports you back to where you were before your last teleport, or to where you died. |
 
-`/back` remembers teleports from Mortar, vanilla `/tp` and other plugins. Mortar records them in the `player_teleport` event.
+`/back` remembers teleports from Calcentials, vanilla `/tp` and other plugins. Calcentials records them in the `player_teleport` event.
 
 ## Teleport requests
 
@@ -51,7 +51,7 @@ A request stays open for `tpa_timeout_seconds`. A new request replaces the old o
 | --- | --- | --- |
 | `/r <message>` (`/reply`) | `essentials.msg` | Replies to the last player you talked to. |
 
-Vanilla's `/msg`, `/tell` and `/w` send private messages. Mortar watches these commands. When you message a player or a player messages you, `/r` goes to that player. Replies look like vanilla whispers.
+Vanilla's `/msg`, `/tell` and `/w` send private messages. Calcentials watches these commands. When you message a player or a player messages you, `/r` goes to that player. Replies look like vanilla whispers.
 
 ## Admin
 
@@ -63,7 +63,7 @@ Vanilla's `/msg`, `/tell` and `/w` send private messages. Mortar watches these c
 | `/god` | `essentials.god` | Turns damage off for you, or back on. It lasts until you log out. |
 | `/top` | `essentials.top` | Teleports you to the highest block above you. |
 
-From the console, `/heal` and `/feed` need a player name. They run vanilla `/effect` as the console, so Mortar must be in `trusted-plugins`.
+From the console, `/heal` and `/feed` need a player name. They run vanilla `/effect` as the console, so Calcentials must be in `trusted-plugins`.
 
 ## Everyone
 
@@ -75,9 +75,9 @@ From the console, `/heal` and `/feed` need a player name. They run vanilla `/eff
 | `/kits` | `essentials.kit` | Lists the kits. **console** |
 | `/ping` | `essentials.ping` | Shows your latency. |
 
-## Not in Mortar
+## Not in Calcentials
 
-Calcite or vanilla already has these commands, so Mortar does not add them:
+Calcite or vanilla already has these commands, so Calcentials does not add them:
 
 | EssentialsX | Use instead |
 | --- | --- |

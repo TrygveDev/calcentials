@@ -1,5 +1,5 @@
 #!/bin/sh
-# Smoke test: builds mortar.calx with a mock Calcite host (host.c), drives its commands and events,
+# Smoke test: builds calcentials.calx with a mock Calcite host (host.c), drives its commands and events,
 # and compares what the host saw with test/expected.txt.
 #
 #   sh test/run.sh            # run and compare
@@ -13,7 +13,7 @@ build="$here/build"
 rm -rf "$build"
 mkdir -p "$build"
 cp "$here/host.c" "$build/host.c"
-cat "$here/../mortar.calx" "$here/runner_main.calx" > "$build/mortar.calx"
+cat "$here/../calcentials.calx" "$here/runner_main.calx" > "$build/calcentials.calx"
 cat > "$build/calx.toml" <<TOML
 [package]
 name = "runner"
@@ -27,7 +27,7 @@ calcite = { path = '$sdk' }
 sources = ["host.c"]
 include = ['$sdk/include']
 TOML
-(cd "$build" && calx run mortar.calx) | tr -d '\r' > "$build/output.txt"
+(cd "$build" && calx run calcentials.calx) | tr -d '\r' > "$build/output.txt"
 
 if [ -n "${UPDATE:-}" ]; then
     cp "$build/output.txt" "$here/expected.txt"
