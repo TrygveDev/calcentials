@@ -1,0 +1,24 @@
+name: Feature request
+description: Suggest a feature, or an EssentialsX feature to port.
+labels: [enhancement]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What you'd like
+      description: What the feature does, and who it is for. If EssentialsX has it, link its wiki page.
+    validations:
+      required: true
+  - type: textarea
+    id: why
+    attributes:
+      label: Why
+      description: What you can't do today without it.
+  - type: checkboxes
+    id: not-duplicate
+    attributes:
+      label: Checks
+      options:
+        - label: Calcite and vanilla don't already have this command (see docs/commands.md, "Not in Mortar")
+          required: true
+        - label: I'd like to work on this myself

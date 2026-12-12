@@ -1,0 +1,51 @@
+name: Bug report
+description: Something in Mortar doesn't work as it should.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: Thanks for the report. Search the open issues first, in case someone has already reported it.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: What you did, what you expected, and what happened instead.
+      placeholder: |
+        1. Ran /sethome base
+        2. Ran /home base
+        Expected to go to base, but got "No home called base".
+    validations:
+      required: true
+  - type: input
+    id: mortar
+    attributes:
+      label: Mortar version
+      placeholder: 0.1.0
+    validations:
+      required: true
+  - type: input
+    id: calcite
+    attributes:
+      label: Calcite version
+      description: The first line of the server log, or the output of /calcite health.
+    validations:
+      required: true
+  - type: dropdown
+    id: os
+    attributes:
+      label: Server OS
+      options: [Linux x64, Linux Arm64, Windows x64, macOS Apple Silicon, Other]
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Server log
+      description: Any lines from the log that mention mortar. Remove anything private.
+      render: text
+  - type: textarea
+    id: config
+    attributes:
+      label: Config
+      description: The parts of plugins/mortar/config.toml that you changed, if any.
+      render: toml

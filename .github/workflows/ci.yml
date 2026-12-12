@@ -1,0 +1,40 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  check:
+    name: Format, check and smoke test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/install-calx
+      - name: Format
+        run: calx fmt --check mortar.calx test/runner_main.calx
+      - name: Check as a plugin
+        run: calx check --plugin mortar.calx
+      - name: Smoke test
+        run: sh test/run.sh
+      - name: One file
+        # Mortar is one file by design: the plugin's code stays in mortar.calx.
+        run: |
+          extra=$(git ls-files '*.calx' | grep -v -e '^mortar.calx$' -e '^test/' -e '^vendor/' || true)
+          if [ -n "$extra" ]; then
+            echo "::error::Plugin code belongs in mortar.calx, but these files were added: $extra"
+            exit 1
+          fi
+
+  build:
+    needs: check
+    uses: ./.github/workflows/build.yml

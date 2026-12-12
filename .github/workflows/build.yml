@@ -1,0 +1,57 @@
+# Builds Mortar's native library on each system Calcite runs on, and packs them into one bundle.
+# CI and releases both call this.
+name: Build
+
+on:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  native:
+    name: Build (${{ matrix.target }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { target: linux-x64, os: ubuntu-latest }
+          - { target: linux-arm64, os: ubuntu-24.04-arm }
+          - { target: windows-x64, os: windows-latest }
+          - { target: macos-arm64, os: macos-latest }
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/install-calx
+      - name: Build
+        shell: bash
+        run: sh scripts/package.sh --build-only
+      - uses: actions/upload-artifact@v4
+        with:
+          name: native-${{ matrix.target }}
+          path: |
+            out/native/*.so
+            out/native/*.dll
+            out/native/*.dylib
+          if-no-files-found: error
+
+  bundle:
+    name: Bundle
+    needs: native
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: native-*
+          path: out/native
+          merge-multiple: true
+      - name: Pack mortar.calcite
+        run: |
+          sh scripts/package.sh --pack-only
+          (cd dist && sha256sum mortar.calcite > mortar.calcite.sha256)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mortar.calcite
+          path: dist/
+          if-no-files-found: error

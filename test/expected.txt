@@ -1,0 +1,95 @@
+load -> 0
+commands registered: 30
+permissions registered: 18
+event subscriptions: 6
+--- default config.toml ---
+# How many homes a player may set, unless they have essentials.sethome.unlimited.
+max_homes = 3
+# Seconds a teleport request stays open.
+tpa_timeout_seconds = 120
+# Teleport players to the spawn the first time they join, if a spawn is set.
+spawn_on_first_join = true
+# Lines shown to players when they join and with /motd.
+motd = [
+    "<gold>Welcome, <yellow>%player%<gold>!",
+    "<gray>Try <white>/spawn<gray>, <white>/sethome<gray> and <white>/tpa<gray>.",
+]
+# What /broadcast sends. `%message%` is the message.
+broadcast_format = "<dark_red>[<red>Broadcast<dark_red>] <white>%message%"
+# Broadcast to everyone when a player first joins.
+first_join_message = "<light_purple>Welcome <white>%player%<light_purple> to the server!"
+# Kits, one item per line: `kit item count`.
+kits = [
+    "starter minecraft:stone_sword 1",
+    "starter minecraft:stone_pickaxe 1",
+    "starter minecraft:bread 16",
+]
+# Seconds before a player can take the same kit again. 0 means no limit.
+kit_cooldown_seconds = 86400
+--- manifest ---
+id = "mortar"
+name = "Mortar"
+version = "0.1.0"
+api_version = "1.0"
+== /homes (player) -> 0
+text <gray>No homes yet. Set one with /sethome.
+reply 0 <gray>No homes yet. Set one with /sethome.
+== /warps (console) -> 0
+text <gray>No warps yet.
+reply 0 <gray>No warps yet.
+== /kits (console) -> 0
+text <gold>Kits: <white>starter
+reply 0 <gold>Kits: <white>starter
+== /tpdeny (player) -> 0
+text <red>You have no open teleport request.
+reply 1 <red>You have no open teleport request.
+== /tpno alias (player) -> 0
+text <red>You have no open teleport request.
+reply 1 <red>You have no open teleport request.
+== /r (player) -> 0
+text <red>No one to reply to.
+reply 1 <red>No one to reply to.
+== /god (player) -> 0
+write 1 1 1 EssLive 126
+text <green>God mode on.
+reply 0 <green>God mode on.
+== /god again (player) -> 0
+write 1 1 1 EssLive 126
+text <green>God mode off.
+reply 0 <green>God mode off.
+== /afk (player) -> 0
+write 1 1 1 EssLive 126
+text <gray>* Steve is now AFK.
+broadcast <gray>* Steve is now AFK.
+== /msg Alex hi (vanilla) -> 0
+by_name Alex
+write 1 1 1 EssLive 126
+message 1 2053955614 30 0
+== /r after /msg (player) -> 0
+message 1 1012987214 69 0
+text <gray><italic>You whisper to Steve: hello again
+reply 0 <gray><italic>You whisper to Steve: hello again
+== /tell Nobody hi (offline) -> 0
+by_name Nobody
+== /gamemode creative (ignored) -> 0
+== /heal (console, no target) -> 0
+text <red>Name a player when you run this from the console.
+reply 1 <red>Name a player when you run this from the console.
+== /heal Steve (console) -> 0
+console effect give Steve minecraft:instant_health 1 10 true
+console effect clear Steve minecraft:poison
+console effect clear Steve minecraft:wither
+text <green>Healed <white>Steve<green>.
+reply 0 <green>Healed <white>Steve<green>.
+== /bc (console) -> 0
+text <dark_red>[<red>Broadcast<dark_red>] <white><gold>Restart in 5 minutes
+broadcast <dark_red>[<red>Broadcast<dark_red>] <white><gold>Restart in 5 minutes
+== /kit starter (player) -> 0
+text the server refused it (unsupported)
+reply 1 the server refused it (unsupported)
+== /kit nope (player) -> 0
+text <red>No kit called nope. Try /kits.
+reply 1 <red>No kit called nope. Try /kits.
+== /sethome (player) -> 0
+text the server refused it (unsupported)
+reply 1 the server refused it (unsupported)

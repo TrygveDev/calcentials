@@ -1,0 +1,88 @@
+// --- smoke test runner (appended to a copy of mortar.calx by test/run.sh, never shipped) --------------
+// Loads the plugin against the mock host in host.c and drives commands through
+// `calcite_v1_on_call`, printing what the host saw.
+
+import calcite.{CALL_KIND_COMMAND, CALL_KIND_EVENT, EVENT_COMMAND_PREPROCESS}
+import calcite.kit.{Configured, to_bytes}
+import std.nbt.{Tag}
+
+extern "C" fn test_host_bind()
+extern "C" fn test_host_input(p: *const u8, n: usize)
+extern "C" fn test_host_notes(out: *u8, cap: usize) -> usize
+
+const REGION: u64 = 0x0100000000000001
+const GLOBAL: u64 = 0x0200000000000001
+const LOAD: u64 = 0x1200000000000001
+const STEVE: u64 = 0x0100000100000001
+
+fn notes() -> String {
+    var buf: List<u8> = [0u8; 65536]
+    let n = unsafe { test_host_notes(buf.as_mut_ptr(), buf.len()) }
+    buf.truncate(n)
+    return String.from_utf8(buf) ?? String("<not utf-8>")
+}
+
+fn input(name: str, sender: str, args: List<(str, Tag)>) -> List<u8> {
+    var m = LinkedMap<String, Tag>()
+    m.insert(String("command"), Tag.String(String(name)))
+    m.insert(String("sender"), Tag.String(String(sender)))
+    m.insert(String("player"), Tag.Long(i64.wrap(STEVE)))
+    var a = LinkedMap<String, Tag>()
+    for (k, v) in args {
+        a.insert(String(k), v.copy())
+    }
+    m.insert(String("args"), Tag.Compound(a))
+    return to_bytes(Tag.Compound(m))
+}
+
+fn run(label: str, token: u64, name: str, sender: str, args: List<(str, Tag)>) {
+    let bytes = input(name, sender, args)
+    unsafe { test_host_input(bytes.as_ptr(), bytes.len()) }
+    let status = calcite_v1_on_call(token, CALL_KIND_COMMAND, 1, u32.wrap(u64(bytes.len())))
+    println("== {label} -> {status}")
+    print(notes())
+}
+
+/// Fires command_preprocess for Steve running `line`, as the server would before running it.
+fn preprocess(label: str, line: str) {
+    var m = LinkedMap<String, Tag>()
+    m.insert(String("player"), Tag.Long(i64.wrap(STEVE)))
+    m.insert(String("command"), Tag.String(String(line)))
+    let bytes = to_bytes(Tag.Compound(m))
+    unsafe { test_host_input(bytes.as_ptr(), bytes.len()) }
+    let status = calcite_v1_on_call(REGION, CALL_KIND_EVENT, u64(EVENT_COMMAND_PREPROCESS), u32.wrap(u64(bytes.len())))
+    println("== {label} -> {status}")
+    print(notes())
+}
+
+fn main() {
+    unsafe { test_host_bind() }
+    println("load -> {calcite_v1_on_load(LOAD)}")
+    let loaded = notes()
+    println("commands registered: {loaded.split("\ncommand ").len() - 1}")
+    println("permissions registered: {loaded.split("\npermission ").len() - 1}")
+    println("event subscriptions: {loaded.split("\nsubscribe ").len() - 1}")
+    println("--- default config.toml ---")
+    print(Config.config_default_text())
+    println("--- manifest ---")
+    print(Mortar.manifest())
+    run("/homes (player)", REGION, "homes", "player", [])
+    run("/warps (console)", GLOBAL, "warps", "console", [])
+    run("/kits (console)", GLOBAL, "kits", "console", [])
+    run("/tpdeny (player)", REGION, "tpdeny", "player", [])
+    run("/tpno alias (player)", REGION, "tpno", "player", [])
+    run("/r (player)", REGION, "r", "player", [("text", Tag.String(String("hi")))])
+    run("/god (player)", REGION, "god", "player", [])
+    run("/god again (player)", REGION, "god", "player", [])
+    run("/afk (player)", REGION, "afk", "player", [])
+    preprocess("/msg Alex hi (vanilla)", "msg Alex hi there")
+    run("/r after /msg (player)", REGION, "r", "player", [("text", Tag.String(String("hello again")))])
+    preprocess("/tell Nobody hi (offline)", "tell Nobody hi")
+    preprocess("/gamemode creative (ignored)", "gamemode creative")
+    run("/heal (console, no target)", GLOBAL, "heal", "console", [])
+    run("/heal Steve (console)", GLOBAL, "heal", "console", [("target", Tag.Long(i64.wrap(STEVE)))])
+    run("/bc (console)", GLOBAL, "bc", "console", [("text", Tag.String(String("<gold>Restart in 5 minutes")))])
+    run("/kit starter (player)", REGION, "kit", "player", [("name", Tag.String(String("Starter")))])
+    run("/kit nope (player)", REGION, "kit", "player", [("name", Tag.String(String("nope")))])
+    run("/sethome (player)", REGION, "sethome", "player", [])
+}

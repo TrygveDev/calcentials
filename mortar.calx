@@ -1,0 +1,924 @@
+// Mortar: the everyday server commands EssentialsX gives Paper servers, ported to Calcite as one
+// native Calx plugin in one file.
+//
+// Homes, warps, spawn, /back, teleport requests, /r, heal and feed, broadcasts, AFK, god mode, the
+// MOTD, kits, /top and /ping. Commands Calcite or vanilla already has (game mode shortcuts, /msg,
+// /tell, /time, /weather, /tp) are left to them.
+//
+// How it stays cheap, following Calcite's rules for plugins:
+// - Region code keeps no state (D42). Everything lives in host-owned records: one saved record per
+//   player (`EssData`), one in-memory record per online player (`EssLive`) and one saved record for
+//   the server (`ServerData`). A command reads each record it needs once and writes it at most once.
+// - Only coarse events are subscribed: join, commands, teleport, chat, damage and death. There is
+//   no per-move handler, the most common source of plugin lag.
+// - Anything that touches a player in another region goes as a message to that player's region,
+//   never as a cross-region call.
+// - Config is read only by commands and the join handler, never in the damage or death handlers.
+module mortar
+
+import calcite.{
+    AbiError, Entity, GlobalCtx, HEIGHTMAP_MOTION_BLOCKING, Location, Player, REGISTRY_ITEM, RegionCtx, Uuid, World,
+}
+import calcite.attrs.{Access, Owner, Priority, command, config, message, on, permission, plugin, save, session}
+import calcite.kit.{Delivery, Event, Greedy, Place, Source, Text, To, nbt_str, now_millis, tell}
+
+// --- the plugin ----------------------------------------------------------------------------------
+
+/// Every part of the plugin, registered in this order as it loads.
+@plugin(id: "mortar", name: "Mortar", version: "0.1.0")
+pub struct Mortar {
+    // Config and stored data.
+    config: Config
+    player_data: EssData
+    live: EssLive
+    server_data: ServerData
+
+    // Permission nodes.
+    p_home: PermHome
+    p_sethome: PermSetHome
+    p_unlimited_homes: PermUnlimitedHomes
+    p_warp: PermWarp
+    p_setwarp: PermSetWarp
+    p_spawn: PermSpawn
+    p_setspawn: PermSetSpawn
+    p_back: PermBack
+    p_tpa: PermTpa
+    p_msg: PermMsg
+    p_heal: PermHeal
+    p_broadcast: PermBroadcast
+    p_afk: PermAfk
+    p_god: PermGod
+    p_motd: PermMotd
+    p_kit: PermKit
+    p_top: PermTop
+    p_ping: PermPing
+
+    // Commands.
+    c_sethome: Sethome
+    c_home: Home
+    c_delhome: Delhome
+    c_homes: Homes
+    c_setwarp: Setwarp
+    c_warp: Warp
+    c_delwarp: Delwarp
+    c_warps: Warps
+    c_setspawn: Setspawn
+    c_spawn: Spawn
+    c_back: Back
+    c_tpa: Tpa
+    c_tpahere: Tpahere
+    c_tpaccept: Tpaccept
+    c_tpdeny: Tpdeny
+    c_reply: ReplyTo
+    c_heal: Heal
+    c_feed: Feed
+    c_broadcast: Broadcast
+    c_afk: Afk
+    c_god: God
+    c_motd: Motd
+    c_kit: Kit
+    c_kits: Kits
+    c_top: Top
+    c_ping: Ping
+
+    // Events.
+    e_join: OnJoin
+    e_command: OnCommand
+    e_teleport: OnTeleport
+    e_chat: OnChat
+    e_damage: OnDamage
+    e_death: OnDeath
+
+    // Messages between regions.
+    m_tpa_ask: TpaAsk
+    m_tpa_pull: TpaPull
+    m_tpa_go: TpaGo
+    m_private: PrivateMsg
+    m_reply_link: ReplyLink
+}
+
+// --- config --------------------------------------------------------------------------------------
+
+/// `plugins/mortar/config.toml`. Messages use Calcite's markup, such as `<green>` and `<bold>`.
+/// `%player%` is replaced with the player's name.
+@config
+pub struct Config {
+    /// How many homes a player may set, unless they have essentials.sethome.unlimited.
+    pub max_homes: i32 = 3
+    /// Seconds a teleport request stays open.
+    pub tpa_timeout_seconds: i32 = 120
+    /// Teleport players to the spawn the first time they join, if a spawn is set.
+    pub spawn_on_first_join: bool = true
+    /// Lines shown to players when they join and with /motd.
+    pub motd: List<String> = ["<gold>Welcome, <yellow>%player%<gold>!", "<gray>Try <white>/spawn<gray>, <white>/sethome<gray> and <white>/tpa<gray>."]
+    /// What /broadcast sends. `%message%` is the message.
+    pub broadcast_format: String = "<dark_red>[<red>Broadcast<dark_red>] <white>%message%"
+    /// Broadcast to everyone when a player first joins.
+    pub first_join_message: String = "<light_purple>Welcome <white>%player%<light_purple> to the server!"
+    /// Kits, one item per line: `kit item count`.
+    pub kits: List<String> = ["starter minecraft:stone_sword 1", "starter minecraft:stone_pickaxe 1", "starter minecraft:bread 16"]
+    /// Seconds before a player can take the same kit again. 0 means no limit.
+    pub kit_cooldown_seconds: i32 = 86400
+}
+
+// --- stored data ---------------------------------------------------------------------------------
+
+/// What Mortar saves for each player, beside the world.
+@save(per: Owner.Player)
+pub struct EssData {
+    /// Homes by name.
+    pub homes: SortedMap<String, Place> = SortedMap<String, Place>()
+    /// Where /back goes: before the last teleport, or where they died.
+    pub back: Place? = none
+    /// When each kit was last taken, in milliseconds since the epoch.
+    pub kits_used: SortedMap<String, i64> = SortedMap<String, i64>()
+    /// Whether they've joined before.
+    pub joined_before: bool = false
+}
+
+/// What Mortar keeps for each online player, dropped when they leave.
+@session(per: Owner.Player)
+pub struct EssLive {
+    pub afk: bool = false
+    pub god: bool = false
+    /// Who /r replies to: a player handle, or 0.
+    pub reply_to: u64 = 0
+    /// An open teleport request: who sent it (a player handle, or 0), whether it's /tpahere, and
+    /// when it lapses.
+    pub tpa_from: u64 = 0
+    pub tpa_from_name: String = ""
+    pub tpa_here: bool = false
+    pub tpa_until: i64 = 0
+}
+
+/// What Mortar saves for the whole server.
+@save(per: Owner.Global)
+pub struct ServerData {
+    pub spawn: Place? = none
+    pub warps: SortedMap<String, Place> = SortedMap<String, Place>()
+}
+
+// --- permissions ---------------------------------------------------------------------------------
+// The nodes are EssentialsX's own, so permission setups made for EssentialsX carry over.
+
+@permission("essentials.home")
+pub struct PermHome {}
+
+@permission("essentials.sethome")
+pub struct PermSetHome {}
+
+@permission("essentials.sethome.unlimited", default: Access.Op, level: 2)
+pub struct PermUnlimitedHomes {}
+
+@permission("essentials.warp")
+pub struct PermWarp {}
+
+@permission("essentials.setwarp", default: Access.Op, level: 2)
+pub struct PermSetWarp {}
+
+@permission("essentials.spawn")
+pub struct PermSpawn {}
+
+@permission("essentials.setspawn", default: Access.Op, level: 2)
+pub struct PermSetSpawn {}
+
+@permission("essentials.back")
+pub struct PermBack {}
+
+@permission("essentials.tpa")
+pub struct PermTpa {}
+
+@permission("essentials.msg")
+pub struct PermMsg {}
+
+@permission("essentials.heal", default: Access.Op, level: 2)
+pub struct PermHeal {}
+
+@permission("essentials.broadcast", default: Access.Op, level: 2)
+pub struct PermBroadcast {}
+
+@permission("essentials.afk")
+pub struct PermAfk {}
+
+@permission("essentials.god", default: Access.Op, level: 2)
+pub struct PermGod {}
+
+@permission("essentials.motd")
+pub struct PermMotd {}
+
+@permission("essentials.kit")
+pub struct PermKit {}
+
+@permission("essentials.top", default: Access.Op, level: 2)
+pub struct PermTop {}
+
+@permission("essentials.ping")
+pub struct PermPing {}
+
+// --- helpers -------------------------------------------------------------------------------------
+
+/// The player who ran a command, or the failure that only players can.
+fn me(src: Source) -> Player ! Text {
+    let p = src.player() else fail Text.parse(String("<red>Only players can do that."))
+    return p
+}
+
+/// Green feedback.
+fn good(s: String) -> Text {
+    return Text.parse("<green>{s}")
+}
+
+/// A red failure.
+fn bad(s: String) -> Text {
+    return Text.parse("<red>{s}")
+}
+
+/// A name as it's stored: homes, warps and kits ignore case.
+fn key(name: String) -> String {
+    return name.to_lower_root()
+}
+
+/// `template` with `%player%` replaced.
+fn fill(template: String, player: String) -> String {
+    return template.replace("%player%", player)
+}
+
+/// A location as it's stored, with its world by name, since world handles last one server run.
+fn to_place(ctx: RegionCtx, at: Location) -> Place ! AbiError {
+    let world = try ctx.world_name(World { raw: at.world })
+    return Place { world: world, x: at.x, y: at.y, z: at.z, yaw: at.yaw, pitch: at.pitch }
+}
+
+/// A stored place as a location in this server run.
+fn to_location(ctx: RegionCtx, at: Place) -> Location ! AbiError {
+    let world = try ctx.world_by_name(at.world.copy())
+    return Location { world: world.raw, x: at.x, y: at.y, z: at.z, yaw: at.yaw, pitch: at.pitch }
+}
+
+/// Where a player is, as a place.
+fn place_of(ctx: RegionCtx, p: Player) -> Place ! AbiError {
+    return try to_place(ctx, try ctx.player_location(p))
+}
+
+/// Teleports a player in this region. The `player_teleport` handler records /back.
+fn teleport(ctx: RegionCtx, p: Player, to: Place) ! AbiError {
+    try ctx.player_teleport(p, try to_location(ctx, to))
+}
+
+/// The names in a map, joined for a list.
+fn names_of(m: SortedMap<String, Place>) -> String {
+    var names = List<String>()
+    for (k, _) in m {
+        names.push(k.copy())
+    }
+    return names.join(", ")
+}
+
+/// Sends a message to the region of the player `to`, dropped if they're offline.
+fn to_player(to: Player) -> To {
+    return To.Player(to)
+}
+
+/// Delivery for messages: dropped if the player is offline.
+fn now_only() -> Delivery {
+    return Delivery { offline_keep: false, load: false }
+}
+
+/// Whether a player handle is in the snapshot flags of an entity: bit 128 is a player.
+fn is_player_flags(flags: u32) -> bool {
+    return flags & 128 != 0
+}
+
+/// The player an entity handle is, if it's one, found by UUID.
+fn player_of_entity(ctx: RegionCtx, entity: u64) -> Player? ! AbiError {
+    let snap = try ctx.entity_snapshot(Entity { raw: entity })
+    if not is_player_flags(snap.flags) {
+        return none
+    }
+    return some(try ctx.player_by_uuid(Uuid { most: snap.uuid_most, least: snap.uuid_least }))
+}
+
+// --- homes ---------------------------------------------------------------------------------------
+
+/// `/sethome [name]`: sets a home where you stand.
+@command("sethome", requires: "essentials.sethome")
+pub fn sethome(ctx: RegionCtx, src: Source, name: String = "home") -> Text ! Text {
+    let p = try me(src)
+    let cfg = try Config.get(ctx)
+    var data = try EssData.of(ctx, p)
+    let k = key(name)
+    let limit = usize.try_from(cfg.max_homes) ?? 0
+    if not data.homes.contains(k) and data.homes.len() >= limit and not (try PermUnlimitedHomes.check(ctx, p)) {
+        fail bad("You can only have {cfg.max_homes} homes. Delete one with /delhome.")
+    }
+    data.homes.insert(k.copy(), try place_of(ctx, p))
+    try data.put(ctx, p)
+    return good("Home <white>{k}<green> set.")
+}
+
+/// `/home [name]`: teleports you to a home.
+@command("home", requires: "essentials.home")
+pub fn home(ctx: RegionCtx, src: Source, name: String = "home") -> Text ! Text {
+    let p = try me(src)
+    let data = try EssData.of(ctx, p)
+    let k = key(name)
+    let at = data.homes.find(k.copy()) else {
+        if data.homes.is_empty() {
+            fail bad("You have no homes. Set one with /sethome.")
+        }
+        fail bad("No home called {k}. Your homes: {names_of(data.homes)}")
+    }
+    try teleport(ctx, p, at)
+    return good("Teleporting to <white>{k}<green>.")
+}
+
+/// `/delhome <name>`: deletes a home.
+@command("delhome", requires: "essentials.sethome")
+pub fn delhome(ctx: RegionCtx, src: Source, name: String) -> Text ! Text {
+    let p = try me(src)
+    var data = try EssData.of(ctx, p)
+    let k = key(name)
+    if data.homes.remove(k.copy()) == none {
+        fail bad("No home called {k}.")
+    }
+    try data.put(ctx, p)
+    return good("Home <white>{k}<green> deleted.")
+}
+
+/// `/homes`: lists your homes.
+@command("homes", requires: "essentials.home")
+pub fn homes(ctx: RegionCtx, src: Source) -> Text ! Text {
+    let p = try me(src)
+    let data = try EssData.of(ctx, p)
+    if data.homes.is_empty() {
+        return Text.parse(String("<gray>No homes yet. Set one with /sethome."))
+    }
+    return Text.parse("<gold>Homes ({data.homes.len()}): <white>{names_of(data.homes)}")
+}
+
+// --- warps ---------------------------------------------------------------------------------------
+
+/// `/setwarp <name>`: sets a warp where you stand.
+@command("setwarp", requires: "essentials.setwarp")
+pub fn setwarp(ctx: RegionCtx, src: Source, name: String) -> Text ! Text {
+    let p = try me(src)
+    var server = try ServerData.of(ctx)
+    let k = key(name)
+    server.warps.insert(k.copy(), try place_of(ctx, p))
+    try server.put(ctx)
+    return good("Warp <white>{k}<green> set.")
+}
+
+/// `/warp <name>`: teleports you to a warp.
+@command("warp", requires: "essentials.warp")
+pub fn warp(ctx: RegionCtx, src: Source, name: String) -> Text ! Text {
+    let p = try me(src)
+    let server = try ServerData.of(ctx)
+    let k = key(name)
+    let at = server.warps.find(k.copy()) else fail bad("No warp called {k}. Try /warps.")
+    try teleport(ctx, p, at)
+    return good("Warping to <white>{k}<green>.")
+}
+
+/// `/delwarp <name>`: deletes a warp.
+@command("delwarp", requires: "essentials.setwarp")
+pub fn delwarp(ctx: RegionCtx, src: Source, name: String) -> Text ! Text {
+    _ = try me(src)
+    var server = try ServerData.of(ctx)
+    let k = key(name)
+    if server.warps.remove(k.copy()) == none {
+        fail bad("No warp called {k}.")
+    }
+    try server.put(ctx)
+    return good("Warp <white>{k}<green> deleted.")
+}
+
+/// `/warps`: lists the warps. The console can run it too.
+@command("warps", requires: "essentials.warp")
+pub fn warps(ctx: GlobalCtx) -> Text ! Text {
+    let server = try ServerData.of(ctx)
+    if server.warps.is_empty() {
+        return Text.parse(String("<gray>No warps yet."))
+    }
+    return Text.parse("<gold>Warps ({server.warps.len()}): <white>{names_of(server.warps)}")
+}
+
+// --- spawn and /back -----------------------------------------------------------------------------
+
+/// `/setspawn`: sets the server's spawn where you stand.
+@command("setspawn", requires: "essentials.setspawn")
+pub fn setspawn(ctx: RegionCtx, src: Source) -> Text ! Text {
+    let p = try me(src)
+    var server = try ServerData.of(ctx)
+    server.spawn = some(try place_of(ctx, p))
+    try server.put(ctx)
+    return good(String("Spawn set."))
+}
+
+/// `/spawn`: teleports you to the spawn.
+@command("spawn", requires: "essentials.spawn")
+pub fn spawn(ctx: RegionCtx, src: Source) -> Text ! Text {
+    let p = try me(src)
+    let server = try ServerData.of(ctx)
+    let at = server.spawn else fail bad(String("No spawn is set. An admin can set one with /setspawn."))
+    try teleport(ctx, p, at)
+    return good(String("Teleporting to spawn."))
+}
+
+/// `/back`: returns you to where you were before your last teleport, or where you died.
+@command("back", requires: "essentials.back")
+pub fn back(ctx: RegionCtx, src: Source) -> Text ! Text {
+    let p = try me(src)
+    let data = try EssData.of(ctx, p)
+    let at = data.back else fail bad(String("There's nowhere to go back to."))
+    try teleport(ctx, p, at)
+    return good(String("Going back."))
+}
+
+// --- teleport requests ---------------------------------------------------------------------------
+
+/// A teleport request, delivered to the target's region.
+@message(region: "on_tpa_ask")
+pub struct TpaAsk {
+    pub to: u64 = 0
+    pub from: u64 = 0
+    pub from_name: String = ""
+    pub here: bool = false
+    pub until: i64 = 0
+}
+
+fn on_tpa_ask(ctx: RegionCtx, m: TpaAsk) ! AbiError {
+    let target = Player { raw: m.to }
+    var live = try EssLive.of(ctx, target)
+    live.tpa_from = m.from
+    live.tpa_from_name = m.from_name.copy()
+    live.tpa_here = m.here
+    live.tpa_until = m.until
+    try live.put(ctx, target)
+    let what = if m.here { "wants you to teleport to them" } else { "wants to teleport to you" }
+    try tell(ctx, target, Text.parse("<gold>{m.from_name} <yellow>{what}. <green>/tpaccept <yellow>or <red>/tpdeny"))
+}
+
+/// Asks the requester's region where they are, then sends the target there (/tpahere accepted).
+@message(region: "on_tpa_pull")
+pub struct TpaPull {
+    /// The requester, in this region.
+    pub host: u64 = 0
+    /// The player to bring to them.
+    pub guest: u64 = 0
+}
+
+fn on_tpa_pull(ctx: RegionCtx, m: TpaPull) ! AbiError {
+    let at = try place_of(ctx, Player { raw: m.host })
+    try TpaGo { who: m.guest, to: at, note: String("Teleporting.") }.send(ctx, to_player(Player { raw: m.guest }), now_only())
+}
+
+/// Teleports a player in this region to a place.
+@message(region: "on_tpa_go")
+pub struct TpaGo {
+    pub who: u64 = 0
+    pub to: Place = Place()
+    pub note: String = ""
+}
+
+fn on_tpa_go(ctx: RegionCtx, m: TpaGo) ! AbiError {
+    let p = Player { raw: m.who }
+    try teleport(ctx, p, m.to.copy())
+    try tell(ctx, p, good(m.note.copy()))
+}
+
+fn ask(ctx: RegionCtx, src: Source, target: Player, here: bool) -> Text ! Text {
+    let p = try me(src)
+    if target.raw == p.raw {
+        fail bad(String("You can't send yourself a request."))
+    }
+    let cfg = try Config.get(ctx)
+    let until = (try now_millis(ctx)) + i64(cfg.tpa_timeout_seconds) * 1000
+    let name = try ctx.player_name(p)
+    try TpaAsk { to: target.raw, from: p.raw, from_name: name, here: here, until: until }.send(ctx, to_player(target), now_only())
+    let other = try ctx.player_name(target)
+    return good("Request sent to <white>{other}<green>.")
+}
+
+/// `/tpa <player>`: asks to teleport to a player.
+@command("tpa", requires: "essentials.tpa")
+pub fn tpa(ctx: RegionCtx, src: Source, target: Player) -> Text ! Text {
+    return try ask(ctx, src, target, false)
+}
+
+/// `/tpahere <player>`: asks a player to teleport to you.
+@command("tpahere", requires: "essentials.tpa")
+pub fn tpahere(ctx: RegionCtx, src: Source, target: Player) -> Text ! Text {
+    return try ask(ctx, src, target, true)
+}
+
+/// `/tpaccept`: accepts your open teleport request.
+@command("tpaccept", requires: "essentials.tpa", aliases: "tpyes")
+pub fn tpaccept(ctx: RegionCtx, src: Source) -> Text ! Text {
+    let p = try me(src)
+    var live = try EssLive.of(ctx, p)
+    if live.tpa_from == 0 or (try now_millis(ctx)) > live.tpa_until {
+        fail bad(String("You have no open teleport request."))
+    }
+    let from = Player { raw: live.tpa_from }
+    let name = live.tpa_from_name.copy()
+    let here = live.tpa_here
+    live.tpa_from = 0
+    try live.put(ctx, p)
+    if here {
+        // They asked us over: send us to where they are.
+        try TpaPull { host: from.raw, guest: p.raw }.send(ctx, to_player(from), now_only())
+        return good("Teleporting to <white>{name}<green>.")
+    }
+    // They asked to come here.
+    let me_name = try ctx.player_name(p)
+    try TpaGo { who: from.raw, to: try place_of(ctx, p), note: "Teleporting to {me_name}." }.send(ctx, to_player(from), now_only())
+    return good("Accepted <white>{name}<green>'s request.")
+}
+
+/// `/tpdeny`: turns down your open teleport request.
+@command("tpdeny", requires: "essentials.tpa", aliases: "tpno")
+pub fn tpdeny(ctx: RegionCtx, src: Source) -> Text ! Text {
+    let p = try me(src)
+    var live = try EssLive.of(ctx, p)
+    if live.tpa_from == 0 {
+        fail bad(String("You have no open teleport request."))
+    }
+    let name = live.tpa_from_name.copy()
+    live.tpa_from = 0
+    try live.put(ctx, p)
+    return Text.parse("<gray>Denied {name}'s request.")
+}
+
+// --- /r for vanilla's private messages -----------------------------------------------------------
+// Vanilla already has /msg, /tell and /w. Mortar watches those commands so /r knows who to answer.
+
+/// Who a player last messaged or heard from, set in the other player's region.
+@message(region: "on_reply_link")
+pub struct ReplyLink {
+    pub to: u64 = 0
+    pub from: u64 = 0
+}
+
+/// Sets `p`'s /r target, writing the session only when it changes.
+fn link_reply(ctx: RegionCtx, p: Player, other: u64) ! AbiError {
+    var live = try EssLive.of(ctx, p)
+    if live.reply_to != other {
+        live.reply_to = other
+        try live.put(ctx, p)
+    }
+}
+
+fn on_reply_link(ctx: RegionCtx, m: ReplyLink) ! AbiError {
+    try link_reply(ctx, Player { raw: m.to }, m.from)
+}
+
+/// Whether `word` is one of vanilla's private message commands.
+fn is_whisper(word: String) -> bool {
+    let w = word.replace("minecraft:", "")
+    return w == "msg" or w == "tell" or w == "w"
+}
+
+/// When a player runs /msg, /tell or /w to one player by name, both sides can /r the other.
+@on("command_preprocess", priority: Priority.Observe)
+pub fn on_command(ctx: RegionCtx, e: Event) ! AbiError {
+    if try ctx.event_cancelled() {
+        return
+    }
+    let p = e.player("player") else return
+    let tag = e.fields.find(String("command")) else return
+    let line = match nbt_str(tag) {
+        ok(l) => l,
+        err(_) => return,
+    }
+    let words = line.trim().split(" ")
+    if words.len() < 3 or not is_whisper(key(words[0].copy())) {
+        return
+    }
+    let target = match ctx.player_by_name(words[1].copy()) {
+        ok(t) => t,
+        err(_) => return,
+    }
+    if target.raw == p.raw {
+        return
+    }
+    try link_reply(ctx, p, target.raw)
+    try ReplyLink { to: target.raw, from: p.raw }.send(ctx, to_player(target), now_only())
+}
+
+/// A reply, delivered to the recipient's region in vanilla's whisper style.
+@message(region: "on_private")
+pub struct PrivateMsg {
+    pub to: u64 = 0
+    pub from: u64 = 0
+    pub from_name: String = ""
+    pub text: String = ""
+}
+
+fn on_private(ctx: RegionCtx, m: PrivateMsg) ! AbiError {
+    let target = Player { raw: m.to }
+    try tell(ctx, target, Text.parse("<gray><italic>{m.from_name} whispers to you: {Text.plain(m.text).markup}"))
+    try link_reply(ctx, target, m.from)
+}
+
+/// `/r <message>`: replies to the last player you messaged or heard from.
+@command("r", requires: "essentials.msg", aliases: "reply")
+pub fn reply_to(ctx: RegionCtx, src: Source, text: Greedy) -> Text ! Text {
+    let p = try me(src)
+    let live = try EssLive.of(ctx, p)
+    if live.reply_to == 0 {
+        fail bad(String("No one to reply to."))
+    }
+    let target = Player { raw: live.reply_to }
+    if not (try ctx.player_online(target)) {
+        fail bad(String("They're offline."))
+    }
+    let name = try ctx.player_name(p)
+    try PrivateMsg { to: target.raw, from: p.raw, from_name: name, text: text.text.copy() }.send(ctx, to_player(target), now_only())
+    let other = try ctx.player_name(target)
+    return Text.parse("<gray><italic>You whisper to {other}: {Text.plain(text.text).markup}")
+}
+
+// --- heal and feed (the console runs these too) --------------------------------------------------
+// These run vanilla commands as the console, so the plugin needs the `console` capability: add
+// `mortar` to `trusted-plugins` in calcite.properties.
+
+/// Who a command is about: the target, or the player who ran it.
+fn subject(ctx: GlobalCtx, src: Source, target: Player?) -> String ! Text {
+    if let t = target {
+        return try ctx.player_name(t)
+    }
+    let p = src.player() else fail bad(String("Name a player when you run this from the console."))
+    return try ctx.player_name(p)
+}
+
+/// `/heal [player]`: restores health.
+@command("heal", requires: "essentials.heal")
+pub fn heal(ctx: GlobalCtx, src: Source, target: Player?) -> Text ! Text {
+    let name = try subject(ctx, src, target)
+    try ctx.command_run_console("effect give {name} minecraft:instant_health 1 10 true")
+    try ctx.command_run_console("effect clear {name} minecraft:poison")
+    try ctx.command_run_console("effect clear {name} minecraft:wither")
+    return good("Healed <white>{name}<green>.")
+}
+
+/// `/feed [player]`: fills hunger and saturation.
+@command("feed", requires: "essentials.heal")
+pub fn feed(ctx: GlobalCtx, src: Source, target: Player?) -> Text ! Text {
+    let name = try subject(ctx, src, target)
+    try ctx.command_run_console("effect give {name} minecraft:saturation 1 10 true")
+    return good("Fed <white>{name}<green>.")
+}
+
+// --- broadcast, AFK, god, MOTD -------------------------------------------------------------------
+
+/// `/broadcast <message>`: sends a message to everyone. Markup in it is kept.
+@command("broadcast", requires: "essentials.broadcast", aliases: "bc")
+pub fn broadcast(ctx: GlobalCtx, text: Greedy) ! Text {
+    let cfg = try Config.get(ctx)
+    let line = cfg.broadcast_format.replace("%message%", text.text)
+    try ctx.server_broadcast(try Text.parse(line).component(ctx), String())
+}
+
+/// Sends every online player a line.
+fn announce(ctx: RegionCtx, markup: own String) ! AbiError {
+    try ctx.server_broadcast(try Text.parse(markup).component(ctx), String())
+}
+
+/// `/afk`: marks you away, or back.
+@command("afk", requires: "essentials.afk")
+pub fn afk(ctx: RegionCtx, src: Source) ! Text {
+    let p = try me(src)
+    var live = try EssLive.of(ctx, p)
+    live.afk = not live.afk
+    try live.put(ctx, p)
+    let name = try ctx.player_name(p)
+    let state = if live.afk { "is now AFK" } else { "is no longer AFK" }
+    try announce(ctx, "<gray>* {name} {state}.")
+}
+
+/// `/god`: turns damage off for you, or back on. Lasts until you log out.
+@command("god", requires: "essentials.god")
+pub fn god(ctx: RegionCtx, src: Source) -> Text ! Text {
+    let p = try me(src)
+    var live = try EssLive.of(ctx, p)
+    live.god = not live.god
+    try live.put(ctx, p)
+    return good(if live.god { String("God mode on.") } else { String("God mode off.") })
+}
+
+fn show_motd(ctx: RegionCtx, p: Player, cfg: Config) ! AbiError {
+    let name = try ctx.player_name(p)
+    for line in cfg.motd {
+        try tell(ctx, p, Text.parse(fill(line, name)))
+    }
+}
+
+/// `/motd`: shows the message of the day.
+@command("motd", requires: "essentials.motd")
+pub fn motd(ctx: RegionCtx, src: Source) ! Text {
+    let p = try me(src)
+    let cfg = try Config.get(ctx)
+    try show_motd(ctx, p, cfg)
+}
+
+// --- kits ----------------------------------------------------------------------------------------
+
+/// One item of a kit, from a config line `kit item count`.
+struct KitItem {
+    item: String
+    count: i32
+}
+
+/// The items of kit `name`, from the config's lines.
+fn kit_items(cfg: Config, name: String) -> List<KitItem> {
+    var out = List<KitItem>()
+    for line in cfg.kits {
+        let parts = line.trim().split(" ")
+        if parts.len() < 2 or key(parts[0].copy()) != name {
+            continue
+        }
+        let count = if parts.len() >= 3 { i32.parse(parts[2].copy()) ?? 1 } else { 1 }
+        out.push(KitItem { item: parts[1].copy(), count: count })
+    }
+    return out
+}
+
+/// The kits' names, from the config's lines.
+fn kit_names(cfg: Config) -> List<String> {
+    var out = List<String>()
+    for line in cfg.kits {
+        let parts = line.trim().split(" ")
+        if parts.is_empty() {
+            continue
+        }
+        let k = key(parts[0].copy())
+        if not out.contains(k) {
+            out.push(k)
+        }
+    }
+    return out
+}
+
+/// `/kit <name>`: gives you a kit.
+@command("kit", requires: "essentials.kit")
+pub fn kit(ctx: RegionCtx, src: Source, name: String) -> Text ! Text {
+    let p = try me(src)
+    let cfg = try Config.get(ctx)
+    let k = key(name)
+    let items = kit_items(cfg, k.copy())
+    if items.is_empty() {
+        fail bad("No kit called {k}. Try /kits.")
+    }
+    var data = try EssData.of(ctx, p)
+    let now = try now_millis(ctx)
+    if cfg.kit_cooldown_seconds > 0 {
+        if let last = data.kits_used.find(k.copy()) {
+            let ready = last + i64(cfg.kit_cooldown_seconds) * 1000
+            if now < ready {
+                fail bad("You can take {k} again in {(ready - now) / 60000 + 1} minutes.")
+            }
+        }
+    }
+    // One pass over the main inventory for the empty slots, then one write per item.
+    let inv = try ctx.player_inventory(p)
+    let size = try ctx.inventory_size(inv)
+    let main_slots = if size < 36 { size } else { 36 }
+    var free = List<u32>()
+    var slot: i32 = 0
+    while slot < main_slots and free.len() < items.len() {
+        let s = u32.wrap(slot)
+        if (try ctx.inventory_get(inv, s)).is_empty() {
+            free.push(s)
+        }
+        slot += 1
+    }
+    if free.len() < items.len() {
+        fail bad("You need {items.len()} free inventory slots for {k}.")
+    }
+    for i in 0..items.len() {
+        let entry = try ctx.id_resolve(REGISTRY_ITEM, items[i].item.copy())
+        let stack = try ctx.item_make(entry, items[i].count, [])
+        try ctx.inventory_set(inv, free[i], stack)
+    }
+    data.kits_used.insert(k.copy(), now)
+    try data.put(ctx, p)
+    return good("Here's your <white>{k}<green> kit.")
+}
+
+/// `/kits`: lists the kits.
+@command("kits", requires: "essentials.kit")
+pub fn kits(ctx: GlobalCtx) -> Text ! Text {
+    let cfg = try Config.get(ctx)
+    let names = kit_names(cfg)
+    if names.is_empty() {
+        return Text.parse(String("<gray>No kits are set up."))
+    }
+    return Text.parse("<gold>Kits: <white>{names.join(", ")}")
+}
+
+// --- /top and /ping ------------------------------------------------------------------------------
+
+/// `/top`: teleports you to the highest block above you.
+@command("top", requires: "essentials.top")
+pub fn top(ctx: RegionCtx, src: Source) -> Text ! Text {
+    let p = try me(src)
+    let here = try ctx.player_location(p)
+    let bx = i32.saturate(here.x.floor())
+    let bz = i32.saturate(here.z.floor())
+    let y = try ctx.world_top_y(World { raw: here.world }, bx, bz, HEIGHTMAP_MOTION_BLOCKING)
+    try ctx.player_teleport(p, Location { world: here.world, x: f64(bx) + 0.5, y: f64(y), z: f64(bz) + 0.5, yaw: here.yaw, pitch: here.pitch })
+    return good(String("Up you go."))
+}
+
+/// `/ping`: shows your latency.
+@command("ping", requires: "essentials.ping")
+pub fn ping(ctx: RegionCtx, src: Source) -> Text ! Text {
+    let p = try me(src)
+    for info in try ctx.server_players() {
+        if info.player == p.raw {
+            return Text.parse("<gold>Pong! <white>{info.ping_ms} ms")
+        }
+    }
+    return Text.parse(String("<gold>Pong!"))
+}
+
+// --- events --------------------------------------------------------------------------------------
+
+/// On join: the MOTD, and the first-join welcome and spawn.
+@on("player_join")
+pub fn on_join(ctx: RegionCtx, e: Event) ! AbiError {
+    let p = e.player("player") else return
+    let cfg = try Config.get(ctx)
+    try show_motd(ctx, p, cfg)
+    var data = try EssData.of(ctx, p)
+    if data.joined_before {
+        return
+    }
+    data.joined_before = true
+    try data.put(ctx, p)
+    let name = try ctx.player_name(p)
+    if not cfg.first_join_message.is_empty() {
+        try announce(ctx, fill(cfg.first_join_message, name))
+    }
+    if cfg.spawn_on_first_join {
+        let server = try ServerData.of(ctx)
+        if let at = server.spawn {
+            try teleport(ctx, p, at)
+        }
+    }
+}
+
+/// Before any teleport that goes ahead, from a command, a plugin or vanilla: remembers where the
+/// player was, for /back.
+@on("player_teleport", priority: Priority.Observe)
+pub fn on_teleport(ctx: RegionCtx, e: Event) ! AbiError {
+    if try ctx.event_cancelled() {
+        return
+    }
+    let p = e.player("player") else return
+    var data = try EssData.of(ctx, p)
+    data.back = some(try place_of(ctx, p))
+    try data.put(ctx, p)
+}
+
+/// Chatting brings an AFK player back.
+@on("player_chat", priority: Priority.Observe)
+pub fn on_chat(ctx: RegionCtx, e: Event) ! AbiError {
+    let p = e.player("player") else return
+    var live = try EssLive.of(ctx, p)
+    if not live.afk {
+        return
+    }
+    live.afk = false
+    try live.put(ctx, p)
+    let name = try ctx.player_name(p)
+    try announce(ctx, "<gray>* {name} is no longer AFK.")
+}
+
+/// God mode: cancels damage to players who have it on. Mobs cost one snapshot call.
+@on("entity_damage", priority: Priority.Early)
+pub fn on_damage(ctx: RegionCtx, e: Event) ! AbiError {
+    let entity: u64 = e.get("entity") ?? 0
+    if entity == 0 {
+        return
+    }
+    let p = (try player_of_entity(ctx, entity)) else return
+    let live = try EssLive.of(ctx, p)
+    if live.god {
+        try Event.cancel(ctx, true)
+    }
+}
+
+/// A player's death becomes their /back.
+@on("entity_death", priority: Priority.Observe)
+pub fn on_death(ctx: RegionCtx, e: Event) ! AbiError {
+    let entity: u64 = e.get("entity") ?? 0
+    if entity == 0 {
+        return
+    }
+    let p = (try player_of_entity(ctx, entity)) else return
+    var data = try EssData.of(ctx, p)
+    data.back = some(try place_of(ctx, p))
+    try data.put(ctx, p)
+}

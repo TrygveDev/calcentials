@@ -1,0 +1,43 @@
+#!/bin/sh
+# Smoke test: builds mortar.calx with a mock Calcite host (host.c), drives its commands and events,
+# and compares what the host saw with test/expected.txt.
+#
+#   sh test/run.sh            # run and compare
+#   UPDATE=1 sh test/run.sh   # run and write test/expected.txt (check the diff before committing)
+#
+# CALCITE_SDK points at another SDK checkout, such as a Calcite clone's plugins/sdk.
+set -e
+here=$(cd "$(dirname "$0")" && pwd)
+sdk=$(cd "${CALCITE_SDK:-$here/../vendor/calcite-sdk}" && (pwd -W 2>/dev/null || pwd))
+build="$here/build"
+rm -rf "$build"
+mkdir -p "$build"
+cp "$here/host.c" "$build/host.c"
+cat "$here/../mortar.calx" "$here/runner_main.calx" > "$build/mortar.calx"
+cat > "$build/calx.toml" <<TOML
+[package]
+name = "runner"
+version = "0.1.0"
+allow_unsafe_modules = ["calcite.abi"]
+
+[dependencies]
+calcite = { path = '$sdk' }
+
+[c]
+sources = ["host.c"]
+include = ['$sdk/include']
+TOML
+(cd "$build" && calx run mortar.calx) | tr -d '\r' > "$build/output.txt"
+
+if [ -n "${UPDATE:-}" ]; then
+    cp "$build/output.txt" "$here/expected.txt"
+    echo "wrote test/expected.txt"
+    exit 0
+fi
+if diff -u "$here/expected.txt" "$build/output.txt"; then
+    echo "smoke test passed"
+else
+    echo "smoke test failed: the output above differs from test/expected.txt" >&2
+    echo "if the change is intended, run UPDATE=1 sh test/run.sh and commit test/expected.txt" >&2
+    exit 1
+fi

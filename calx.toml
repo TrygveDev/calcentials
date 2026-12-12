@@ -1,0 +1,10 @@
+[package]
+name = "mortar"
+version = "0.1.0"
+description = "Mortar: the essentials of a Calcite server. Homes, warps, spawn, teleport requests, kits and more, in one Calx file"
+# The SDK's glue module is the only one allowed `unsafe` and `extern`.
+allow_unsafe_modules = ["calcite.abi"]
+
+[dependencies]
+# The calcite_v1 SDK, vendored from https://github.com/ellipog/calcite (see vendor/README.md).
+calcite = { path = "vendor/calcite-sdk" }

@@ -1,0 +1,5 @@
+out/
+dist/
+test/build/
+*.calcite
+.DS_Store

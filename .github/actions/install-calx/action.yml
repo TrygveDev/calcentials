@@ -1,0 +1,26 @@
+name: Install Calx
+description: Installs the Calx version in .calx-version with the official installer, and puts it on PATH.
+
+runs:
+  using: composite
+  steps:
+    - name: Install Calx (Linux and macOS)
+      if: runner.os != 'Windows'
+      shell: bash
+      run: |
+        set -euo pipefail
+        export CALX_VERSION="$(tr -d '[:space:]' < .calx-version)"
+        export CALX_NO_MODIFY_PATH=1
+        curl -fsSL https://calxlang.com/install.sh | sh
+        echo "$HOME/.calx/bin" >> "$GITHUB_PATH"
+    - name: Install Calx (Windows)
+      if: runner.os == 'Windows'
+      shell: pwsh
+      run: |
+        $env:CALX_VERSION = (Get-Content .calx-version -Raw).Trim()
+        $env:CALX_NO_MODIFY_PATH = '1'
+        irm https://calxlang.com/install.ps1 | iex
+        Join-Path $env:USERPROFILE '.calx\bin' | Out-File -Append -Encoding utf8 $env:GITHUB_PATH
+    - name: Show Calx
+      shell: bash
+      run: calx version
