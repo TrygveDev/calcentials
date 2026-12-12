@@ -18,6 +18,14 @@ All notable changes to Calcentials are listed here. The format follows [Keep a C
 - `/afk [message]`, auto-AFK after `afk_after_minutes` standing still, and an optional AFK kick
 - Custom join and quit messages, `respawn_at_spawn`, `/lightning` and `/suicide`
 - A directory of every player who has joined, so commands work with offline players' names
+- Jails: `/setjail`, `/deljail`, `/jails`, `/jail` and `/unjail`, with times, `jail_allowed_commands` and `calcentials.jail.exempt`. Jailed players go back to the jail when they join or respawn, can't teleport out, and go back to where they were when they're let out. `/whois` shows jails.
+- `/jump` (`/jumpto`), which teleports a player onto the block they're looking at, up to `jump_max_distance`
+- `/worth`, `/sell` and `/setworth`, with prices in `worth` in the config. `/sell hand` waits for Calcite to tell plugins which item a player holds.
+- `chat_format`, which formats chat by cancelling each message and sending it again. Players who `/ignore` the sender don't see it.
+
+### Changed
+
+- The `player_teleport` handler runs at `Late` priority instead of `Observe`, so it can cancel a jailed player's teleports
 
 ## [0.1.0] - 2026-12-12
 

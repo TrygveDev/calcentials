@@ -49,11 +49,18 @@ Calcite checks a node in this order. First it asks the permission provider, if a
 | `calcentials.mute` | Op 2 | `/mute`, `/unmute` |
 | `calcentials.tempban` | Op 3 | `/tempban` |
 | `calcentials.kickall` | Op 3 | `/kickall` |
+| `calcentials.jail` | Op 2 | `/jail`, `/unjail`, `/jails` |
+| `calcentials.setjail` | Op 2 | `/setjail`, `/deljail` |
+| `calcentials.jail.exempt` | Op 2 | Can't be jailed while online |
+| `calcentials.jump` | Op 2 | `/jump` |
 | `calcentials.balance` | Everyone | `/balance` |
 | `calcentials.balance.others` | Op 2 | `/balance <player>` |
 | `calcentials.pay` | Everyone | `/pay`, `/paytoggle` |
 | `calcentials.baltop` | Everyone | `/baltop` |
 | `calcentials.eco` | Op 3 | `/eco` |
+| `calcentials.worth` | Everyone | `/worth` |
+| `calcentials.sell` | Everyone | `/sell` |
+| `calcentials.setworth` | Op 3 | `/setworth` |
 
 ## Notes
 

@@ -13,10 +13,12 @@ Calcentials is written against `calcite_v1`, the stable plugin API in Calcite. T
 | `player_teleport` | Homes, warps, spawn, `/back`, `/tpa`, `/top` | [ellipog/calcite#189](https://github.com/ellipog/calcite/pull/189) |
 | Commands with no arguments in the SDK | `/warps`, `/kits` | Merged in [ellipog/calcite#183](https://github.com/ellipog/calcite/pull/183) |
 | Plugin commands in the server's command tree | Every command | Not started |
-| Other event dispatch (`command_preprocess`, `player_teleport`, `player_chat`, `entity_damage`, `entity_death`) | `/r`, `/back`, AFK, god mode | Not started |
-| Other event dispatch (`player_quit`, `player_respawn`) and event fields (`message`, `at`, `world`) | Join and quit messages, the directory, `respawn_at_spawn` | Not started |
+| Other event dispatch (`command_preprocess`, `player_teleport`, `player_chat`, `entity_damage`, `entity_death`) and cancelling them | `/r`, `/back`, AFK, god mode, jails, chat formatting | Not started |
+| Other event dispatch (`player_quit`, `player_respawn`) and event fields (`message`, `at`, `world`, `to`, `to_world`) | Join and quit messages, the directory, `respawn_at_spawn`, jails, chat formatting | Not started |
 | Service calls (data, sessions, config, messages, tasks and timers) | Every feature, teleport delays, auto-AFK, temporary bans | Not started |
-| `world_name`, `world_by_name`, `world_top_y`, `block_get`, `server_broadcast`, `server_players`, inventories | Saved places, `/tpr`, `/top`, broadcasts, `/near`, auto-AFK, kits | Not started |
+| `world_name`, `world_by_name`, `world_top_y`, `block_get`, `block_state_name`, `server_broadcast`, `server_players` | Saved places, `/tpr`, `/top`, `/jump`, broadcasts, `/near`, auto-AFK, chat formatting | Not started |
+| `player_inventory`, `inventory_size`, `inventory_get`, `inventory_set`, `item_make`, `id_resolve` | Kits, `/sell`, `/worth`, `/setworth` | Not started |
+| The item a player holds | `/sell hand`, `/worth` for the held item | [ellipog/calcite#184](https://github.com/ellipog/calcite/pull/184) adds the player's entity |
 
 This table changes as Calcite adds these features. To help, see Calcite's [plugin design](https://github.com/ellipog/calcite/blob/main/docs/plugins/DESIGN.md).
 
@@ -24,5 +26,5 @@ This table changes as Calcite adds these features. To help, see Calcite's [plugi
 
 - `calx check --plugin` passes, so the plugin meets the safe-only rules for plugins
 - `calx fmt --check` passes
-- The smoke test passes against the mock host. It covers registration (55 commands and 14 aliases, 48 permissions, 8 events), the default config, sessions, `/r` linking from vanilla `/msg`, mutes blocking `/msg` and `/r`, the economy, mail, `/ignore`, moderation, information commands, teleport requests, join, quit, the timer, console commands and broadcasts.
+- The smoke test passes against the mock host. It covers registration (64 commands and 15 aliases, 55 permissions, 8 events), the default config, sessions, `/r` linking from vanilla `/msg`, mutes blocking `/msg` and `/r`, the economy, `/sell` and `/worth`, mail, `/ignore`, moderation, jails, `/jump`, chat formatting, information commands, teleport requests, join, quit, the timer, console commands and broadcasts.
 - Release builds pass on Linux x64, Linux Arm64 and Windows x64 in CI. macOS builds do not link yet (see [#4](https://github.com/TrygveDev/calcentials/issues/4)).

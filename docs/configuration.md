@@ -28,6 +28,10 @@ Messages use Calcite's markup: colours such as `<green>` and `<gold>`, and style
 | `first_join_kit` | `"starter"` | The kit new players get when they first join. `""` gives none. |
 | `starting_balance` | `"0"` | The balance new players start with, such as `"100"` or `"12.50"`. |
 | `currency_symbol` | `"$"` | What's written before amounts of money. |
+| `worth` | five items | What `/sell` pays for one of an item, one item on each line: `item=price`. |
+| `jail_allowed_commands` | `msg`, `tell`, `w`, `r`, `reply`, `mail`, `rules`, `helpop` | The commands a jailed player can still use, without the slash. |
+| `jump_max_distance` | `120` | How far `/jump` looks for a block, in blocks. |
+| `chat_format` | `""` | The chat format. `%player%` is the player's name, `%world%` the world and `%message%` the message. `""` keeps vanilla's chat. |
 
 ## Kits
 
@@ -46,12 +50,36 @@ kit_cooldown_seconds = 86400
 
 If you leave out `count`, it is 1. A player needs a free main-inventory slot for each line of the kit.
 
+## Prices
+
+Each line of `worth` sets what `/sell` pays for one of an item. The price is money text, like `starting_balance`:
+
+```toml
+worth = [
+    "minecraft:diamond=100",
+    "minecraft:iron_ingot=5",
+    "minecraft:wheat=0.50",
+]
+```
+
+`/setworth` sets a price in game. It wins over the line in the config. An item with no price can't be sold.
+
+## Chat format
+
+`chat_format` is empty by default, which keeps vanilla's chat. Set it to format chat:
+
+```toml
+chat_format = "<gray>[%world%] <white>%player%<gray>: <white>%message%"
+```
+
+`%world%` is the world's name without `minecraft:`, such as `overworld`. Markup in the message is shown as typed. Calcite never changes a signed chat message, so Calcentials cancels each one and sends the formatted line to every player who doesn't `/ignore` the sender. Calcite has no call to read a player's prefix yet, so there is no prefix placeholder.
+
 ## Where data is stored
 
 Calcite stores Calcentials's data. The server operator does not need to set anything up.
 
-- **For each player:** homes, the `/back` location, kit cooldowns, whether they joined before, `/tptoggle`, `/tpauto` and when they last used `/tpr`.
-- **For the server:** the spawn and the warps; a directory of every player who has joined, with their first and last join, play time and where they left; balances; mail; and mutes, temporary bans, ignore lists and who turned messages or payments off.
+- **For each player:** homes, the `/back` location, kit cooldowns, whether they joined before, `/tptoggle`, `/tpauto`, when they last used `/tpr` and where they were when they were jailed.
+- **For the server:** the spawn, the warps and the jails; a directory of every player who has joined, with their first and last join, play time and where they left; balances; prices from `/setworth`; mail; and mutes, temporary bans, jailed players, ignore lists and who turned messages or payments off.
 - **For each online player, until they leave:** AFK, god mode, the `/r` target, teleport requests, the last teleport and a waiting teleport delay.
 
 Places are stored with the world's name, so they stay valid after a restart. Players are stored by UUID, so a player who changes their name keeps their balance, mail and history.

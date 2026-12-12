@@ -2,11 +2,11 @@
 
 `<angle brackets>` are required arguments and `[square brackets]` are optional. Players can run every command. The commands marked **console** can also be run from the server console.
 
-Names of homes, warps, kits and players are not case-sensitive. `/home Base` and `/home base` go to the same home.
+Names of homes, warps, jails, kits, items and players are not case-sensitive. `/home Base` and `/home base` go to the same home.
 
-Commands that take a player name, such as `/mail send`, `/pay`, `/seen` and `/mute`, work for offline players too, if they have joined the server before.
+Commands that take a player name, such as `/mail send`, `/pay`, `/seen`, `/mute` and `/jail`, work for offline players too, if they have joined the server before.
 
-Times, such as for `/mute` and `/tempban`, are written like `30s`, `10m`, `2h`, `1d`, `1w` or `1d12h`. A bare number is minutes.
+Times, such as for `/mute`, `/jail` and `/tempban`, are written like `30s`, `10m`, `2h`, `1d`, `1w` or `1d12h`. A bare number is minutes.
 
 ## Homes
 
@@ -36,12 +36,13 @@ Times, such as for `/mute` and `/tempban`, are written like `30s`, `10m`, `2h`, 
 | `/spawn` | `calcentials.spawn` | Teleports you to the spawn. |
 | `/back` | `calcentials.back` | Teleports you back to where you were before your last teleport, or to where you died. |
 | `/tpr` (`/rtp`, `/wild`) | `calcentials.tpr` | Teleports you to a random place in your world, up to `tpr_radius` blocks from its middle. It skips water, lava and fire, and doesn't work in the Nether. |
+| `/jump` (`/jumpto`) | `calcentials.jump` | Teleports you onto the block you're looking at, up to `jump_max_distance` blocks away. If there's a block above it, you land higher up, where there's room to stand. |
 
 `/back` remembers teleports from Calcentials, vanilla `/tp` and other plugins. Calcentials records them in the `player_teleport` event.
 
 ## Teleport delays and cooldowns
 
-`teleport_delay_seconds` makes `/home`, `/warp`, `/spawn`, `/back`, `/tpr` and accepted teleport requests wait before they teleport. If the player moves in that time, the teleport is cancelled. `teleport_cooldown_seconds` sets the time between a player's teleports. Both are off by default. Players with `calcentials.teleport.bypass` skip both.
+`teleport_delay_seconds` makes `/home`, `/warp`, `/spawn`, `/back`, `/tpr`, `/jump` and accepted teleport requests wait before they teleport. If the player moves in that time, the teleport is cancelled. `teleport_cooldown_seconds` sets the time between a player's teleports. Both are off by default. Players with `calcentials.teleport.bypass` skip both.
 
 ## Teleport requests
 
@@ -75,7 +76,7 @@ Vanilla's `/msg`, `/tell` and `/w` send private messages. Calcentials watches th
 
 Players with `calcentials.socialspy` see every private message. Nobody has it by default.
 
-`/ignore` can't hide public chat. Calcite keeps signed chat exactly as the player sent it, so a plugin can cancel a chat message for everyone but can't hide it from one player.
+`/ignore` hides public chat only when `chat_format` is set. See [Chat](#chat).
 
 Each player's mailbox holds 50 letters.
 
@@ -91,13 +92,25 @@ Each player's mailbox holds 50 letters.
 
 Amounts have up to two decimals. New players start with `starting_balance`, and `currency_symbol` goes before amounts.
 
+## Selling
+
+| Command | Permission | What it does |
+| --- | --- | --- |
+| `/worth [item]` | `calcentials.worth` | Shows what one of an item sells for. Without an item, shows what everything in your inventory sells for. |
+| `/sell <item\|all> [amount]` | `calcentials.sell` | Sells items from your main inventory and adds the money to your balance. `all` sells everything that has a price. Without an amount, it sells every one of the item you have. |
+| `/setworth <item> <price\|reset>` | `calcentials.setworth` | Sets what one of an item sells for. It wins over the price in the config. `0` stops the item being sold, and `reset` goes back to the config's price. **console** |
+
+Items are written like `diamond` or `minecraft:diamond`. Prices come from `worth` in the [config](configuration.md), and from `/setworth`. An item with no price can't be sold. `/sell` doesn't take armour you wear or the item in your off hand.
+
+`/sell hand` and `/worth` for the item in your hand don't work yet. Calcite can't tell a plugin which item a player is holding.
+
 ## Information
 
 | Command | Permission | What it does |
 | --- | --- | --- |
 | `/seen <player>` | `calcentials.seen` | Shows how long ago a player was last online, or how long they have been online. **console** |
 | `/playtime [player]` | `calcentials.playtime` | Shows how long you, or another player, have played on the server. **console** |
-| `/whois <player>` | `calcentials.whois` | Shows a player's UUID, first join, play time, last location, balance and mute. **console** |
+| `/whois <player>` | `calcentials.whois` | Shows a player's UUID, first join, play time, last location, balance, mute and jail. **console** |
 | `/near [radius]` | `calcentials.near` | Lists the players near you, nearest first. The radius is 200 blocks unless you give one, up to 1000. |
 | `/getpos` (`/coords`, `/whereami`) | `calcentials.getpos` | Shows your coordinates and world. |
 | `/compass` | `calcentials.compass` | Shows which way you're facing. |
@@ -133,6 +146,20 @@ A player who chats or moves is back. A player who stands still for `afk_after_mi
 | `/tempban <player> <time> [reason]` | `calcentials.tempban` | Bans a player with vanilla's ban list, and lifts the ban when the time runs out. Vanilla `/pardon` lifts it early. **console** |
 | `/kickall [reason]` | `calcentials.kickall` | Kicks every player but you. **console** |
 
+## Jails
+
+| Command | Permission | What it does |
+| --- | --- | --- |
+| `/setjail <name>` | `calcentials.setjail` | Sets a jail where you stand, or moves an existing one. |
+| `/deljail <name>` | `calcentials.setjail` | Deletes a jail. Players in it stay where it was. |
+| `/jails` | `calcentials.jail` | Lists the jails and how many players are jailed. **console** |
+| `/jail <player> <jail> [time] [reason]` | `calcentials.jail` | Sends a player to a jail, for a time or until `/unjail`. **console** |
+| `/unjail <player>` | `calcentials.jail` | Lets a player out of jail. **console** |
+
+A jailed player goes to the jail when they're jailed, when they join and when they respawn. They can't teleport out, and they can only use the commands in `jail_allowed_commands`. When their time is up, or they're let out, they go back to where they were when they were jailed. A player who is let out while offline goes back when they next join.
+
+Players with `calcentials.jail.exempt` can't be jailed while they're online.
+
 ## Admin
 
 | Command | Permission | What it does |
@@ -146,6 +173,10 @@ A player who chats or moves is back. A player who stands still for `afk_after_mi
 | `/suicide` | `calcentials.suicide` | Kills you. |
 
 From the console, `/heal` and `/feed` need a player name. `/heal`, `/feed`, `/suicide`, `/lightning`, `/tempban`, `/kickall` and the auto-AFK kick run vanilla commands as the console, so Calcentials must be in `trusted-plugins`.
+
+## Chat
+
+Set `chat_format` in the [config](configuration.md) to format chat, such as `<gray>[%world%] <white>%player%<gray>: <white>%message%`. Calcite never changes a signed chat message, so Calcentials cancels each message and sends the formatted line to every player instead. Players who `/ignore` the sender don't see it. Muted players still can't chat.
 
 ## Not in Calcentials
 

@@ -5,7 +5,7 @@
   </picture>
 </h1>
 
-**Calcentials is a set of essential commands for [Calcite](https://calcitemc.com) servers.** It gives you homes, warps, teleport requests, mail, an economy, mutes, kits, AFK and the other everyday features that EssentialsX gives Paper servers.
+**Calcentials is a set of essential commands for [Calcite](https://calcitemc.com) servers.** It gives you homes, warps, teleport requests, mail, an economy, mutes, jails, kits, AFK and the other everyday features that EssentialsX gives Paper servers.
 
 The name is Calcite and Essentials put together. It is one native [Calx](https://calxlang.com) file.
 
@@ -22,11 +22,14 @@ The name is Calcite and Essentials put together. It is one native [Calx](https:/
 | **Homes** | `/sethome`, `/home`, `/delhome`, `/homes`, with a per-player limit |
 | **Warps** | `/setwarp`, `/warp`, `/delwarp`, `/warps` |
 | **Spawn** | `/setspawn`, `/spawn`, first-join spawn, and respawning at spawn if you want it |
-| **Teleporting** | `/back`, `/tpr` (random teleport), and teleport delays and cooldowns |
+| **Teleporting** | `/back`, `/tpr` (random teleport), `/jump`, and teleport delays and cooldowns |
 | **Teleport requests** | `/tpa`, `/tpahere`, `/tpaccept`, `/tpdeny`, `/tpacancel`, `/tptoggle`, `/tpauto`, `/tpaall` |
 | **Messages** | `/r` for vanilla `/msg`, `/mail` to offline players, `/ignore`, `/msgtoggle`, `/helpop`, social spy |
+| **Chat** | A chat format with the player's name and world, which hides chat from players who `/ignore` the sender |
 | **Money** | `/balance`, `/pay`, `/paytoggle`, `/baltop`, `/eco` |
+| **Selling** | `/sell`, `/worth`, `/setworth`, with prices in the config |
 | **Moderation** | `/mute`, `/unmute`, `/tempban`, `/kickall` |
+| **Jails** | `/setjail`, `/deljail`, `/jails`, `/jail`, `/unjail`, with times and allowed commands |
 | **Information** | `/seen`, `/playtime`, `/whois`, `/near`, `/getpos`, `/compass`, `/depth`, `/ping`, `/rules`, `/motd` |
 | **Kits** | `/kit`, `/kits`, `/showkit`, with cooldowns, per-kit permissions and a first-join kit |
 | **AFK** | `/afk [message]`, auto-AFK when a player stands still, and an optional AFK kick |
@@ -46,7 +49,7 @@ A Calcite plugin runs in the server process, in each region's tick. Calcentials 
 - **It makes no cross-region calls.** A teleport request or a reply is a message to the other player's region.
 - **It reads each record once.** A command reads each record it needs once and writes it once at most.
 
-All of this fits in [`calcentials.calx`](calcentials.calx), about 2,500 lines. [Architecture](docs/architecture.md) has the details.
+All of this fits in [`calcentials.calx`](calcentials.calx), about 3,200 lines. [Architecture](docs/architecture.md) has the details.
 
 ## Install
 
