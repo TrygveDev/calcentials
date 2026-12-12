@@ -1,0 +1,240 @@
+<!DOCTYPE html>
+<!--
+  Calcentials' images, drawn in the browser and screenshotted by scripts/render-assets.sh.
+  Open it with a hash to see one: render.html#banner-light, #banner-dark, #social, #logo,
+  #logo-dark, #wordmark-light / #wordmark-dark, or #svg (the logo as SVG source).
+
+  Two colours, paper and ink. The landscape is ordered (Bayer) dithering on a 6 px grid,
+  seeded, so every render is the same. Fonts: Bricolage Grotesque and DM Mono (both SIL OFL).
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,800&family=DM+Mono:wght@400;500&display=block" rel="stylesheet">
+<style>
+  :root { --paper: #f8f8f5; --ink: #1838d0; --deep: #1a2766; }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { width: 100%; height: 100%; overflow: hidden; }
+  body { background: var(--bg); color: var(--fg); font-family: "Bricolage Grotesque", system-ui, sans-serif; }
+  body.light { --bg: var(--paper); --fg: var(--ink); --soft: var(--deep); }
+  body.dark { --bg: var(--ink); --fg: var(--paper); --soft: var(--paper); }
+  body.clear { background: transparent; }
+
+  canvas.land { position: absolute; left: 0; bottom: 0; image-rendering: pixelated; }
+  .frame { position: absolute; inset: 0; }
+
+  .mark { display: flex; align-items: center; gap: 0.12em; font-weight: 800; letter-spacing: -0.055em; line-height: 0.8; font-variation-settings: "opsz" 96; }
+  .mark .logo { width: 0.62em; height: 0.62em; flex: none; image-rendering: pixelated; margin-right: 0.04em; transform: translateY(0.04em); }
+  .tag { font-weight: 500; letter-spacing: -0.01em; color: var(--soft); font-variation-settings: "opsz" 24; }
+  .chips { display: flex; flex-wrap: wrap; gap: 10px; font-family: "DM Mono", ui-monospace, monospace; }
+  .chip { border: 1px dotted var(--fg); padding: 7px 12px; letter-spacing: 0.04em; background: var(--bg); }
+  .chip.solid { background: var(--fg); color: var(--bg); border-style: solid; }
+  .rule { position: absolute; left: 0; right: 0; border-top: 1px dotted var(--fg); }
+  .note { position: absolute; font-family: "DM Mono", ui-monospace, monospace; letter-spacing: 0.04em; }
+  .badge { position: absolute; font-family: "DM Mono", ui-monospace, monospace; background: var(--fg); color: var(--bg); padding: 6px 12px; letter-spacing: 0.04em; }
+</style>
+</head>
+<body>
+<script>
+// --- the logo: a 16 x 16 house, roof solid, walls dithered, door solid ------------------------
+function logoCells() {
+  const cells = [];
+  const on = (x, y) => cells.push([x, y]);
+  for (let r = 1; r <= 7; r++) for (let c = 8 - r; c <= 7 + r; c++) on(c, r);      // roof
+  on(11, 1); on(12, 1); on(11, 2); on(12, 2);                                        // chimney
+  for (let r = 8; r <= 14; r++) {
+    for (let c = 2; c <= 13; c++) {
+      const edge = c === 2 || c === 13 || r === 14;
+      const frame = c >= 4 && c <= 7 && r >= 9 && r <= 12;                        // window: solid frame,
+      const pane = c >= 5 && c <= 6 && r >= 10 && r <= 11;                         // clear pane
+      const door = c >= 9 && c <= 10 && r >= 10;                                   // door: solid,
+      const gap = c >= 8 && c <= 11 && r >= 9;                                     // a clear outline
+      if (edge || door || (frame && !pane) || (!frame && !gap && (r + c) % 2 === 0)) on(c, r);
+    }
+  }
+  return cells;
+}
+
+function logoSvg(fg, bg) {
+  const rects = logoCells().map(([x, y]) => `M${x} ${y}h1v1h-1z`).join("");
+  const back = bg ? `<rect width="16" height="16" fill="${bg}"/>` : "";
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" shape-rendering="crispEdges">${back}<path fill="${fg}" d="${rects}"/></svg>`;
+}
+
+function logoImg(fg) {
+  const img = document.createElement("img");
+  img.className = "logo";
+  img.src = "data:image/svg+xml;utf8," + encodeURIComponent(logoSvg(fg));
+  return img;
+}
+
+// --- a seeded landscape, dithered ---------------------------------------------------------------
+function rng(seed) {
+  return () => { seed |= 0; seed = seed + 0x6d2b79f5 | 0; let t = Math.imul(seed ^ seed >>> 15, 1 | seed); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
+}
+const BAYER = [[0, 8, 2, 10], [12, 4, 14, 6], [3, 11, 1, 9], [15, 7, 13, 5]].map(r => r.map(v => (v + 0.5) / 16));
+
+// Draws hills into a canvas `w` x `h` CSS pixels, cells of `cell`, ink `fg`. `house` puts the logo
+// on the highest hill near that fraction of the width.
+function land(w, h, cell, fg, opts) {
+  const o = Object.assign({ seed: 7, sky: 0.55, house: 0.62, pillar: 0.2, trees: [0.08, 0.33, 0.45, 0.83, 0.9] }, opts);
+  const cols = Math.ceil(w / cell), rows = Math.ceil(h / cell);
+  const scale = 2;
+  const cv = document.createElement("canvas");
+  cv.className = "land";
+  cv.width = cols * cell * scale; cv.height = rows * cell * scale;
+  cv.style.width = cols * cell + "px"; cv.style.height = rows * cell + "px";
+  const g = cv.getContext("2d");
+  g.scale(scale, scale);
+  g.fillStyle = fg;
+  const r = rng(o.seed);
+  const ph = [r() * 6.28, r() * 6.28, r() * 6.28];
+  // Smooth value noise, for patches of denser and paler ground.
+  const grid = [];
+  for (let i = 0; i < 64 * 64; i++) grid.push(r());
+  const at = (x, y) => grid[((y & 63) * 64) + (x & 63)];
+  const smooth = (t) => t * t * (3 - 2 * t);
+  const noise = (x, y) => {
+    const xi = Math.floor(x), yi = Math.floor(y), xf = smooth(x - xi), yf = smooth(y - yi);
+    const a = at(xi, yi), b = at(xi + 1, yi), c = at(xi, yi + 1), d = at(xi + 1, yi + 1);
+    return a + (b - a) * xf + (c - a) * yf + (a - b - c + d) * xf * yf;
+  };
+  // Two ridges: a far one, pale, and a near one, dense.
+  const ridge = (c, k) => {
+    const x = c / cols;
+    return 0.5 + 0.2 * Math.sin(x * 4.3 + ph[0] + k) + 0.12 * Math.sin(x * 9.7 + ph[1] - k) + 0.06 * (noise(c / 9, k * 7) - 0.5);
+  };
+  const far = [], near = [];
+  for (let c = 0; c < cols; c++) {
+    far.push(Math.round(rows * (1 - o.sky * (0.25 + 0.95 * ridge(c, 1.7)))));
+    near.push(Math.round(rows * (1 - o.sky * (0.12 + 0.62 * ridge(c, 0)))));
+  }
+  const stars = []; for (let i = 0; i < cols * rows; i++) stars.push(r());
+  const solid = new Set();
+  const put = (c, rr) => { if (c >= 0 && c < cols && rr >= 0 && rr < rows) solid.add(c + "," + rr); };
+  for (let c = 0; c < cols; c++) {
+    for (let rr = 0; rr < rows; rr++) {
+      const t = BAYER[rr % 4][c % 4];
+      const patch = noise(c / 7, rr / 5) * 0.65 + noise(c / 19, rr / 13) * 0.35;
+      let v = 0;
+      if (rr >= near[c]) {
+        const depth = (rr - near[c]) / Math.max(1, rows - near[c]);
+        v = 0.3 + 0.55 * patch + 0.45 * Math.min(1, depth * 1.4);
+        if (rr - near[c] < 2) v = 1;                                           // a solid edge
+      } else if (rr >= far[c]) {
+        const depth = (rr - far[c]) / Math.max(1, near[c] - far[c]);
+        v = 0.02 + 0.22 * patch + 0.2 * depth;
+        if (rr === far[c]) v = 1;                                              // a clean crest
+      } else {
+        const up = 1 - rr / Math.max(1, far[c]);                                 // sky: a few stars, fewer higher up
+        v = (stars[c + rr * cols] < 0.04 * (1 - up) * (1 - up) && rr > rows * 0.3 && rr < far[c] - 2) ? 1 : 0;
+      }
+      if (v > t) put(c, rr);
+    }
+  }
+  // The house on the near ridge, its door on the grass.
+  const sprite = (cells, c0, top) => cells.forEach(([x, y]) => put(c0 + x, top + y));
+  const clearBox = (c0, top, wd, ht) => { for (let x = 0; x < wd; x++) for (let y = 0; y < ht; y++) solid.delete((c0 + x) + "," + (top + y)); };
+  if (o.house != null) {
+    const hc = Math.round(o.house * cols) - 8;
+    let ground = rows; for (let x = 2; x <= 13; x++) ground = Math.min(ground, near[hc + x] ?? rows);
+    clearBox(hc - 1, ground - 15, 18, 15);
+    sprite(logoCells(), hc, ground - 15);
+  }
+  // A warp pillar: a solid column with a dithered beam above it.
+  if (o.pillar != null) {
+    const pc = Math.round(o.pillar * cols);
+    const ground = Math.min(near[pc], near[pc + 1], near[pc + 2]);
+    clearBox(pc - 1, ground - 9, 5, 9);
+    for (let y = 1; y <= 6; y++) for (let x = 0; x < 3; x++) put(pc + x, ground - y);
+    put(pc - 1, ground - 7); put(pc + 3, ground - 7); for (let x = -1; x < 4; x++) put(pc + x, ground - 8);
+    for (let y = 10; y < 26; y++) if ((y % 2) === 0) put(pc + 1, ground - y);
+  }
+  // Round trees on the near ridge.
+  for (const f of o.trees) {
+    const tc = Math.round(f * cols);
+    const ground = near[tc];
+    clearBox(tc - 3, ground - 9, 7, 9);
+    for (let y = 1; y <= 3; y++) put(tc, ground - y);
+    const crown = [[-1, 4], [0, 4], [1, 4], [-2, 5], [-1, 5], [0, 5], [1, 5], [2, 5], [-2, 6], [-1, 6], [0, 6], [1, 6], [2, 6], [-2, 7], [0, 7], [2, 7], [-1, 8], [0, 8], [1, 8]];
+    crown.forEach(([x, y]) => put(tc + x, ground - y));
+  }
+  for (const key of solid) {
+    const [c, rr] = key.split(",").map(Number);
+    g.fillRect(c * cell, rr * cell, cell - 1, cell - 1);
+  }
+  return cv;
+}
+
+// --- layouts ------------------------------------------------------------------------------------
+function el(html) { const d = document.createElement("div"); d.innerHTML = html.trim(); return d.firstChild; }
+const css = (v) => getComputedStyle(document.body).getPropertyValue(v).trim();
+
+function mark(size) {
+  const m = el(`<div class="mark" style="font-size:${size}px"><span>calcentials</span></div>`);
+  m.prepend(logoImg(css("--fg")));
+  return m;
+}
+
+const CHIPS = ["/home", "/warp", "/spawn", "/back", "/tpa", "/kit", "/r"];
+
+function banner(variant) {
+  document.body.className = variant;
+  const W = 1600, H = 640;
+  const f = el(`<div class="frame"></div>`);
+  f.append(land(W, 360, 6, css("--fg"), { seed: 11, house: 0.7, pillar: 0.16, trees: [0.05, 0.3, 0.42, 0.86, 0.95] }));
+  const m = mark(168); m.style.cssText += "position:absolute;left:72px;top:74px;";
+  f.append(m);
+  const t = el(`<div class="tag" style="position:absolute;left:78px;top:236px;font-size:34px;max-width:900px">Essential commands for Calcite servers.</div>`);
+  f.append(t);
+  const chips = el(`<div class="chips" style="position:absolute;left:78px;top:300px;font-size:19px"></div>`);
+  CHIPS.forEach(c => chips.append(el(`<span class="chip">${c}</span>`)));
+  f.append(chips);
+  f.append(el(`<div class="note" style="right:72px;top:84px;font-size:17px;text-align:right;line-height:1.7">one file · native calx<br>calcite_v1 · MIT</div>`));
+  document.body.append(f);
+}
+
+function social() {
+  document.body.className = "light";
+  const W = 1280, H = 640;
+  const f = el(`<div class="frame"></div>`);
+  f.append(land(W, 300, 6, css("--fg"), { seed: 5, house: 0.74, pillar: 0.12, trees: [0.04, 0.27, 0.4, 0.9] }));
+  const m = mark(150); m.style.cssText += "position:absolute;left:64px;top:96px;";
+  f.append(m);
+  f.append(el(`<div class="tag" style="position:absolute;left:70px;top:246px;font-size:34px">Homes, warps, teleports and kits for Calcite.</div>`));
+  f.append(el(`<div class="rule" style="top:62px"></div>`));
+  f.append(el(`<div class="note" style="left:70px;top:24px;font-size:17px">github.com/TrygveDev/calcentials</div>`));
+  f.append(el(`<div class="note" style="right:64px;top:24px;font-size:17px">calcite_v1 · MIT</div>`));
+  document.body.append(f);
+}
+
+function logo(variant) {
+  document.body.className = variant === "dark" ? "dark" : "light";
+  const img = logoImg(css("--fg"));
+  img.style.cssText = "position:absolute;inset:0;width:100%;height:100%;";
+  document.body.append(img);
+}
+
+function wordmark(variant) {
+  document.body.className = variant + " clear";
+  const m = mark(120); m.style.cssText += "position:absolute;left:12px;top:22px;";
+  document.body.append(m);
+}
+
+const which = location.hash.slice(1) || "banner-light";
+document.fonts.load('800 100px "Bricolage Grotesque"').then(() => document.fonts.load('400 16px "DM Mono"')).then(() => {
+  if (which === "banner-light") banner("light");
+  else if (which === "banner-dark") banner("dark");
+  else if (which === "social") social();
+  else if (which === "logo") logo("light");
+  else if (which === "logo-dark") logo("dark");
+  else if (which === "wordmark-light") wordmark("light");
+  else if (which === "wordmark-dark") wordmark("dark");
+  else if (which === "svg") document.body.innerHTML = `<pre id="svg"></pre>`, document.getElementById("svg").textContent = logoSvg("#1838d0");
+  document.title = "ready";
+});
+</script>
+</body>
+</html>
