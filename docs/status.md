@@ -6,12 +6,12 @@ Calcentials is written against `calcite_v1`, the stable plugin API in Calcite. T
 
 | Feature | Calcentials uses it for | Upstream |
 | --- | --- | --- |
-| Online-player directory, `player_join` dispatch, `player_name` | MOTD, first join, names | [ellipog/calcite#175](https://github.com/ellipog/calcite/pull/175) |
+| Online-player directory, `player_join` dispatch, `player_name` | MOTD, first join, names | Merged in [ellipog/calcite#175](https://github.com/ellipog/calcite/pull/175) |
 | `player_by_name`, `player_by_uuid`, `player_online`, `player_location`, `player_game_mode` | `/tpa`, `/r`, `/top`, saving places | [ellipog/calcite#186](https://github.com/ellipog/calcite/pull/186) |
 | `player_send` | Feedback to other players, `/r`, teleport requests | [ellipog/calcite#187](https://github.com/ellipog/calcite/pull/187) |
 | `player_set_game_mode` | Not used by Calcentials, part of the same work | [ellipog/calcite#188](https://github.com/ellipog/calcite/pull/188) |
 | `player_teleport` | Homes, warps, spawn, `/back`, `/tpa`, `/top` | [ellipog/calcite#189](https://github.com/ellipog/calcite/pull/189) |
-| Commands with no arguments in the SDK | `/warps`, `/kits` | [ellipog/calcite#183](https://github.com/ellipog/calcite/pull/183) (patched in `vendor/patches`) |
+| Commands with no arguments in the SDK | `/warps`, `/kits` | Merged in [ellipog/calcite#183](https://github.com/ellipog/calcite/pull/183) |
 | Plugin commands in the server's command tree | Every command | Not started |
 | Other event dispatch (`command_preprocess`, `player_teleport`, `player_chat`, `entity_damage`, `entity_death`) | `/r`, `/back`, AFK, god mode | Not started |
 | Other event dispatch (`player_quit`, `player_respawn`) and event fields (`message`, `at`, `world`) | Join and quit messages, the directory, `respawn_at_spawn` | Not started |
