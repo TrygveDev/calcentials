@@ -25,6 +25,7 @@ All notable changes to Calcentials are listed here. The format follows [Keep a C
 
 ### Changed
 
+- `starting_balance` is a number, such as `12.5`, instead of text. Change `starting_balance = "12.50"` to `starting_balance = 12.5` in `config.toml`.
 - The `player_teleport` handler runs at `Late` priority instead of `Observe`, so it can cancel a jailed player's teleports
 
 ## [0.1.0] - 2026-12-12

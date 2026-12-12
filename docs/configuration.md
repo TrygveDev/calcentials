@@ -26,7 +26,7 @@ Messages use Calcite's markup: colours such as `<green>` and `<gold>`, and style
 | `kit_cooldown_seconds` | `86400` | How long a player waits before taking the same kit again. `0` means no wait. |
 | `kit_permissions` | `false` | Whether each kit also needs its own node, `calcentials.kits.<name>`. |
 | `first_join_kit` | `"starter"` | The kit new players get when they first join. `""` gives none. |
-| `starting_balance` | `"0"` | The balance new players start with, such as `"100"` or `"12.50"`. |
+| `starting_balance` | `0.0` | The balance new players start with, such as `100` or `12.5`, rounded to the nearest cent. |
 | `currency_symbol` | `"$"` | What's written before amounts of money. |
 | `worth` | five items | What `/sell` pays for one of an item, one item on each line: `item=price`. |
 | `jail_allowed_commands` | `msg`, `tell`, `w`, `r`, `reply`, `mail`, `rules`, `helpop` | The commands a jailed player can still use, without the slash. |
@@ -52,7 +52,7 @@ If you leave out `count`, it is 1. A player needs a free main-inventory slot for
 
 ## Prices
 
-Each line of `worth` sets what `/sell` pays for one of an item. The price is money text, like `starting_balance`:
+Each line of `worth` sets what `/sell` pays for one of an item. The price is text with up to two decimals, such as `"0.50"`:
 
 ```toml
 worth = [

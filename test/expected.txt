@@ -55,8 +55,8 @@ kit_cooldown_seconds = 86400
 kit_permissions = false
 # The kit new players get on their first join. Empty gives none.
 first_join_kit = "starter"
-# The balance a new player starts with, such as "100" or "12.50".
-starting_balance = "0"
+# The balance a new player starts with, such as 100 or 12.5, rounded to the nearest cent.
+starting_balance = 0.0
 # What's written before an amount of money.
 currency_symbol = "$"
 # What /sell pays for one of an item, one item per line: `item=price`, such as
@@ -190,6 +190,9 @@ reply 0 <gold>Kit starter: <white>1 × stone_sword, 1 × stone_pickaxe, 16 × br
 by_name Nobody
 text <red>No player called Nobody has been here.
 reply 1 <red>No player called Nobody has been here.
+== /balance with a 7.199 starting balance (player) -> 0
+text <gold>Balance: <white>$7.20
+reply 0 <gold>Balance: <white>$7.20
 == /balance (player) -> 0
 text <gold>Balance: <white>$0.00
 reply 0 <gold>Balance: <white>$0.00

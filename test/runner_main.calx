@@ -169,7 +169,10 @@ fn main() {
     run("/rules (console)", GLOBAL, "rules", "console", [])
     run("/showkit starter (console)", GLOBAL, "showkit", "console", [("name", Tag.String(String("starter")))])
     run("/seen Nobody (console)", GLOBAL, "seen", "console", [("name", Tag.String(String("Nobody")))])
-    // Economy.
+    // Economy. A starting balance past two decimals rounds to the nearest cent.
+    set_config(Config.config_default_text().replace("starting_balance = 0.0", "starting_balance = 7.199"))
+    run("/balance with a 7.199 starting balance (player)", GLOBAL, "balance", "player", [])
+    set_config(Config.config_default_text())
     run("/balance (player)", GLOBAL, "balance", "player", [])
     run("/pay Alex 5 with nothing (player)", GLOBAL, "pay", "player", [("target", Tag.String(String("Alex"))), ("amount", Tag.String(String("5")))])
     run("/eco give Steve 20 (console)", GLOBAL, "eco", "console", [("action", Tag.String(String("give"))), ("target", Tag.String(String("Steve"))), ("amount", Tag.String(String("20")))])

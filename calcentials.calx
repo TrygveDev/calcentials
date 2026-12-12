@@ -253,8 +253,8 @@ pub struct Config {
     pub kit_permissions: bool = false
     /// The kit new players get on their first join. Empty gives none.
     pub first_join_kit: String = "starter"
-    /// The balance a new player starts with, such as "100" or "12.50".
-    pub starting_balance: String = "0"
+    /// The balance a new player starts with, such as 100 or 12.5, rounded to the nearest cent.
+    pub starting_balance: f64 = 0.0
     /// What's written before an amount of money.
     pub currency_symbol: String = "$"
     /// What /sell pays for one of an item, one item per line: `item=price`, such as
@@ -2470,9 +2470,14 @@ fn parse_money(s: String) -> i64? {
     return some(whole * 100 + frac)
 }
 
-/// The starting balance in cents.
+/// The starting balance in cents: none for a negative or unreadable one, or one past what
+/// `parse_money` takes.
 fn cents_of(cfg: Config) -> i64 {
-    return parse_money(cfg.starting_balance.copy()) ?? 0
+    let b = cfg.starting_balance
+    if not b.is_finite() or b <= 0.0 or b > 1000000000000.0 {
+        return 0
+    }
+    return i64.saturate((b * 100.0 + 0.5).floor())
 }
 
 /// A player's balance: their account, or the starting balance if they have none yet.

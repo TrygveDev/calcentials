@@ -19,7 +19,7 @@ Calcentials is written against `calcite_v1`, the stable plugin API in Calcite. T
 | `world_name`, `world_by_name`, `world_top_y`, `block_get`, `block_state_name`, `server_broadcast`, `server_players` | Saved places, `/tpr`, `/top`, `/jump`, broadcasts, `/near`, auto-AFK, chat formatting | In progress |
 | `player_inventory`, `inventory_size`, `inventory_get`, `inventory_set`, `item_make`, `id_resolve` | Kits, `/sell`, `/worth`, `/setworth` | Inventories in [ellipog/calcite#192](https://github.com/ellipog/calcite/pull/192). `item_make` in progress |
 | The item a player holds | `/sell hand`, `/worth` for the held item | [ellipog/calcite#184](https://github.com/ellipog/calcite/pull/184) adds the player's entity |
-| `i64` and `f64` settings in `@config` | `starting_balance` as a number instead of text | [ellipog/calcite#190](https://github.com/ellipog/calcite/pull/190) |
+| `i64` and `f64` settings in `@config` | `starting_balance` as a number | Merged in [ellipog/calcite#190](https://github.com/ellipog/calcite/pull/190) |
 
 This table changes as Calcite adds these features. To help, see Calcite's [plugin design](https://github.com/ellipog/calcite/blob/main/docs/plugins/DESIGN.md).
 
