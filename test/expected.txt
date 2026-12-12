@@ -1,23 +1,48 @@
 load -> 0
-commands registered: 30
-permissions registered: 19
-event subscriptions: 6
+commands registered: 69
+permissions registered: 48
+event subscriptions: 8
 --- default config.toml ---
 # How many homes a player may set, unless they have calcentials.sethome.unlimited.
 max_homes = 3
+# Seconds a player stands still before /home, /warp, /spawn, /back, /tpa or /tpr teleports
+# them. 0 teleports at once. calcentials.teleport.bypass skips it.
+teleport_delay_seconds = 0
+# Seconds between a player's teleports. 0 means no limit. calcentials.teleport.bypass skips it.
+teleport_cooldown_seconds = 0
 # Seconds a teleport request stays open.
 tpa_timeout_seconds = 120
+# How far from the middle of the world /tpr can send a player, in blocks.
+tpr_radius = 5000
+# Seconds before a player can use /tpr again.
+tpr_cooldown_seconds = 300
 # Teleport players to the spawn the first time they join, if a spawn is set.
 spawn_on_first_join = true
+# Players respawn at the spawn, if one is set, instead of at their bed or the world spawn.
+respawn_at_spawn = false
 # Lines shown to players when they join and with /motd.
 motd = [
     "<gold>Welcome, <yellow>%player%<gold>!",
     "<gray>Try <white>/spawn<gray>, <white>/sethome<gray> and <white>/tpa<gray>.",
 ]
+# Lines shown with /rules.
+rules = [
+    "<gold>1. <white>Be kind to other players.",
+    "<gold>2. <white>No griefing, stealing or cheating.",
+    "<gold>3. <white>Need help? Ask the staff with /helpop.",
+]
+# The message everyone sees when a player joins. Empty keeps the vanilla message.
+join_message = ""
+# The message everyone sees when a player leaves. Empty keeps the vanilla message.
+quit_message = ""
 # What /broadcast sends. `%message%` is the message.
 broadcast_format = "<dark_red>[<red>Broadcast<dark_red>] <white>%message%"
 # Broadcast to everyone when a player first joins.
 first_join_message = "<light_purple>Welcome <white>%player%<light_purple> to the server!"
+# Minutes a player can stand still before they're marked AFK. 0 turns auto-AFK off.
+afk_after_minutes = 5
+# Minutes a player can stand still before they're kicked. 0 never kicks. Needs auto-AFK on.
+afk_kick_minutes = 0
 # Kits, one item per line: `kit item count`.
 kits = [
     "starter minecraft:stone_sword 1",
@@ -26,6 +51,14 @@ kits = [
 ]
 # Seconds before a player can take the same kit again. 0 means no limit.
 kit_cooldown_seconds = 86400
+# Each kit also needs its own node, calcentials.kits.<name>.
+kit_permissions = false
+# The kit new players get on their first join. Empty gives none.
+first_join_kit = "starter"
+# The balance a new player starts with, such as "100" or "12.50".
+starting_balance = "0"
+# What's written before an amount of money.
+currency_symbol = "$"
 --- manifest ---
 id = "calcentials"
 name = "Calcentials"
@@ -50,25 +83,30 @@ reply 1 <red>You have no open teleport request.
 text <red>No one to reply to.
 reply 1 <red>No one to reply to.
 == /god (player) -> 0
-write 1 1 1 EssLive 126
+write 1 1 1 EssLive 189
 text <green>God mode on.
 reply 0 <green>God mode on.
 == /god again (player) -> 0
-write 1 1 1 EssLive 126
+write 1 1 1 EssLive 189
 text <green>God mode off.
 reply 0 <green>God mode off.
 == /afk (player) -> 0
-write 1 1 1 EssLive 126
-text <gray>* Steve is now AFK.
-broadcast <gray>* Steve is now AFK.
+write 1 1 1 EssLive 189
+text <gray>* Steve is now AFK
+broadcast <gray>* Steve is now AFK
+message 0 1810739809 38 0
 == /msg Alex hi (vanilla) -> 0
 by_name Alex
-write 1 1 1 EssLive 126
+write 1 1 1 EssLive 189
 message 1 2053955614 30 0
+text <dark_gray>[Spy] <gray>Steve → Alex: hi there
+broadcast <dark_gray>[Spy] <gray>Steve → Alex: hi there
 == /r after /msg (player) -> 0
 message 1 1012987214 69 0
-text <gray><italic>You whisper to Steve: hello again
-reply 0 <gray><italic>You whisper to Steve: hello again
+text <dark_gray>[Spy] <gray>Steve → Alex: hello again
+broadcast <dark_gray>[Spy] <gray>Steve → Alex: hello again
+text <gray><italic>You whisper to Alex: hello again
+reply 0 <gray><italic>You whisper to Alex: hello again
 == /tell Nobody hi (offline) -> 0
 by_name Nobody
 == /gamemode creative (ignored) -> 0
@@ -91,5 +129,196 @@ reply 1 the server refused it (unsupported)
 text <red>No kit called nope. Try /kits.
 reply 1 <red>No kit called nope. Try /kits.
 == /sethome (player) -> 0
+write 1 1 0 EssData 201
+text <green>Home <white>home<green> set.
+reply 0 <green>Home <white>home<green> set.
+== /getpos (player) -> 0
+text <gold>You're at <white>10, 64, -21<gold> in <white>minecraft:overworld<gold>.
+reply 0 <gold>You're at <white>10, 64, -21<gold> in <white>minecraft:overworld<gold>.
+== /compass (player) -> 0
+text <gold>You're facing <white>north-west<gold>.
+reply 0 <gold>You're facing <white>north-west<gold>.
+== /depth (player) -> 0
+text <gold>You're <white>1<gold> block above sea level.
+reply 0 <gold>You're <white>1<gold> block above sea level.
+== /near (player) -> 0
+text <gold>Nearby: <white>Alex <gray>(20m)<white>
+reply 0 <gold>Nearby: <white>Alex <gray>(20m)<white>
+== /rules (console) -> 0
+text <gold>1. <white>Be kind to other players.
+<gold>2. <white>No griefing, stealing or cheating.
+<gold>3. <white>Need help? Ask the staff with /helpop.
+reply 0 <gold>1. <white>Be kind to other players.
+<gold>2. <white>No griefing, stealing or cheating.
+<gold>3. <white>Need help? Ask the staff with /helpop.
+== /showkit starter (console) -> 0
+text <gold>Kit starter: <white>1 × stone_sword, 1 × stone_pickaxe, 16 × bread
+reply 0 <gold>Kit starter: <white>1 × stone_sword, 1 × stone_pickaxe, 16 × bread
+== /seen Nobody (console) -> 0
+by_name Nobody
+text <red>No player called Nobody has been here.
+reply 1 <red>No player called Nobody has been here.
+== /balance (player) -> 0
+text <gold>Balance: <white>$0.00
+reply 0 <gold>Balance: <white>$0.00
+== /pay Alex 5 with nothing (player) -> 0
+by_name Alex
+text <red>You only have $0.00.
+reply 1 <red>You only have $0.00.
+== /eco give Steve 20 (console) -> 0
+by_name Steve
+write 0 0 0 Bank 50
+text <green><white>Steve<green>'s balance is now <white>$20.00<green>.
+reply 0 <green><white>Steve<green>'s balance is now <white>$20.00<green>.
+== /pay Alex 5.5 (player) -> 0
+by_name Alex
+write 0 0 0 Bank 64
+message 1 1073477479 68 0
+text <green>Paid <white>Alex $5.50<green>.
+reply 0 <green>Paid <white>Alex $5.50<green>.
+== /pay Alex -1 (player) -> 0
+text <red>Give an amount above zero, such as 10 or 2.50.
+reply 1 <red>Give an amount above zero, such as 10 or 2.50.
+== /baltop (console) -> 0
+text <gold>Richest players:
+<gold>1. <white>Steve <gray>$14.50
+<gold>2. <white>Alex <gray>$5.50
+reply 0 <gold>Richest players:
+<gold>1. <white>Steve <gray>$14.50
+<gold>2. <white>Alex <gray>$5.50
+== /balance Alex (console) -> 0
+by_name Alex
+text <white>Alex<gold>'s balance: <white>$5.50
+reply 0 <white>Alex<gold>'s balance: <white>$5.50
+== /paytoggle (player) -> 0
+write 0 0 0 Moderation 85
+text <green>Payments to you are off.
+reply 0 <green>Payments to you are off.
+== /mail send Alex (player) -> 0
+by_name Alex
+write 0 0 0 Mailboxes 69
+message 1 1073477479 90 0
+text <green>Mail sent to <white>Alex<green>.
+reply 0 <green>Mail sent to <white>Alex<green>.
+== /mail (player) -> 0
+text <gray>You have no mail.
+reply 0 <gray>You have no mail.
+== /mail clear 3 (player) -> 0
+text <red>You have no letter 3.
+reply 1 <red>You have no letter 3.
+== /ignore Alex (player) -> 0
+by_name Alex
+write 0 0 0 Moderation 101
+text <green>You're ignoring <white>Alex<green>.
+reply 0 <green>You're ignoring <white>Alex<green>.
+== /ignore Steve (player) -> 0
+by_name Steve
+text <red>You can't ignore yourself.
+reply 1 <red>You can't ignore yourself.
+== /msgtoggle (player) -> 0
+write 0 0 0 Moderation 106
+text <green>Private messages are off.
+reply 0 <green>Private messages are off.
+== /helpop (player) -> 0
+text <dark_red>[HelpOp] <red>Steve: <white>someone is griefing
+broadcast <dark_red>[HelpOp] <red>Steve: <white>someone is griefing
+text <green>Sent to the staff.
+reply 0 <green>Sent to the staff.
+== /mute Steve 10m spam (console) -> 0
+by_name Steve
+write 0 0 0 Moderation 144
+message 1 1073477479 62 0
+text <green>Muted <white>Steve<green> for 10m.
+reply 0 <green>Muted <white>Steve<green> for 10m.
+== /msg Alex while muted -> 0
+by_name Alex
+cancel 1
+text <red>You're muted for 10m: spam.
+send 1 <red>You're muted for 10m: spam.
+== /r while muted (player) -> 0
+text <red>You're muted for 10m: spam.
+reply 1 <red>You're muted for 10m: spam.
+== /unmute Steve (console) -> 0
+by_name Steve
+write 0 0 0 Moderation 106
+message 1 1073477479 52 0
+text <green>Unmuted <white>Steve<green>.
+reply 0 <green>Unmuted <white>Steve<green>.
+== /mute Alex rude words (console) -> 0
+by_name Alex
+write 0 0 0 Moderation 150
+message 1 1073477479 74 0
+text <green>Muted <white>Alex<green> until unmuted.
+reply 0 <green>Muted <white>Alex<green> until unmuted.
+== /tempban Alex 1d griefing (console) -> 0
+by_name Alex
+console ban Alex griefing
+write 0 0 0 Moderation 165
+text <green>Banned <white>Alex<green> for 1d.
+reply 0 <green>Banned <white>Alex<green> for 1d.
+== /tempban Alex soon (console) -> 0
+text <red>Give a time such as 30m, 12h or 7d.
+reply 1 <red>Give a time such as 30m, 12h or 7d.
+== /whois Alex (console) -> 0
+by_name Alex
+text <gold>Whois <white>Alex
+<gold>UUID: <white>2-2
+<gold>Online at: <white>30, 64, -21 <gray>(ping 7 ms, game mode 0)
+<gold>Balance: <white>$5.50
+<gold>Muted: <white>yes: rude words
+reply 0 <gold>Whois <white>Alex
+<gold>UUID: <white>2-2
+<gold>Online at: <white>30, 64, -21 <gray>(ping 7 ms, game mode 0)
+<gold>Balance: <white>$5.50
+<gold>Muted: <white>yes: rude words
+== /kickall (player) -> 0
+console kick Alex Everyone was kicked.
+text <green>Kicked <white>1<green> player.
+reply 0 <green>Kicked <white>1<green> player.
+== /tpaall (player) -> 0
+message 1 1968380298 90 0
+text <green>Asked <white>1<green> player to teleport to you.
+reply 0 <green>Asked <white>1<green> player to teleport to you.
+== /tpacancel with none (player) -> 0
+text <red>You have no request to cancel.
+reply 1 <red>You have no request to cancel.
+== /tpa Alex (player) -> 0
+message 1 1968380298 90 0
+write 1 1 1 EssLive 189
+text <green>Request sent to <white>Alex<green>. Cancel it with /tpacancel.
+reply 0 <green>Request sent to <white>Alex<green>. Cancel it with /tpacancel.
+== /tpacancel (player) -> 0
+write 1 1 1 EssLive 189
+message 1 588759411 49 0
+text <green>Request cancelled.
+reply 0 <green>Request cancelled.
+== /tptoggle (player) -> 0
+write 1 1 0 EssData 201
+text <green>Teleport requests are off.
+reply 0 <green>Teleport requests are off.
+== /afk brb (player) -> 0
+write 1 1 1 EssLive 189
+text <gray>* Steve is no longer AFK.
+broadcast <gray>* Steve is no longer AFK.
+message 0 1810739809 38 0
+== /suicide (player) -> 0
+console kill Steve
+== /lightning Alex (console) -> 0
+console execute at Alex run summon minecraft:lightning_bolt ~ ~ ~
+text <green>Struck <white>Alex<green>.
+reply 0 <green>Struck <white>Alex<green>.
+== player_join (first time) -> 0
+message 0 2117415469 41 0
+text <gold>Welcome, <yellow>Steve<gold>!
+send 1 <gold>Welcome, <yellow>Steve<gold>!
+text <gray>Try <white>/spawn<gray>, <white>/sethome<gray> and <white>/tpa<gray>.
+send 1 <gray>Try <white>/spawn<gray>, <white>/sethome<gray> and <white>/tpa<gray>.
+write 1 1 0 EssData 201
+text <light_purple>Welcome <white>Steve<light_purple> to the server!
+broadcast <light_purple>Welcome <white>Steve<light_purple> to the server!
 text the server refused it (unsupported)
-reply 1 the server refused it (unsupported)
+send 1 the server refused it (unsupported)
+== player_quit -> 0
+message 0 966894330 126 0
+== heartbeat -> 0
+write 0 0 1 Idle 199

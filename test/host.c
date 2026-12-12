@@ -132,17 +132,44 @@ static int32_t h_take(void* h, uint64_t ctx, uint8_t* out, size_t cap) {
     return n;
 }
 
-static int32_t h_player_name(void* h, uint64_t ctx, uint64_t p, uint8_t* out, size_t cap) { return give((const uint8_t*)"Steve", 5, out, cap); }
+static int32_t h_player_name(void* h, uint64_t ctx, uint64_t p, uint8_t* out, size_t cap) {
+    if ((p & 0xffull) == 2) { return give((const uint8_t*)"Alex", 4, out, cap); }
+    return give((const uint8_t*)"Steve", 5, out, cap);
+}
+/* Steve is handle ...01 with UUID 1-1, Alex ...02 with UUID 2-2. Both stand in the overworld. */
+static int32_t h_player_uuid(void* h, uint64_t ctx, uint64_t p, uint8_t* out, size_t cap) {
+    uint8_t b[16];
+    uint64_t id = p & 0xffull;
+    memcpy(b, &id, 8);
+    memcpy(b + 8, &id, 8);
+    return give(b, 16, out, cap);
+}
+static int32_t h_player_location(void* h, uint64_t ctx, uint64_t p, uint8_t* out, size_t cap) {
+    CalciteV1Location l = { 0x0300000100000001ull, 10.5, 64.0, -20.5, 135.0f, 0.0f };
+    return give((const uint8_t*)&l, sizeof l, out, cap);
+}
+static int32_t h_world_name(void* h, uint64_t ctx, uint64_t w, uint8_t* out, size_t cap) { return give((const uint8_t*)"minecraft:overworld", 19, out, cap); }
+static int32_t h_server_players(void* h, uint64_t ctx, uint8_t* out, size_t cap) {
+    CalciteV1PlayerInfo ps[2];
+    memset(ps, 0, sizeof ps);
+    ps[0].player = 0x0100000100000001ull; ps[0].world = 0x0300000100000001ull; ps[0].uuid_most = 1; ps[0].uuid_least = 1;
+    ps[0].x = 10.5; ps[0].y = 64.0; ps[0].z = -20.5; ps[0].ping_ms = 42; ps[0].name_len = 5; memcpy(ps[0].name, "Steve", 5);
+    ps[1].player = 0x0100000100000002ull; ps[1].world = 0x0300000100000001ull; ps[1].uuid_most = 2; ps[1].uuid_least = 2;
+    ps[1].x = 30.5; ps[1].y = 64.0; ps[1].z = -20.5; ps[1].ping_ms = 7; ps[1].name_len = 4; memcpy(ps[1].name, "Alex", 4);
+    return give((const uint8_t*)ps, sizeof ps, out, cap);
+}
 static int32_t h_permission_check(void* h, uint64_t ctx, uint64_t p, const uint8_t* n, size_t len) { note("check %.*s", (int)len, n); return 1; }
 static int32_t h_now(void* h, uint64_t ctx, int64_t* out) { *out = 1000000; return 0; }
 static int32_t h_broadcast(void* h, uint64_t ctx, const uint8_t* t, size_t n, const uint8_t* perm, size_t pl) { note("broadcast %.*s", (int)n, t); return 0; }
 static int32_t h_by_name(void* h, uint64_t ctx, const uint8_t* n, size_t len, uint64_t* out) {
     note("by_name %.*s", (int)len, n);
     if (len == 4 && memcmp(n, "Alex", 4) == 0) { *out = 0x0100000100000002ull; return 0; }
+    if (len == 5 && memcmp(n, "Steve", 5) == 0) { *out = 0x0100000100000001ull; return 0; }
     return -9;
 }
 static int32_t h_online(void* h, uint64_t ctx, uint64_t p) { return 1; }
 static int32_t h_event_cancelled(void* h, uint64_t ctx) { return 0; }
+static int32_t h_event_cancel(void* h, uint64_t ctx, uint32_t cancelled) { note("cancel %u", cancelled); return 0; }
 static int32_t h_console(void* h, uint64_t ctx, const uint8_t* l, size_t n) { note("console %.*s", (int)n, l); return 0; }
 
 void test_host_bind(void) {
@@ -180,7 +207,12 @@ void test_host_bind(void) {
     table.command_run_console = h_console;
     table.player_by_name = h_by_name;
     table.event_cancelled = h_event_cancelled;
+    table.event_cancel = h_event_cancel;
     table.player_online = h_online;
+    table.player_uuid = h_player_uuid;
+    table.player_location = h_player_location;
+    table.world_name = h_world_name;
+    table.server_players = h_server_players;
     calcite_v1_bind(&table);
 }
 

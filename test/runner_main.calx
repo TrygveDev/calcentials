@@ -2,8 +2,8 @@
 // Loads the plugin against the mock host in host.c and drives commands through
 // `calcite_v1_on_call`, printing what the host saw.
 
-import calcite.{CALL_KIND_COMMAND, CALL_KIND_EVENT, EVENT_COMMAND_PREPROCESS}
-import calcite.kit.{Configured, to_bytes}
+import calcite.{CALL_KIND_COMMAND, CALL_KIND_EVENT, CALL_KIND_TASK, EVENT_COMMAND_PREPROCESS, EVENT_PLAYER_JOIN, EVENT_PLAYER_QUIT}
+import calcite.kit.{Configured}
 import std.nbt.{Tag}
 
 extern "C" fn test_host_bind()
@@ -14,6 +14,7 @@ const REGION: u64 = 0x0100000000000001
 const GLOBAL: u64 = 0x0200000000000001
 const LOAD: u64 = 0x1200000000000001
 const STEVE: u64 = 0x0100000100000001
+const ALEX: u64 = 0x0100000100000002
 
 fn notes() -> String {
     var buf: List<u8> = [0u8; 65536]
@@ -55,6 +56,26 @@ fn preprocess(label: str, line: str) {
     print(notes())
 }
 
+/// Fires an event about Steve, as the server would.
+fn fire(label: str, event: u32) {
+    var m = LinkedMap<String, Tag>()
+    m.insert(String("player"), Tag.Long(i64.wrap(STEVE)))
+    let bytes = to_bytes(Tag.Compound(m))
+    unsafe { test_host_input(bytes.as_ptr(), bytes.len()) }
+    let status = calcite_v1_on_call(REGION, CALL_KIND_EVENT, u64(event), u32.wrap(u64(bytes.len())))
+    println("== {label} -> {status}")
+    print(notes())
+}
+
+/// Runs the 20-second timer once.
+fn heartbeat_once() {
+    let empty: List<u8> = []
+    unsafe { test_host_input(empty.as_ptr(), 0) }
+    let status = calcite_v1_on_call(GLOBAL, CALL_KIND_TASK, u64(Heartbeat.callback()), 0)
+    println("== heartbeat -> {status}")
+    print(notes())
+}
+
 fn main() {
     unsafe { test_host_bind() }
     println("load -> {calcite_v1_on_load(LOAD)}")
@@ -85,4 +106,52 @@ fn main() {
     run("/kit starter (player)", REGION, "kit", "player", [("name", Tag.String(String("Starter")))])
     run("/kit nope (player)", REGION, "kit", "player", [("name", Tag.String(String("nope")))])
     run("/sethome (player)", REGION, "sethome", "player", [])
+    // Information.
+    run("/getpos (player)", REGION, "getpos", "player", [])
+    run("/compass (player)", REGION, "compass", "player", [])
+    run("/depth (player)", REGION, "depth", "player", [])
+    run("/near (player)", REGION, "near", "player", [])
+    run("/rules (console)", GLOBAL, "rules", "console", [])
+    run("/showkit starter (console)", GLOBAL, "showkit", "console", [("name", Tag.String(String("starter")))])
+    run("/seen Nobody (console)", GLOBAL, "seen", "console", [("name", Tag.String(String("Nobody")))])
+    // Economy.
+    run("/balance (player)", GLOBAL, "balance", "player", [])
+    run("/pay Alex 5 with nothing (player)", GLOBAL, "pay", "player", [("target", Tag.String(String("Alex"))), ("amount", Tag.String(String("5")))])
+    run("/eco give Steve 20 (console)", GLOBAL, "eco", "console", [("action", Tag.String(String("give"))), ("target", Tag.String(String("Steve"))), ("amount", Tag.String(String("20")))])
+    run("/pay Alex 5.5 (player)", GLOBAL, "pay", "player", [("target", Tag.String(String("Alex"))), ("amount", Tag.String(String("5.5")))])
+    run("/pay Alex -1 (player)", GLOBAL, "pay", "player", [("target", Tag.String(String("Alex"))), ("amount", Tag.String(String("-1")))])
+    run("/baltop (console)", GLOBAL, "baltop", "console", [])
+    run("/balance Alex (console)", GLOBAL, "balance", "console", [("name", Tag.String(String("Alex")))])
+    run("/paytoggle (player)", GLOBAL, "paytoggle", "player", [])
+    // Mail, ignoring and messages.
+    run("/mail send Alex (player)", GLOBAL, "mail", "player", [("action", Tag.String(String("send"))), ("rest", Tag.String(String("Alex see you at spawn")))])
+    run("/mail (player)", GLOBAL, "mail", "player", [])
+    run("/mail clear 3 (player)", GLOBAL, "mail", "player", [("action", Tag.String(String("clear"))), ("rest", Tag.String(String("3")))])
+    run("/ignore Alex (player)", GLOBAL, "ignore", "player", [("target", Tag.String(String("Alex")))])
+    run("/ignore Steve (player)", GLOBAL, "ignore", "player", [("target", Tag.String(String("Steve")))])
+    run("/msgtoggle (player)", GLOBAL, "msgtoggle", "player", [])
+    run("/helpop (player)", GLOBAL, "helpop", "player", [("text", Tag.String(String("someone is griefing")))])
+    // Moderation.
+    run("/mute Steve 10m spam (console)", GLOBAL, "mute", "console", [("target", Tag.String(String("Steve"))), ("time", Tag.String(String("10m"))), ("reason", Tag.String(String("spam")))])
+    preprocess("/msg Alex while muted", "msg Alex hi")
+    run("/r while muted (player)", REGION, "r", "player", [("text", Tag.String(String("hi")))])
+    run("/unmute Steve (console)", GLOBAL, "unmute", "console", [("target", Tag.String(String("Steve")))])
+    run("/mute Alex rude words (console)", GLOBAL, "mute", "console", [("target", Tag.String(String("Alex"))), ("time", Tag.String(String("rude"))), ("reason", Tag.String(String("words")))])
+    run("/tempban Alex 1d griefing (console)", GLOBAL, "tempban", "console", [("target", Tag.String(String("Alex"))), ("time", Tag.String(String("1d"))), ("reason", Tag.String(String("griefing")))])
+    run("/tempban Alex soon (console)", GLOBAL, "tempban", "console", [("target", Tag.String(String("Alex"))), ("time", Tag.String(String("soon")))])
+    run("/whois Alex (console)", GLOBAL, "whois", "console", [("name", Tag.String(String("Alex")))])
+    run("/kickall (player)", GLOBAL, "kickall", "player", [])
+    // Teleport requests and AFK.
+    run("/tpaall (player)", REGION, "tpaall", "player", [])
+    run("/tpacancel with none (player)", REGION, "tpacancel", "player", [])
+    run("/tpa Alex (player)", REGION, "tpa", "player", [("target", Tag.Long(i64.wrap(ALEX)))])
+    run("/tpacancel (player)", REGION, "tpacancel", "player", [])
+    run("/tptoggle (player)", REGION, "tptoggle", "player", [])
+    run("/afk brb (player)", REGION, "afk", "player", [("note", Tag.String(String("brb")))])
+    run("/suicide (player)", GLOBAL, "suicide", "player", [])
+    run("/lightning Alex (console)", GLOBAL, "lightning", "console", [("target", Tag.Long(i64.wrap(ALEX)))])
+    // Joining, leaving and the timer.
+    fire("player_join (first time)", EVENT_PLAYER_JOIN)
+    fire("player_quit", EVENT_PLAYER_QUIT)
+    heartbeat_once()
 }

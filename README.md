@@ -5,7 +5,7 @@
   </picture>
 </h1>
 
-**Calcentials is a set of essential commands for [Calcite](https://calcitemc.com) servers.** It gives you homes, warps, spawn, `/back`, teleport requests, kits and other features that EssentialsX gives Paper servers.
+**Calcentials is a set of essential commands for [Calcite](https://calcitemc.com) servers.** It gives you homes, warps, teleport requests, mail, an economy, mutes, kits, AFK and the other everyday features that EssentialsX gives Paper servers.
 
 The name is Calcite and Essentials put together. It is one native [Calx](https://calxlang.com) file.
 
@@ -21,15 +21,19 @@ The name is Calcite and Essentials put together. It is one native [Calx](https:/
 | --- | --- |
 | **Homes** | `/sethome`, `/home`, `/delhome`, `/homes`, with a per-player limit |
 | **Warps** | `/setwarp`, `/warp`, `/delwarp`, `/warps` |
-| **Spawn** | `/setspawn`, `/spawn`, and new players go to spawn on their first join |
-| **Back** | `/back` to where you were before a teleport, or where you died |
-| **Teleport requests** | `/tpa`, `/tpahere`, `/tpaccept`, `/tpdeny`, with a timeout |
-| **Reply** | `/r` answers the last player you talked to with vanilla `/msg`, `/tell` or `/w` |
-| **Kits** | `/kit`, `/kits`, set in the config, with a cooldown |
-| **Admin** | `/heal`, `/feed`, `/broadcast`, `/god`, `/top` |
-| **Social** | `/afk`, `/motd`, `/ping`, a message of the day and a first-join welcome |
+| **Spawn** | `/setspawn`, `/spawn`, first-join spawn, and respawning at spawn if you want it |
+| **Teleporting** | `/back`, `/tpr` (random teleport), and teleport delays and cooldowns |
+| **Teleport requests** | `/tpa`, `/tpahere`, `/tpaccept`, `/tpdeny`, `/tpacancel`, `/tptoggle`, `/tpauto`, `/tpaall` |
+| **Messages** | `/r` for vanilla `/msg`, `/mail` to offline players, `/ignore`, `/msgtoggle`, `/helpop`, social spy |
+| **Money** | `/balance`, `/pay`, `/paytoggle`, `/baltop`, `/eco` |
+| **Moderation** | `/mute`, `/unmute`, `/tempban`, `/kickall` |
+| **Information** | `/seen`, `/playtime`, `/whois`, `/near`, `/getpos`, `/compass`, `/depth`, `/ping`, `/rules`, `/motd` |
+| **Kits** | `/kit`, `/kits`, `/showkit`, with cooldowns, per-kit permissions and a first-join kit |
+| **AFK** | `/afk [message]`, auto-AFK when a player stands still, and an optional AFK kick |
+| **Admin** | `/heal`, `/feed`, `/broadcast`, `/god`, `/top`, `/lightning`, `/suicide` |
+| **Join and quit** | Custom join and quit messages, a first-join welcome and the message of the day |
 
-Calcentials does not copy commands that Calcite or vanilla already has. Use Calcite's `/gmc`, `/gms`, `/gma`, `/gmsp` and `/calcite flyspeed`. Use vanilla's `/msg`, `/tell`, `/w`, `/time`, `/weather`, `/tp` and `/effect`.
+Calcentials does not copy commands that Calcite or vanilla already has. Use Calcite's `/gmc`, `/gms`, `/gma`, `/gmsp` and `/calcite flyspeed`. Use vanilla's `/msg`, `/tell`, `/w`, `/time`, `/weather`, `/tp`, `/give`, `/ban`, `/kick` and `/effect`.
 
 Every permission node has the form `calcentials.<command>`. [Permissions](docs/permissions.md) lists them with their defaults.
 
@@ -37,12 +41,12 @@ Every permission node has the form `calcentials.<command>`. [Permissions](docs/p
 
 A Calcite plugin runs in the server process, in each region's tick. Calcentials follows Calcite's rules for fast plugins:
 
-- **It keeps no global state.** Player data is in host-owned records: one saved record and one session record per player, and one saved record for the server.
-- **It handles no movement events.** It subscribes only to join, command, teleport, chat, damage and death, so the movement path has no plugin code.
+- **It keeps no global state.** Data is in host-owned records: one saved record and one session record per player, and a few records for the server. Server records that many players change, such as balances and mail, are written only in the global phase, so regions never race.
+- **It handles no movement events.** It subscribes only to join, quit, respawn, command, teleport, chat, damage and death, so the movement path has no plugin code. Auto-AFK checks the player list every 20 seconds instead.
 - **It makes no cross-region calls.** A teleport request or a reply is a message to the other player's region.
 - **It reads each record once.** A command reads each record it needs once and writes it once at most.
 
-All of this fits in [`calcentials.calx`](calcentials.calx), about 900 lines. You can read the whole plugin in one sitting. [Architecture](docs/architecture.md) has the details.
+All of this fits in [`calcentials.calx`](calcentials.calx), about 2,500 lines. [Architecture](docs/architecture.md) has the details.
 
 ## Install
 

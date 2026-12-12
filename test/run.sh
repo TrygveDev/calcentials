@@ -27,7 +27,12 @@ calcite = { path = '$sdk' }
 sources = ["host.c"]
 include = ['$sdk/include']
 TOML
-(cd "$build" && calx run calcentials.calx) | tr -d '\r' > "$build/output.txt"
+if ! (cd "$build" && calx run calcentials.calx) > "$build/raw.txt"; then
+    cat "$build/raw.txt"
+    echo "smoke test failed: the runner didn't build, or it crashed" >&2
+    exit 1
+fi
+tr -d '\r' < "$build/raw.txt" > "$build/output.txt"
 
 if [ -n "${UPDATE:-}" ]; then
     cp "$build/output.txt" "$here/expected.txt"

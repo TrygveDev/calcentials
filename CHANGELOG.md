@@ -4,6 +4,21 @@ All notable changes to Calcentials are listed here. The format follows [Keep a C
 
 ## [Unreleased]
 
+### Added
+
+- Teleport delays and cooldowns for `/home`, `/warp`, `/spawn`, `/back`, `/tpr` and teleport requests, with `calcentials.teleport.bypass` ([#7](https://github.com/TrygveDev/calcentials/issues/7))
+- `/tpr` (`/rtp`, `/wild`), a random teleport with its own cooldown
+- `/tpacancel`, `/tptoggle`, `/tpauto` and `/tpaall`
+- `/mail` to read, send, clear and mail everyone, reaching offline players
+- `/ignore`, `/msgtoggle`, `/helpop` and social spy (`calcentials.socialspy`); mutes, ignores and `/msgtoggle` apply to vanilla `/msg`, `/tell` and `/w`
+- An economy: `/balance`, `/pay`, `/paytoggle`, `/baltop` and `/eco`, with `starting_balance` and `currency_symbol`
+- `/mute`, `/unmute`, `/tempban` and `/kickall`
+- `/seen`, `/playtime`, `/whois`, `/near`, `/getpos`, `/compass`, `/depth` and `/rules` ([#5](https://github.com/TrygveDev/calcentials/issues/5))
+- `/showkit`, per-kit permissions with `kit_permissions` ([#6](https://github.com/TrygveDev/calcentials/issues/6)), and a first-join kit
+- `/afk [message]`, auto-AFK after `afk_after_minutes` standing still, and an optional AFK kick
+- Custom join and quit messages, `respawn_at_spawn`, `/lightning` and `/suicide`
+- A directory of every player who has joined, so commands work with offline players' names
+
 ## [0.1.0] - 2026-12-12
 
 ### Added
