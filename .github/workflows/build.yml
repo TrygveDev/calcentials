@@ -18,8 +18,7 @@ jobs:
           - { target: linux-x64, os: ubuntu-latest }
           - { target: linux-arm64, os: ubuntu-24.04-arm }
           - { target: windows-x64, os: windows-latest }
-          # macOS is left out until Calx links plugin dylibs with their host imports undefined
-          # (ld64 refuses them today): see https://github.com/TrygveDev/calcentials/issues/4
+          - { target: macos-arm64, os: macos-latest }
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v7

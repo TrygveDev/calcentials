@@ -17,3 +17,5 @@ description = "The calcite_v1 plugin SDK"
 [c]
 sources = ["native/calcite_v1_native.c"]
 include = ["include"]
+# Without LTO, so ld64 on macOS keeps the shim's functions (TrygveDev/calcentials#4).
+flags = ["-fno-lto"]

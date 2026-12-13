@@ -54,6 +54,7 @@ All notable changes to Calcentials are listed here. The format follows [Keep a C
 
 ### Fixed
 
+- macOS builds link, so releases include macOS on Apple Silicon. The SDK's C shim is compiled without LTO, which made ld64 drop its functions ([#4](https://github.com/TrygveDev/calcentials/issues/4)).
 - Commands no longer treat an offline player as online. Calcite finds players who have left by name, so Calcentials checks that they're online.
 - A first-join kit that Calcite couldn't make stopped the join handler. The player now gets the welcome and a message about the kit.
 

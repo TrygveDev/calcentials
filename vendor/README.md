@@ -4,4 +4,4 @@
 
 `patches/` holds SDK fixes that Calcite has not merged yet. `update-sdk.sh` applies them. When Calcite merges a fix, delete the patch here.
 
-There are none right now.
+- `sdk-shim-without-lto.patch` compiles the SDK's C shim without LTO. With thin LTO, ld64 on macOS drops the shim's `calcite_v1_` functions and the plugin doesn't link ([#4](https://github.com/TrygveDev/calcentials/issues/4)). Delete it when Calcite's SDK or Calx fixes this.
