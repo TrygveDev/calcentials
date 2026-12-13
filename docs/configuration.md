@@ -25,8 +25,8 @@ Messages use Calcite's markup: colours such as `<green>` and `<gold>`, and style
 | `first_join_message` | `<light_purple>Welcome <white>%player%<light_purple> to the server!` | Sent to everyone when a player joins for the first time. Set it to `""` to turn it off. |
 | `afk_after_minutes` | `5` | How long a player stands still before they're marked AFK. `0` turns auto-AFK off. |
 | `afk_kick_minutes` | `0` | How long a player stands still before they're kicked. `0` never kicks. It needs auto-AFK on. `calcentials.afk.kickexempt` is never kicked. |
-| `kits` | a starter kit | The kits, one item on each line: `kit item count`. |
-| `kit_cooldown_seconds` | `86400` | How long a player waits before taking the same kit again. `0` means no wait. |
+| `kits` | a starter kit | The kits, one item on each line: `kit item count`. Kits made in game with `/createkit` are saved apart from the config. |
+| `kit_cooldown_seconds` | `86400` | How long a player waits before taking the same kit again. `0` means no wait. A kit made with `/createkit` can have its own cooldown. |
 | `kit_permissions` | `false` | Whether each kit also needs its own node, `calcentials.kits.<name>`. |
 | `first_join_kit` | `"starter"` | The kit new players get when they first join. `""` gives none. |
 | `starting_balance` | `0.0` | The balance new players start with, such as `100` or `12.5`, rounded to the nearest cent. |
@@ -52,7 +52,9 @@ kits = [
 kit_cooldown_seconds = 86400
 ```
 
-If you leave out `count`, it is 1. A player needs a free main-inventory slot for each line of the kit.
+If you leave out `count`, it is 1. A player needs a free main-inventory slot for each line of the kit. A kit with an item ID that doesn't exist gives nothing, and the player is told which item is wrong.
+
+For a kit with enchanted or named items, hold the items and use [`/createkit`](commands.md#kits) instead.
 
 ## Prices
 
@@ -101,4 +103,4 @@ import_worlds = [
 ]
 ```
 
-A world with no mapping keeps its name. [Importing homes and warps](migrating-from-essentialsx.md#importing-homes-and-warps) has the steps.
+A world with no mapping keeps its name. [Importing homes, warps and balances](migrating-from-essentialsx.md#importing-homes-warps-and-balances) has the steps.

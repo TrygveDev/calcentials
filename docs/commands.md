@@ -146,8 +146,12 @@ Items are written like `diamond` or `minecraft:diamond`. Prices come from `worth
 | `/kits` | `calcentials.kit` | Lists the kits. **console** |
 | `/showkit <name>` (`/kitpreview`) | `calcentials.kit` | Lists what's in a kit. **console** |
 | `/kitreset <name> [player]` | `calcentials.kitreset` | Ends a kit's cooldown, so the player can take it again at once. Another player needs `calcentials.kitreset.others`. **console** |
+| `/createkit <name> [cooldown]` (`/kitcreate`) | `calcentials.createkit` | Saves everything you carry and wear as a kit, as it is, with enchantments, names and the rest. The cooldown is in seconds, as in EssentialsX, or a time such as `1h`. `-1` or `once` lets each player take it once. Without a cooldown, the kit uses `kit_cooldown_seconds`. Making a kit again with the same name replaces it. |
+| `/delkit <name>` (`/remkit`, `/kitdelete`, `/deletekit`) | `calcentials.delkit` | Deletes a kit made with `/createkit`. **console** |
 
-With `kit_permissions` on, each kit also needs its own node, `calcentials.kits.<name>`. New players get `first_join_kit` when they first join.
+There are two kinds of kit. Kits in `config.toml` are lists of plain items. Kits made with `/createkit` keep each item exactly as it was, and can't share a name with a kit in the config. Both work the same with `/kit`, `/kits`, `/showkit` and `/kitreset`.
+
+With `kit_permissions` on, each kit also needs its own node, `calcentials.kits.<name>`. New players get `first_join_kit` when they first join, which can be either kind of kit.
 
 ## AFK
 
@@ -196,7 +200,7 @@ Players with `calcentials.jail.exempt` can't be jailed while they're online.
 | `/repair [all]` (`/fix`) | `calcentials.repair` | Repairs everything you carry and wear. |
 | `/lightning <player>` (`/smite`, `/strike`, `/thor`) | `calcentials.lightning` | Strikes a player with lightning. **console** |
 | `/suicide` | `calcentials.suicide` | Kills you. |
-| `/calcentials import essentials` | `calcentials.import` | Imports homes and warps from EssentialsX ([how](migrating-from-essentialsx.md#importing-homes-and-warps)). **console** |
+| `/calcentials import essentials` | `calcentials.import` | Imports homes, warps and balances from EssentialsX ([how](migrating-from-essentialsx.md#importing-homes-warps-and-balances)). **console** |
 
 Speeds work as in EssentialsX: 1 is vanilla's speed, below 1 is slower, and 10 is `max_fly_speed` or `max_walk_speed`. Players with `calcentials.speed.bypass` go up to the fastest the game allows. EssentialsX's `/speed fly 5` is `/flyspeed 5` here.
 

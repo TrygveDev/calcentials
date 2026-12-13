@@ -35,6 +35,8 @@ All notable changes to Calcentials are listed here. The format follows [Keep a C
 - `/socialspy`, and `/mail clearall` to clear everyone's mail
 - `/kit` and `/ignore` with no name list kits and ignored players
 - Aliases from EssentialsX: `/godmode`, `/tgm`, `/strike`, `/thor` and `/bcast`
+- `/createkit` and `/delkit`. Kits made in game keep each item whole, with enchantments and names, and can have their own cooldown or be taken once.
+- `/calcentials import essentials` imports each player's balance with their homes, once
 
 ### Changed
 
@@ -43,7 +45,10 @@ All notable changes to Calcentials are listed here. The format follows [Keep a C
 - `/god` also makes the player invulnerable, so it works while Calcite doesn't send damage events to plugins
 - Social spy is a toggle, `/socialspy`, instead of a permission, and `calcentials.socialspy` defaults to operators
 - `/heal` clears all effects, as in EssentialsX
-- `/kit` tells the player when Calcite can't make one of the kit's items, and gives nothing, instead of giving part of the kit
+- `/kit` tells the player when one of the kit's items doesn't exist, and gives nothing, instead of giving part of the kit
+- Kits from the config no longer need Calcite's `item_make`, so they work on a live server today
+- Broadcasts, `/helpop` and AFK and join announcements reach each player as a message when Calcite's live server can't broadcast for plugins yet
+- The Calcite SDK is updated to Calcite's main branch, which runs plugin commands on a live server
 
 ### Fixed
 

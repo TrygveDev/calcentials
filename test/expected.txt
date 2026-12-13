@@ -1,6 +1,6 @@
 load -> 0
-commands registered: 103
-permissions registered: 87
+commands registered: 109
+permissions registered: 89
 event subscriptions: 8
 --- default config.toml ---
 # How many homes a player may set, unless they have calcentials.sethome.unlimited.
@@ -236,13 +236,17 @@ reply 0 <gold>Kits: <white>starter
 == /kit starter (player) -> 0
 message 1 1704780639 52 0
 == /kit starter: message 1704780639 -> 0
-text <red>Calcite can't make the kit's minecraft:stone_sword (unsupported).
-send 1 <red>Calcite can't make the kit's minecraft:stone_sword (unsupported).
+inventory_set 0 42
+inventory_set 1 44
+inventory_set 2 36
+write 1 1 0 EssData 144
+text <green>Here's your <white>starter<green> kit.
+send 1 <green>Here's your <white>starter<green> kit.
 == /kit starter again (player) -> 0
 message 1 1704780639 52 0
 == /kit starter again: message 1704780639 -> 0
-text <red>Calcite can't make the kit's minecraft:stone_sword (unsupported).
-send 1 <red>Calcite can't make the kit's minecraft:stone_sword (unsupported).
+text <red>You can take starter again in 1d.
+send 1 <red>You can take starter again in 1d.
 == /kitreset starter (player) -> 0
 message 1 1704780639 52 0
 == /kitreset starter: message 1704780639 -> 0
@@ -436,6 +440,30 @@ by_name Nobody
 == /bc (console) -> 0
 text <dark_red>[<red>Broadcast<dark_red>] <white><gold>Restart in 5 minutes
 broadcast <dark_red>[<red>Broadcast<dark_red>] <white><gold>Restart in 5 minutes
+== /bc without host broadcasts (console) -> 0
+text <dark_red>[<red>Broadcast<dark_red>] <white>Back in 5
+message 1 1073477479 79 0
+message 1 1073477479 79 0
+== /bc without host broadcasts: message 1073477479 -> 0
+text <dark_red>[<red>Broadcast<dark_red>] <white>Back in 5
+send 1 <dark_red>[<red>Broadcast<dark_red>] <white>Back in 5
+== /bc without host broadcasts: message 1073477479 -> 0
+text <dark_red>[<red>Broadcast<dark_red>] <white>Back in 5
+send 2 <dark_red>[<red>Broadcast<dark_red>] <white>Back in 5
+== /helpop without host broadcasts (player) -> 0
+text <dark_red>[HelpOp] <red>Steve: <white>stuck
+check calcentials.helpop.receive
+message 1 1073477479 69 0
+check calcentials.helpop.receive
+message 1 1073477479 69 0
+text <green>Sent to the staff.
+reply 0 <green>Sent to the staff.
+== /helpop without host broadcasts: message 1073477479 -> 0
+text <dark_red>[HelpOp] <red>Steve: <white>stuck
+send 1 <dark_red>[HelpOp] <red>Steve: <white>stuck
+== /helpop without host broadcasts: message 1073477479 -> 0
+text <dark_red>[HelpOp] <red>Steve: <white>stuck
+send 2 <dark_red>[HelpOp] <red>Steve: <white>stuck
 == /bcw the_nether (console) -> 0
 message 1 1073477479 81 0
 message 1 1073477479 81 0
@@ -622,6 +650,55 @@ reply 0 <green>Sold <white>75 items<green> for <white>$153.20<green>.
 == /sell all again (player) -> 0
 text <red>You have nothing to sell.
 reply 1 <red>You have nothing to sell.
+== /createkit starter (player) -> 0
+text <red>starter is a kit in config.toml. Pick another name.
+reply 1 <red>starter is a kit in config.toml. Pick another name.
+== /createkit tools soon (player) -> 0
+text <red>Write the cooldown in seconds, or as a time such as 30m or 1d.
+reply 1 <red>Write the cooldown in seconds, or as a time such as 30m or 1d.
+== /createkit Tools 2h (player) -> 0
+write 0 0 0 MadeKits 309
+text <green>Made the <white>tools<green> kit: 3 items, with a cooldown of 2h.
+reply 0 <green>Made the <white>tools<green> kit: 3 items, with a cooldown of 2h.
+== /showkit tools (console) -> 0
+text <gold>Kit tools: <white>1 × iron_pickaxe, 1 × iron_sword, 1 × diamond_sword
+reply 0 <gold>Kit tools: <white>1 × iron_pickaxe, 1 × iron_sword, 1 × diamond_sword
+== /kits with a made kit (console) -> 0
+text <gold>Kits: <white>starter, tools
+reply 0 <gold>Kits: <white>starter, tools
+== /kit tools (player) -> 0
+message 1 1704780639 50 0
+== /kit tools: message 1704780639 -> 0
+inventory_set 0 57
+inventory_set 1 41
+inventory_set 2 145
+write 1 1 0 EssData 238
+text <green>Here's your <white>tools<green> kit.
+send 1 <green>Here's your <white>tools<green> kit.
+== /kit tools again (player) -> 0
+message 1 1704780639 50 0
+== /kit tools again: message 1704780639 -> 0
+text <red>You can take tools again in 2h.
+send 1 <red>You can take tools again in 2h.
+== /createkit tools -1 (player) -> 0
+write 0 0 0 MadeKits 309
+text <green>Replaced the <white>tools<green> kit: 3 items, once for each player.
+reply 0 <green>Replaced the <white>tools<green> kit: 3 items, once for each player.
+== /kit tools once only, taken already (player) -> 0
+message 1 1704780639 50 0
+== /kit tools once: message 1704780639 -> 0
+text <red>You can only take tools once.
+send 1 <red>You can only take tools once.
+== /delkit tools (console) -> 0
+write 0 0 0 MadeKits 32
+text <green>Deleted the <white>tools<green> kit.
+reply 0 <green>Deleted the <white>tools<green> kit.
+== /delkit tools again (console) -> 0
+text <red>No kit called tools. Try /kits.
+reply 1 <red>No kit called tools. Try /kits.
+== /delkit starter (console) -> 0
+text <red>The starter kit is in config.toml. Take its lines out there.
+reply 1 <red>The starter kit is in config.toml. Take its lines out there.
 == /balance after selling (player) -> 0
 text <gold>Balance: <white>$414.50
 reply 0 <gold>Balance: <white>$414.50
@@ -766,7 +843,7 @@ message 1 992135692 161 0
 text <green>Jailed <white>Steve<green> in <white>cell<green> for 10m.
 reply 0 <green>Jailed <white>Steve<green> in <white>cell<green> for 10m.
 == JailSend to Steve (region) -> ok
-write 1 1 0 EssData 323
+write 1 1 0 EssData 339
 teleport 1 10.50 64.00 -20.50
 text <red>You've been jailed for 10m: swearing
 send 1 <red>You've been jailed for 10m: swearing
@@ -784,7 +861,7 @@ cancel 1
 text <red>You can't leave jail.
 send 1 <red>You can't leave jail.
 == player_teleport into jail -> 0
-write 1 1 0 EssData 419
+write 1 1 0 EssData 435
 == player_respawn (jailed) -> 0
 set_field world 9
 set_field at 30
@@ -807,7 +884,7 @@ message 1 1784846100 15 0
 text <green>Released <white>Steve<green>.
 reply 0 <green>Released <white>Steve<green>.
 == JailFree to Steve (region) -> ok
-write 1 1 0 EssData 318
+write 1 1 0 EssData 334
 teleport 1 10.50 64.00 -20.50
 text <green>You're out of jail.
 send 1 <green>You're out of jail.
@@ -878,12 +955,13 @@ text <gold>Welcome, <yellow>Steve<gold>!
 <gray>Try <white>/spawn<gray>, <white>/sethome<gray> and <white>/tpa<gray>.
 send 1 <gold>Welcome, <yellow>Steve<gold>!
 <gray>Try <white>/spawn<gray>, <white>/sethome<gray> and <white>/tpa<gray>.
-write 1 1 0 EssData 318
+write 1 1 0 EssData 334
 text <light_purple>Welcome <white>Steve<light_purple> to the server!
 broadcast <light_purple>Welcome <white>Steve<light_purple> to the server!
 teleport 1 10.50 64.00 -20.50
-text <red>Calcite can't make the kit's minecraft:stone_sword (unsupported).
-send 1 <red>Calcite can't make the kit's minecraft:stone_sword (unsupported).
+inventory_set 3 42
+inventory_set 4 44
+inventory_set 5 36
 == player_quit -> 0
 message 0 966894330 126 0
 == heartbeat -> 0
@@ -921,19 +999,24 @@ write 0 0 1 EssImport 228
 == import: file result -> 0
 async_result 5
 by_uuid
+write 0 0 0 Bank 64
+write 0 0 0 EssMoney 49
 log 3 EssentialsX import skipped home lost in userdata/00000000-0000-0001-0000-000000000001.yml: world custom_world isn't on this server, so map it in import_worlds.
-message 1 231824801 336 0
+message 1 231824801 354 0
 async_file 0 essentials/userdata/00000000-0000-0002-0000-000000000002.yml
 write 0 0 1 EssImport 177
 == import: message 231824801 -> 0
-write 1 1 0 EssData 511
+write 1 1 0 EssData 527
 log 2 EssentialsX import gave Steve homes: 2.
 text <green>Your 2 homes from the old server are here. See /homes.
 send 1 <green>Your 2 homes from the old server are here. See /homes.
+log 2 EssentialsX import gave Steve their balance: $1250.50.
+text <green>Your balance from the old server is here: <white>$1250.50<green>.
+send 1 <green>Your balance from the old server is here: <white>$1250.50<green>.
 == import: file result -> 0
 async_result 6
 by_uuid
-message 1 231824801 47 0
+message 1 231824801 65 0
 log 2 EssentialsX import is done with the warps and the players online now. Warps: 1. Skipped: 2.
 remove 0 1 EssImport
 == import: message 231824801 -> 0
@@ -941,8 +1024,9 @@ write 1 2 0 EssData 126
 text <light_purple>Welcome <white>Alex<light_purple> to the server!
 broadcast <light_purple>Welcome <white>Alex<light_purple> to the server!
 teleport 2 10.50 64.00 -20.50
-text <red>Calcite can't make the kit's minecraft:stone_sword (unsupported).
-send 2 <red>Calcite can't make the kit's minecraft:stone_sword (unsupported).
+inventory_set 6 42
+inventory_set 7 44
+inventory_set 8 36
 == /homes after the import (player) -> 0
 text <gold>Homes (3): <white>farm, home, mine
 reply 0 <gold>Homes (3): <white>farm, home, mine
@@ -963,6 +1047,9 @@ teleport 1 100.00 65.50 -100.00
 write 1 1 1 EssLive 189
 text <green>Warping to <white>spawn_hub<green>.
 send 1 <green>Warping to <white>spawn_hub<green>.
+== /balance after the import (player) -> 0
+text <gold>Balance: <white>$1250.50
+reply 0 <gold>Balance: <white>$1250.50
 == player_join (Steve, imported) -> 0
 message 0 2117415469 79 0
 text <gold>Welcome, <yellow>Steve<gold>!
@@ -984,12 +1071,13 @@ write 0 0 1 EssImport 177
 == Newbie's join: file result -> 0
 async_result 7
 by_uuid
-message 1 231824801 47 0
+message 1 231824801 65 0
 remove 0 1 EssImport
 == Newbie's join: message 231824801 -> 0
 write 1 3 0 EssData 126
 text <light_purple>Welcome <white>Newbie<light_purple> to the server!
 broadcast <light_purple>Welcome <white>Newbie<light_purple> to the server!
 teleport 3 10.50 64.00 -20.50
-text <red>Calcite can't make the kit's minecraft:stone_sword (unsupported).
-send 3 <red>Calcite can't make the kit's minecraft:stone_sword (unsupported).
+inventory_set 9 42
+inventory_set 10 44
+inventory_set 11 36

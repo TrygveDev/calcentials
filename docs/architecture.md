@@ -24,10 +24,12 @@ The file is in sections, in this order:
    - `@save(per: Owner.Global) Directory` lists every player who has joined: name, UUID, first and last join, play time and where they left. `/seen`, `/whois`, `/playtime` and every command that takes an offline player's name read it.
    - `@save(per: Owner.Global) Bank` holds balances in cents, by UUID.
    - `@save(per: Owner.Global) Prices` holds the prices set with `/setworth`, in cents, by item ID.
+   - `@save(per: Owner.Global) MadeKits` holds the kits made with `/createkit`: each item's NBT as the game saved it, and the kit's cooldown. Admins set it, as they set warps, and only the kit commands and a first join read it.
    - `@save(per: Owner.Global) Mailboxes` holds mail, by UUID.
    - `@save(per: Owner.Global) Moderation` holds mutes, temporary bans, jailed players, ignore lists and who turned messages or payments off.
    - `@session(per: Owner.Global) Idle` is the auto-AFK check's view of where each online player stood.
    - `@session(per: Owner.Global) EssImport` is the EssentialsX import's queue of files to read. It's cleared when the queue is empty. `ServerData.ess_import` says when the import last ran, and `EssData.ess_import` which run a player's file was read for, so each player's file is read once when they're next online.
+   - `@save(per: Owner.Global) EssMoney` lists whose EssentialsX balance was imported, so a second import doesn't overwrite money earned since.
 4. **Permissions.** One `@permission` struct for each node.
 5. **Helpers.** Small functions that the commands share.
 6. **Features.** Each feature is in its own section with its commands, messages and events.
@@ -64,4 +66,4 @@ To see the code that the attributes generate, run `calx expand calcentials.calx`
 
 ## Tests
 
-`test/run.sh` puts `calcentials.calx` and `test/runner_main.calx` into one program. It links the program against `test/host.c`, a mock Calcite host that records each call. Then it runs commands and events, and prints what the host saw. The mock has two players, Steve and Alex, Steve's inventory, and a world that is air but for a wall of stone. It records teleports instead of doing them. Calls it doesn't have, such as `item_make`, return "unsupported". The runner calls some message handlers directly, since the mock doesn't deliver messages. The test checks registration, config, permissions, stored records, messages, replies, console commands, the economy, selling, mail, moderation, jails, `/jump`, chat formatting, join and quit, and one run of the timer.
+`test/run.sh` puts `calcentials.calx` and `test/runner_main.calx` into one program. It links the program against `test/host.c`, a mock Calcite host that records each call. Then it runs commands and events, and prints what the host saw. The mock has two players, Steve and Alex, Steve's inventory, and a world that is air but for a wall of stone. It records teleports instead of doing them. Calls it doesn't have, such as `item_make`, return "unsupported", and the runner can turn off its broadcasts to test the fallback a live server needs. The runner calls some message handlers directly, since the mock doesn't deliver messages. The test checks registration, config, permissions, stored records, messages, replies, console commands, the economy, selling, mail, moderation, jails, `/jump`, chat formatting, join and quit, and one run of the timer.

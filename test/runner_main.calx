@@ -19,6 +19,7 @@ extern "C" fn test_host_take_message() -> u64
 extern "C" fn test_host_config(p: *const u8, n: usize)
 extern "C" fn test_host_slot(slot: u32, p: *const u8, n: usize)
 extern "C" fn test_host_advance(ms: i64)
+extern "C" fn test_host_no_broadcast(off: i32)
 
 const REGION: u64 = 0x0100000000000001
 const GLOBAL: u64 = 0x0200000000000001
@@ -158,6 +159,20 @@ fn damaged_stack(id: str, damage: i32) -> List<u8> {
     return to_bytes(Tag.Compound(m))
 }
 
+/// A sword with a name and an enchantment, which a kit made with /createkit keeps.
+fn named_stack(id: str, name: str) -> List<u8> {
+    var levels = LinkedMap<String, Tag>()
+    levels.insert(String("minecraft:sharpness"), Tag.Int(5))
+    var c = LinkedMap<String, Tag>()
+    c.insert(String("minecraft:custom_name"), Tag.String(String(name)))
+    c.insert(String("minecraft:enchantments"), Tag.Compound(levels))
+    var m = LinkedMap<String, Tag>()
+    m.insert(String("id"), Tag.String(String(id)))
+    m.insert(String("count"), Tag.Int(1))
+    m.insert(String("components"), Tag.Compound(c))
+    return to_bytes(Tag.Compound(m))
+}
+
 fn put_slot(slot: u32, bytes: List<u8>) {
     unsafe { test_host_slot(slot, bytes.as_ptr(), bytes.len()) }
 }
@@ -283,6 +298,15 @@ fn main() {
     preprocess("/tell Nobody hi (offline)", "tell Nobody hi")
     preprocess("/gamemode creative (ignored)", "gamemode creative")
     run("/bc (console)", GLOBAL, "bc", "console", [("text", Tag.String(String("<gold>Restart in 5 minutes")))])
+    // Without the host's broadcast, as on a live server today, each player gets the line.
+    unsafe { test_host_no_broadcast(1) }
+    unsafe { test_host_keep_messages(1) }
+    run("/bc without host broadcasts (console)", GLOBAL, "bc", "console", [("text", arg("Back in 5"))])
+    settle("/bc without host broadcasts")
+    run("/helpop without host broadcasts (player)", GLOBAL, "helpop", "player", [("text", arg("stuck"))])
+    settle("/helpop without host broadcasts")
+    unsafe { test_host_keep_messages(0) }
+    unsafe { test_host_no_broadcast(0) }
     run("/bcw the_nether (console)", GLOBAL, "bcw", "console", [("text", arg("the_nether Night falls"))])
     run("/broadcastworld (player)", GLOBAL, "broadcastworld", "player", [("text", arg("Hello overworld"))])
     run("/broadcastworld (console, no world)", GLOBAL, "broadcastworld", "console", [("text", arg("Hello"))])
@@ -350,6 +374,30 @@ fn main() {
     run("/repair again (player)", REGION, "repair", "player", [])
     run("/sell all (player)", REGION, "sell", "player", [("what", arg("all"))])
     run("/sell all again (player)", REGION, "sell", "player", [("what", arg("all"))])
+    // Kits made in game keep their items whole, so they don't need Calcite to make items.
+    put_slot(9, named_stack("minecraft:diamond_sword", "Excalibur"))
+    run("/createkit starter (player)", REGION, "createkit", "player", [("name", arg("starter"))])
+    run("/createkit tools soon (player)", REGION, "createkit", "player", [("name", arg("tools")), ("cooldown", arg("soon"))])
+    run("/createkit Tools 2h (player)", REGION, "createkit", "player", [("name", arg("Tools")), ("cooldown", arg("2h"))])
+    run("/showkit tools (console)", GLOBAL, "showkit", "console", [("name", arg("tools"))])
+    run("/kits with a made kit (console)", GLOBAL, "kits", "console", [])
+    put_slot(7, List<u8>())
+    put_slot(8, List<u8>())
+    put_slot(9, List<u8>())
+    unsafe { test_host_keep_messages(1) }
+    run("/kit tools (player)", GLOBAL, "kit", "player", [("name", arg("tools"))])
+    settle("/kit tools")
+    run("/kit tools again (player)", GLOBAL, "kit", "player", [("name", arg("tools"))])
+    settle("/kit tools again")
+    unsafe { test_host_keep_messages(0) }
+    run("/createkit tools -1 (player)", REGION, "createkit", "player", [("name", arg("tools")), ("cooldown", arg("-1"))])
+    unsafe { test_host_keep_messages(1) }
+    run("/kit tools once only, taken already (player)", GLOBAL, "kit", "player", [("name", arg("tools"))])
+    settle("/kit tools once")
+    unsafe { test_host_keep_messages(0) }
+    run("/delkit tools (console)", GLOBAL, "delkit", "console", [("name", arg("tools"))])
+    run("/delkit tools again (console)", GLOBAL, "delkit", "console", [("name", arg("tools"))])
+    run("/delkit starter (console)", GLOBAL, "delkit", "console", [("name", arg("starter"))])
     run("/balance after selling (player)", GLOBAL, "balance", "player", [])
     run("/setworth dirt reset (console)", GLOBAL, "setworth", "console", [("item", arg("dirt")), ("price", arg("reset"))])
     run("/setworth dirt reset again (console)", GLOBAL, "setworth", "console", [("item", arg("dirt")), ("price", arg("reset"))])
@@ -438,6 +486,7 @@ fn main() {
     run("/home mine after the import (player)", REGION, "home", "player", [("name", arg("mine"))])
     run("/warp spawn_hub after the import (player)", GLOBAL, "warp", "player", [("name", arg("spawn_hub"))])
     settle("/warp spawn_hub")
+    run("/balance after the import (player)", GLOBAL, "balance", "player", [])
     // Steve's file isn't read again. A player new here waits for their file to be checked, then gets
     // the welcome, because EssentialsX doesn't know them.
     fire("player_join (Steve, imported)", EVENT_PLAYER_JOIN)

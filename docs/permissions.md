@@ -63,6 +63,8 @@ Calcite checks a node in this order. First it asks the permission provider, if a
 | `calcentials.kit.others` | Op 2 | `/kit <name> <player>` |
 | `calcentials.kitreset` | Op 2 | `/kitreset` |
 | `calcentials.kitreset.others` | Op 2 | `/kitreset <name> <player>` |
+| `calcentials.createkit` | Op 2 | `/createkit` |
+| `calcentials.delkit` | Op 2 | `/delkit` |
 | `calcentials.top` | Op 2 | `/top` |
 | `calcentials.bottom` | Op 2 | `/bottom` |
 | `calcentials.ping` | Everyone | `/ping` |

@@ -3,9 +3,10 @@
 //
 // Homes, warps, spawn, /back, teleport requests with delays and cooldowns, random teleport, /top,
 // /bottom, /jump, /r, mail, ignoring, social spy, an economy with /sell and /worth, mutes,
-// temporary bans and jails, chat formatting, AFK with auto-AFK, kits, /seen, /whois and other
-// information commands, heal, feed, /fly, /speed, god mode, /repair, broadcasts, the MOTD, the
-// rules, and importing homes and warps from EssentialsX. As in EssentialsX, staff can use most of
+// temporary bans and jails, chat formatting, AFK with auto-AFK, kits (also made in game with
+// /createkit), /seen, /whois and other information commands, heal, feed, /fly, /speed, god mode,
+// /repair, broadcasts, the MOTD, the rules, and importing homes, warps and balances from
+// EssentialsX. As in EssentialsX, staff can use most of
 // them on other players, and the console can too. Commands Calcite or vanilla already has (game
 // mode shortcuts, /msg, /tell, /time, /weather, /tp, /give, /ban, /kick, /clear, /xp) are left to
 // them.
@@ -13,8 +14,8 @@
 // How it stays cheap, following Calcite's rules for plugins:
 // - Region code keeps no state (D42). Everything lives in host-owned records: one saved record per
 //   player (`EssData`), one in-memory record per online player (`EssLive`) and a few records for the
-//   server (`ServerData`, `Directory`, `Bank`, `Prices`, `Mailboxes`, `Moderation` and `Idle`). A
-//   command reads each record it needs once and writes it at most once.
+//   server (`ServerData`, `Directory`, `Bank`, `Prices`, `MadeKits`, `Mailboxes`, `Moderation` and
+//   `Idle`). A command reads each record it needs once and writes it at most once.
 // - Server-wide records that many players change (the directory, the bank, prices, mail and
 //   moderation, which holds the jailed players) are written only in the global phase, which runs one
 //   thing at a time, so two regions never race. Regions read them, and send a message to the global
@@ -30,7 +31,8 @@ module calcentials
 
 import calcite.{
     AbiError, BlockPos, Entity, GAME_MODE_CREATIVE, GAME_MODE_SPECTATOR, GlobalCtx, HEIGHTMAP_MOTION_BLOCKING, Inventory,
-    LOG_LEVEL_INFO, LOG_LEVEL_WARN, Location, Player, PlayerInfo, REGISTRY_ITEM, RegionCtx, Uuid, Vec3, World,
+    LOG_LEVEL_INFO, LOG_LEVEL_WARN, Location, Player, PlayerInfo, REGISTRY_ITEM, RegionCtx, STATUS_UNSUPPORTED, Uuid, Vec3,
+    World,
 }
 import calcite.attrs.{Access, Owner, Priority, command, config, every, io, message, nbt, on, permission, plugin, save, session, task}
 import calcite.kit.{
@@ -53,9 +55,11 @@ pub struct Calcentials {
     live: EssLive
     server_data: ServerData
     import_run: EssImport
+    import_money: EssMoney
     directory: Directory
     bank: Bank
     prices: Prices
+    made_kits: MadeKits
     mailboxes: Mailboxes
     moderation: Moderation
     idle: Idle
@@ -118,6 +122,8 @@ pub struct Calcentials {
     p_kit_others: PermKitOthers
     p_kitreset: PermKitReset
     p_kitreset_others: PermKitResetOthers
+    p_createkit: PermCreateKit
+    p_delkit: PermDelKit
     p_top: PermTop
     p_bottom: PermBottom
     p_ping: PermPing
@@ -200,6 +206,8 @@ pub struct Calcentials {
     c_kits: Kits
     c_showkit: Showkit
     c_kitreset: Kitreset
+    c_createkit: Createkit
+    c_delkit: Delkit
     c_top: Top
     c_bottom: Bottom
     c_ping: Ping
@@ -448,6 +456,39 @@ pub struct Prices {
     pub items: SortedMap<String, i64> = SortedMap<String, i64>()
 }
 
+/// Kits made in game with /createkit, by name. Set by admins, like warps.
+@save(per: Owner.Global)
+pub struct MadeKits {
+    pub kits: SortedMap<String, MadeKit> = SortedMap<String, MadeKit>()
+}
+
+/// A kit made with /createkit.
+@nbt
+pub struct MadeKit {
+    /// Seconds before a player can take it again, -1 for `kit_cooldown_seconds`, or -2 for once
+    /// only.
+    pub cooldown: i32 = -1
+    /// Its items, whole.
+    pub items: List<ItemNbt> = List<ItemNbt>()
+}
+
+/// One item stack as the game stores it, with all its components, so a kit made with /createkit
+/// keeps enchantments, names and the rest.
+pub struct ItemNbt {
+    pub tag: Tag
+}
+
+impl Nbt for ItemNbt {
+    fn to_nbt(self) -> Tag {
+        return self.tag.copy()
+    }
+
+    fn from_nbt(tag: Tag) -> ItemNbt ! String {
+        _ = try compound(tag)
+        return ItemNbt { tag: tag.copy() }
+    }
+}
+
 /// Mail waiting to be read, by the recipient's UUID. Written only in the global phase.
 @save(per: Owner.Global)
 pub struct Mailboxes {
@@ -505,6 +546,13 @@ pub struct IdleMark {
 @session(per: Owner.Global)
 pub struct Idle {
     pub marks: SortedMap<String, IdleMark> = SortedMap<String, IdleMark>()
+}
+
+/// Whose EssentialsX balance was imported, by UUID, with how much in cents. Running the import again
+/// doesn't take away what they've earned here since. Written only in the global phase.
+@save(per: Owner.Global)
+pub struct EssMoney {
+    pub players: SortedMap<String, i64> = SortedMap<String, i64>()
 }
 
 /// The EssentialsX import's queue of files to read, kept between reads and cleared when it's empty.
@@ -701,6 +749,12 @@ pub struct PermKitReset {}
 
 @permission("calcentials.kitreset.others", default: Access.Op, level: 2)
 pub struct PermKitResetOthers {}
+
+@permission("calcentials.createkit", default: Access.Op, level: 2)
+pub struct PermCreateKit {}
+
+@permission("calcentials.delkit", default: Access.Op, level: 2)
+pub struct PermDelKit {}
 
 @permission("calcentials.top", default: Access.Op, level: 2)
 pub struct PermTop {}
@@ -2460,7 +2514,7 @@ pub fn socialspy(ctx: GlobalCtx, src: Source, target: Player?, state: Switch?) -
 pub fn helpop(ctx: GlobalCtx, src: Source, text: Greedy) -> Text ! Text {
     let name = if let p = src.player() { try ctx.player_name(p) } else { String("Console") }
     let line = "<dark_red>[HelpOp] <red>{name}: <white>{plain(text.text)}"
-    try ctx.server_broadcast(try Text.parse(line).component(ctx), String(PermHelpopReceive.node()))
+    try shout(ctx, line, String(PermHelpopReceive.node()))
     return good(String("Sent to the staff."))
 }
 
@@ -2522,7 +2576,7 @@ pub fn lightning(ctx: GlobalCtx, target: Player) -> Text ! Text {
 pub fn broadcast(ctx: GlobalCtx, text: Greedy) ! Text {
     let cfg = try Config.get(ctx)
     let line = cfg.broadcast_format.replace("%message%", text.text)
-    try ctx.server_broadcast(try Text.parse(line).component(ctx), String())
+    try shout(ctx, line, String())
 }
 
 /// `/broadcastworld [world] <message>`: sends a message to everyone in one world: the one the
@@ -2563,9 +2617,38 @@ pub fn broadcastworld(ctx: GlobalCtx, src: Source, text: Greedy) -> Text ! Text 
     return Text.parse("<gray>Sent to {n} in {try ctx.world_name(World { raw: world })}.")
 }
 
-/// Sends every online player a line.
+/// Sends a line to every online player, or to those with permission `node` if it isn't empty.
+/// Calcite's live server can't broadcast for plugins yet, so then each player gets it as a message
+/// to their region.
+fn shout(ctx: GlobalCtx, markup: String, node: String) ! AbiError {
+    match ctx.server_broadcast(try Text.parse(markup.copy()).component(ctx), node.copy()) {
+        ok => return,
+        err(e) => {
+            if e.code != STATUS_UNSUPPORTED {
+                fail e
+            }
+        },
+    }
+    for info in try ctx.server_players() {
+        if node.is_empty() or (try has_permission(ctx, Player { raw: info.player }, node.copy())) {
+            try notify(ctx, info.player, markup.copy())
+        }
+    }
+}
+
+/// Sends every online player a line, as `shout` does.
 fn announce(ctx: RegionCtx, markup: own String) ! AbiError {
-    try ctx.server_broadcast(try Text.parse(markup).component(ctx), String())
+    match ctx.server_broadcast(try Text.parse(markup.copy()).component(ctx), String()) {
+        ok => return,
+        err(e) => {
+            if e.code != STATUS_UNSUPPORTED {
+                fail e
+            }
+        },
+    }
+    for info in try ctx.server_players() {
+        try notify_from(ctx, info.player, markup.copy())
+    }
 }
 
 /// Marks `p` away or back, tells everyone, and tells the auto-AFK check.
@@ -2863,8 +2946,8 @@ fn kit_items(cfg: Config, name: String) -> List<KitItem> {
     return out
 }
 
-/// The kits' names, from the config's lines.
-fn kit_names(cfg: Config) -> List<String> {
+/// The kits' names: the config's, then those made with /createkit.
+fn kit_names(cfg: Config, made: MadeKits) -> List<String> {
     var out = List<String>()
     for line in cfg.kits {
         let parts = line.trim().split(" ")
@@ -2876,38 +2959,88 @@ fn kit_names(cfg: Config) -> List<String> {
             out.push(k)
         }
     }
+    for (k, _) in made.kits {
+        if not out.contains(k) {
+            out.push(k.copy())
+        }
+    }
     return out
+}
+
+/// A kit: lines in the config, or one made with /createkit.
+struct KitDef {
+    /// Items from the config, made when the kit is given.
+    lines: List<KitItem>
+    /// Items from /createkit, given as they were saved.
+    whole: List<Tag>
+    /// Seconds before a player can take it again. 0 means no limit, and below 0 means once only.
+    cooldown: i32
+}
+
+impl KitDef {
+    fn size(self) -> usize {
+        return self.lines.len() + self.whole.len()
+    }
+}
+
+/// Kit `k`, from the config's lines or else /createkit, if there is one.
+fn kit_def(cfg: Config, made: MadeKits, k: String) -> KitDef? {
+    let lines = kit_items(cfg, k.copy())
+    if not lines.is_empty() {
+        return some(KitDef { lines: lines, whole: List<Tag>(), cooldown: cfg.kit_cooldown_seconds })
+    }
+    let m = made.kits.find(k) else return none
+    var whole = List<Tag>()
+    for it in m.items {
+        whole.push(it.tag.copy())
+    }
+    let cooldown = if m.cooldown == -1 { cfg.kit_cooldown_seconds } else { m.cooldown }
+    return some(KitDef { lines: List<KitItem>(), whole: whole, cooldown: cooldown })
+}
+
+/// Kit `k` for whoever ran a command, failing if there's no such kit.
+fn kit_or_fail(cfg: Config, made: MadeKits, k: String) -> KitDef ! Text {
+    let found = kit_def(cfg, made, k.copy()) else fail bad("No kit called {k}. Try /kits.")
+    return found
 }
 
 /// Puts a kit's items in free slots of `p`'s main inventory, or puts none and says false if there
 /// isn't room for them all. Fails, giving none, if Calcite can't make one of them.
-fn give_kit(ctx: RegionCtx, p: Player, items: List<KitItem>) -> bool ! Text {
+fn give_kit(ctx: RegionCtx, p: Player, contents: KitDef) -> bool ! Text {
     // One pass over the main inventory for the empty slots, then one write per item.
+    let need = contents.size()
     let inv = try ctx.player_inventory(p)
     let size = try ctx.inventory_size(inv)
     let main_slots = if size < 36 { size } else { 36 }
     var free = List<u32>()
     var slot: i32 = 0
-    while slot < main_slots and free.len() < items.len() {
+    while slot < main_slots and free.len() < need {
         let s = u32.wrap(slot)
         if (try ctx.inventory_get(inv, s)).is_empty() {
             free.push(s)
         }
         slot += 1
     }
-    if free.len() < items.len() {
+    if free.len() < need {
         return false
     }
     var stacks = List<List<u8>>()
-    for it in items {
-        let entry = match ctx.id_resolve(REGISTRY_ITEM, it.item.copy()) {
-            ok(e) => e,
+    for t in contents.whole {
+        stacks.push(to_bytes(t.copy()))
+    }
+    // A config item is written as the game saves a stack with nothing special about it, its ID and
+    // count, which Calcite checks and fills in as it puts it in the slot. Checking each ID first
+    // means a kit with a typo gives nothing, not part of the kit.
+    for it in contents.lines {
+        let id = item_key(it.item.copy())
+        match ctx.id_resolve(REGISTRY_ITEM, id.copy()) {
+            ok(_) => {},
             err(e) => fail bad("Calcite doesn't know the kit's {it.item} ({e.name()})."),
         }
-        match ctx.item_make(entry, it.count, []) {
-            ok(stack) => stacks.push(stack),
-            err(e) => fail bad("Calcite can't make the kit's {it.item} ({e.name()})."),
-        }
+        var m = LinkedMap<String, Tag>()
+        m.insert(String("id"), Tag.String(id))
+        m.insert(String("count"), Tag.Int(it.count))
+        stacks.push(to_bytes(Tag.Compound(m)))
     }
     for i in 0..stacks.len() {
         try ctx.inventory_set(inv, free[i], stacks[i].copy())
@@ -2956,21 +3089,25 @@ fn kit_for(ctx: RegionCtx, p: Player, m: KitGive, name: String) -> (String, Stri
         return ("You can take the <white>{k}<green> kit again.", "Reset <white>{name}<green>'s <white>{k}<green> kit.")
     }
     let cfg = try Config.get(ctx)
+    let contents = try kit_or_fail(cfg, try MadeKits.of(ctx), k.copy())
     let now = try now_millis(ctx)
     let yours = m.by == m.to
     // Giving someone else a kit skips its cooldown, as in EssentialsX.
-    if yours and cfg.kit_cooldown_seconds > 0 {
+    if yours and contents.cooldown != 0 {
         if let last = data.kits_used.find(k.copy()) {
-            let ready = last + i64(cfg.kit_cooldown_seconds) * 1000
+            if contents.cooldown < 0 {
+                fail bad("You can only take {k} once.")
+            }
+            let ready = last + i64(contents.cooldown) * 1000
             if now < ready {
                 fail bad("You can take {k} again in {span(ready - now)}.")
             }
         }
     }
-    let items = kit_items(cfg, k.copy())
-    if not (try give_kit(ctx, p, items)) {
+    let need = contents.size()
+    if not (try give_kit(ctx, p, contents)) {
         let who_needs = if yours { String("You need") } else { "{name} needs" }
-        fail bad("{who_needs} {items.len()} free inventory slots for {k}.")
+        fail bad("{who_needs} {need} free inventory slots for {k}.")
     }
     if yours {
         data.kits_used.insert(k.copy(), now)
@@ -2983,9 +3120,7 @@ fn kit_for(ctx: RegionCtx, p: Player, m: KitGive, name: String) -> (String, Stri
 /// `kit_permissions` on, a player needs calcentials.kits.<name>.
 fn kit_named(ctx: GlobalCtx, cfg: Config, src: Source, name: String) -> String ! Text {
     let k = key(name)
-    if kit_items(cfg, k.copy()).is_empty() {
-        fail bad("No kit called {k}. Try /kits.")
-    }
+    _ = try kit_or_fail(cfg, try MadeKits.of(ctx), k.copy())
     if let p = src.player() {
         if cfg.kit_permissions and not (try has_permission(ctx, p, "calcentials.kits.{k}")) {
             fail bad("You can't use the {k} kit.")
@@ -2998,7 +3133,7 @@ fn kit_named(ctx: GlobalCtx, cfg: Config, src: Source, name: String) -> String !
 fn kits_line(ctx: GlobalCtx, src: Source) -> Text ! Text {
     let cfg = try Config.get(ctx)
     var names = List<String>()
-    for k in kit_names(cfg) {
+    for k in kit_names(cfg, try MadeKits.of(ctx)) {
         let usable = if let p = src.player() { not cfg.kit_permissions or (try has_permission(ctx, p, "calcentials.kits.{k}")) } else { true }
         if usable {
             names.push(k.copy())
@@ -3033,11 +3168,8 @@ pub fn kits(ctx: GlobalCtx, src: Source) -> Text ! Text {
 /// calcentials.kitreset.others.
 @command("kitreset", requires: "calcentials.kitreset")
 pub fn kitreset(ctx: GlobalCtx, src: Source, name: String, target: Player?) ! Text {
-    let cfg = try Config.get(ctx)
     let k = key(name)
-    if kit_items(cfg, k.copy()).is_empty() {
-        fail bad("No kit called {k}. Try /kits.")
-    }
+    _ = try kit_or_fail(try Config.get(ctx), try MadeKits.of(ctx), k.copy())
     let p = try subject(ctx, src, target, PermKitResetOthers.node())
     try KitGive { to: p.raw, by: asker_of(src), kit: k, reset: true }.send(ctx, to_player(p), now_only())
 }
@@ -3045,17 +3177,115 @@ pub fn kitreset(ctx: GlobalCtx, src: Source, name: String, target: Player?) ! Te
 /// `/showkit <name>`: lists what's in a kit.
 @command("showkit", requires: "calcentials.kit", aliases: "kitpreview")
 pub fn showkit(ctx: GlobalCtx, name: String) -> Text ! Text {
-    let cfg = try Config.get(ctx)
     let k = key(name)
-    let items = kit_items(cfg, k.copy())
-    if items.is_empty() {
-        fail bad("No kit called {k}. Try /kits.")
-    }
+    let contents = try kit_or_fail(try Config.get(ctx), try MadeKits.of(ctx), k.copy())
     var lines = List<String>()
-    for it in items {
-        lines.push("{it.count} × {it.item.replace("minecraft:", "")}")
+    for it in contents.lines {
+        lines.push("{it.count} × {item_label(it.item.copy())}")
+    }
+    for t in contents.whole {
+        lines.push(stack_line(t.copy()))
     }
     return Text.parse("<gold>Kit {k}: <white>{lines.join(", ")}")
+}
+
+/// A saved stack as `count × item`, or `?` if it doesn't say what it is.
+fn stack_line(t: Tag) -> String {
+    let m = match compound(t) {
+        ok(c) => c,
+        err(_) => return String("?"),
+    }
+    let id = match str_field(m, ["id"]) {
+        ok(v) => v ?? String("?"),
+        err(_) => String("?"),
+    }
+    let count = match field<i32>(m, ["count"]) {
+        ok(v) => v ?? 1,
+        err(_) => 1,
+    }
+    return "{count} × {plain(item_label(id))}"
+}
+
+/// A kit's cooldown as written for /createkit: seconds, as in EssentialsX, or a time such as `30m`
+/// or `1d`. Empty is -1, for `kit_cooldown_seconds`. A number below 0, as in EssentialsX, or `once`
+/// is -2, for once only.
+fn kit_cooldown(s: String) -> i32? {
+    if s.is_empty() {
+        return some(-1)
+    }
+    if key(s.copy()) == "once" {
+        return some(-2)
+    }
+    if let n = i32.parse(s.copy()) {
+        return some(if n < 0 { -2 } else { n })
+    }
+    let ms = parse_span(s) else return none
+    let secs = ms / 1000
+    return some(if secs > 2000000000 { 2000000000 } else { i32.wrap(secs) })
+}
+
+/// `/createkit <name> [cooldown]`: saves everything you carry and wear as a kit, whole, with
+/// enchantments, names and the rest. The cooldown is in seconds, or a time such as `1h`, and `-1` or
+/// `once` makes a kit each player can take once. Without one, the kit uses `kit_cooldown_seconds`.
+/// Making a kit with the name of one you made replaces it.
+@command("createkit", requires: "calcentials.createkit", aliases: "kitcreate")
+pub fn createkit(ctx: RegionCtx, src: Source, name: String, cooldown: String = "") -> Text ! Text {
+    let p = try me(src)
+    let k = key(name)
+    let cfg = try Config.get(ctx)
+    if not kit_items(cfg, k.copy()).is_empty() {
+        fail bad("{k} is a kit in config.toml. Pick another name.")
+    }
+    let wait = kit_cooldown(cooldown) else fail bad(String("Write the cooldown in seconds, or as a time such as 30m or 1d."))
+    let inv = try ctx.player_inventory(p)
+    let size = try ctx.inventory_size(inv)
+    var items = List<ItemNbt>()
+    var slot: i32 = 0
+    while slot < size {
+        let bytes = try ctx.inventory_get(inv, u32.wrap(slot))
+        slot += 1
+        if not bytes.is_empty() {
+            items.push(ItemNbt { tag: try from_bytes(bytes) })
+        }
+    }
+    if items.is_empty() {
+        fail bad(String("Your inventory is empty. Put the kit's items in it first."))
+    }
+    let n = items.len()
+    var made = try MadeKits.of(ctx)
+    let replaced = made.kits.contains(k)
+    made.kits.insert(k.copy(), MadeKit { cooldown: wait, items: items })
+    // The kits share one record, which Calcite keeps under 1 MiB.
+    match made.put(ctx) {
+        ok => {},
+        err(e) => fail bad("Calcite couldn't save the kit ({e.name()}). Kits made in game must fit in 1 MiB together, so delete one or make this one smaller."),
+    }
+    let how_long = if wait == -1 {
+        String("with the usual cooldown")
+    } else if wait < 0 {
+        String("once for each player")
+    } else if wait == 0 {
+        String("with no cooldown")
+    } else {
+        "with a cooldown of {span(i64(wait) * 1000)}"
+    }
+    let what = if replaced { String("Replaced") } else { String("Made") }
+    return good("{what} the <white>{k}<green> kit: {n} {if n == 1 { "item" } else { "items" }}, {how_long}.")
+}
+
+/// `/delkit <name>`: deletes a kit made with /createkit.
+@command("delkit", requires: "calcentials.delkit", aliases: "remkit,kitdelete,deletekit")
+pub fn delkit(ctx: GlobalCtx, name: String) -> Text ! Text {
+    let k = key(name)
+    var made = try MadeKits.of(ctx)
+    if made.kits.remove(k.copy()) == none {
+        if not kit_items(try Config.get(ctx), k.copy()).is_empty() {
+            fail bad("The {k} kit is in config.toml. Take its lines out there.")
+        }
+        fail bad("No kit called {k}. Try /kits.")
+    }
+    try made.put(ctx)
+    return good("Deleted the <white>{k}<green> kit.")
 }
 
 // --- repair --------------------------------------------------------------------------------------
@@ -4166,15 +4396,17 @@ fn expire(ctx: GlobalCtx, now: i64) ! AbiError {
 }
 
 // --- import from EssentialsX ---------------------------------------------------------------------
-// `/calcentials import essentials` brings homes and warps over from a Paper server. The operator
-// copies EssentialsX's `userdata` and `warps` folders to `plugins/calcentials/files/essentials/`
-// and runs it once. Warps come over at once. A player's homes come over when they're next online,
-// because Calcite keeps a player's records only while they're online: each joining player whose
-// `EssData.ess_import` isn't the latest run gets their file read once.
+// `/calcentials import essentials` brings homes, warps and balances over from a Paper server. The
+// operator copies EssentialsX's `userdata` and `warps` folders to
+// `plugins/calcentials/files/essentials/` and runs it once. Warps come over at once. A player's
+// homes and balance come over when they're next online, because Calcite keeps a player's records
+// only while they're online: each joining player whose `EssData.ess_import` isn't the latest run
+// gets their file read once.
 //
 // Files are read off the tick, one at a time, by the global instance: each read's handler imports
-// that file and starts the next, and `EssImport` holds the queue between them. A player's homes go
-// to their region as `EssHomes`, which adds the ones they don't have.
+// that file and starts the next, and `EssImport` holds the queue between them. A player's balance
+// goes into the bank there, once ever (`EssMoney`), and their homes go to their region as
+// `EssHomes`, which adds the ones they don't have.
 
 /// A read that hasn't finished after this long is given up on, so the queue moves again, as after a
 /// restart that dropped it. It's long, because a result that comes after all would be taken for the
@@ -4447,6 +4679,18 @@ fn ess_player(ctx: GlobalCtx, job: mut EssImport, r: IoResult) ! AbiError {
             },
         }
         let root = yaml_map(doc)
+        if let cents = ess_money(root) {
+            let id = uuid_key(try ctx.player_uuid(p))
+            var done = try EssMoney.of(ctx)
+            if not done.players.contains(id) {
+                var bank = try Bank.of(ctx)
+                bank.accounts.insert(id.copy(), cents)
+                try bank.put(ctx)
+                done.players.insert(id, cents)
+                try done.put(ctx)
+                m.balance = cents
+            }
+        }
         let found = if let v = root.find(Yaml.Str(String("homes"))) { yaml_map(v.copy()) } else { LinkedMap<Yaml, Yaml>() }
         let worlds = (try Config.get(ctx)).import_worlds
         for (name_tag, at_tag) in found {
@@ -4467,7 +4711,23 @@ fn ess_player(ctx: GlobalCtx, job: mut EssImport, r: IoResult) ! AbiError {
     try m.send(ctx, To.Player(p), now_only())
 }
 
-/// A player's EssentialsX homes, from the import, for their region to add.
+/// A player's EssentialsX balance in cents, if it's a number Calcentials can keep: `money` in their
+/// file, which EssentialsX writes as text, such as `'1250.5'`.
+fn ess_money(m: LinkedMap<Yaml, Yaml>) -> i64? {
+    let v = m.find(Yaml.Str(String("money"))) else return none
+    let amount = match v {
+        Yaml.Float(f) => f,
+        Yaml.Int(n) => f64.nearest(n),
+        Yaml.Str(t) => f64.parse(t.trim()) ?? -1.0,
+        _ => -1.0,
+    }
+    if not amount.is_finite() or amount < 0.0 or amount > 1000000000000.0 {
+        return none
+    }
+    return some(i64.saturate((amount * 100.0 + 0.5).floor()))
+}
+
+/// A player's EssentialsX homes and balance, from the import, for their region to add and tell them.
 @message(region: "on_ess_homes")
 pub struct EssHomes {
     pub to: u64 = 0
@@ -4476,6 +4736,8 @@ pub struct EssHomes {
     /// Whether EssentialsX had a file for them, so they played on the old server.
     pub known: bool = false
     pub homes: SortedMap<String, Place> = SortedMap<String, Place>()
+    /// The balance it gave them, in cents, or -1 if it gave none.
+    pub balance: i64 = -1
 }
 
 /// Adds the homes the player doesn't have, and welcomes a player who is new after all.
@@ -4503,6 +4765,11 @@ fn on_ess_homes(ctx: RegionCtx, m: EssHomes) ! AbiError {
         let line = if added == 1 { String("Your home from the old server is here.") } else { "Your {added} homes from the old server are here." }
         try log(ctx, LOG_LEVEL_INFO, "EssentialsX import gave {name} homes: {added}.")
         try tell(ctx, p, good("{line} See /homes."))
+    }
+    if m.balance >= 0 {
+        let amount = money(try Config.get(ctx), m.balance)
+        try log(ctx, LOG_LEVEL_INFO, "EssentialsX import gave {name} their balance: {amount}.")
+        try tell(ctx, p, good("Your balance from the old server is here: <white>{amount}<green>."))
     }
     if new_here and not m.known {
         let jailed = (try Moderation.of(ctx)).jailed.contains(uuid_key(try ctx.player_uuid(p)))
@@ -4636,12 +4903,12 @@ fn welcome(ctx: RegionCtx, p: Player, cfg: Config, name: String, to_spawn: bool)
     }
     if not cfg.first_join_kit.is_empty() {
         let k = key(cfg.first_join_kit)
-        let items = kit_items(cfg, k.copy())
-        if not items.is_empty() {
-            match give_kit(ctx, p, items) {
+        if let contents = kit_def(cfg, try MadeKits.of(ctx), k.copy()) {
+            let need = contents.size()
+            match give_kit(ctx, p, contents) {
                 ok(room) => {
                     if not room {
-                        try tell(ctx, p, bad("You need {items.len()} free inventory slots for the {k} kit."))
+                        try tell(ctx, p, bad("You need {need} free inventory slots for the {k} kit."))
                     }
                 },
                 err(why) => try tell(ctx, p, why),

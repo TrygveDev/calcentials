@@ -192,7 +192,13 @@ static int32_t h_permission_check(void* h, uint64_t ctx, uint64_t p, const uint8
 }
 static int64_t now_ms = 1000000;
 static int32_t h_now(void* h, uint64_t ctx, int64_t* out) { *out = now_ms; return 0; }
-static int32_t h_broadcast(void* h, uint64_t ctx, const uint8_t* t, size_t n, const uint8_t* perm, size_t pl) { note("broadcast %.*s", (int)n, t); return 0; }
+/* Calcite's live server doesn't broadcast for plugins yet: the runner can turn it off the same way. */
+static int no_broadcast = 0;
+static int32_t h_broadcast(void* h, uint64_t ctx, const uint8_t* t, size_t n, const uint8_t* perm, size_t pl) {
+    if (no_broadcast) { return -4; }
+    note("broadcast %.*s", (int)n, t);
+    return 0;
+}
 /* Names match in any case, as in Calcite. */
 static int same_name(const uint8_t* n, size_t len, const char* name) {
     if (len != strlen(name)) { return 0; }
@@ -269,7 +275,7 @@ static int32_t h_inventory_set(void* h, uint64_t ctx, uint64_t inv, uint32_t slo
 
 // --- EssentialsX import fixtures ---------------------------------------------------------------
 // Canned files for /calcentials import essentials. Steve's file is in today's format (the world's
-// UUID in `world`, its name in `world-name`), with a `home` he has already set here, one home in the
+// UUID in `world`, its name in `world-name`, and his balance as text), with a `home` he has already set here, one home in the
 // older format (the name in `world`) and one in a world this server lacks. The second file's player
 // never comes online. Alex and Newbie have no file: they never played on the old server. Worlds
 // minecraft:overworld, minecraft:the_nether and minecraft:the_end are loaded.
@@ -279,7 +285,7 @@ static const char ess_user_list[] =
     "11111111-2222-3333-4444-555555555555.yml\n"
     "notes.txt\n";
 static const char ess_user_steve[] =
-    "money: 250.0\n"
+    "money: '1250.5'\n"
     "homes:\n"
     "  home:\n"
     "    world: 4b4ef3f2-6a3c-4a8c-9d0e-6f1c2a1b0c9d\n"
@@ -490,6 +496,7 @@ void test_host_input(const uint8_t* p, size_t n) { memcpy(input, p, n); input_le
 void test_host_config(const uint8_t* p, size_t n) { memcpy(config, p, n); config_len = n; }
 void test_host_slot(uint32_t slot, const uint8_t* p, size_t n) { memcpy(slot_data[slot], p, n); slot_len[slot] = n; }
 void test_host_advance(int64_t ms) { now_ms += ms; }
+void test_host_no_broadcast(int32_t off) { no_broadcast = off; }
 size_t test_host_notes(uint8_t* out, size_t cap) { size_t n = notes_len < cap ? notes_len : cap; memcpy(out, notes, n); notes_len = 0; return n; }
 size_t test_host_specs(uint8_t* out, size_t cap) { size_t n = specs_len < cap ? specs_len : cap; memcpy(out, specs, n); return n; }
 size_t test_host_output(uint8_t* out, size_t cap) { size_t n = output_len < cap ? output_len : cap; memcpy(out, output, n); return n; }

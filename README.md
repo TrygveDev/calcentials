@@ -31,10 +31,10 @@ The name is Calcite and Essentials put together. It is one native [Calx](https:/
 | **Moderation** | `/mute`, `/unmute`, `/tempban`, `/kickall` |
 | **Jails** | `/setjail`, `/deljail`, `/jails`, `/jail`, `/unjail`, with times and allowed commands |
 | **Information** | `/seen`, `/playtime`, `/whois`, `/near`, `/getpos`, `/compass`, `/depth`, `/ping`, `/rules`, `/motd` |
-| **Kits** | `/kit`, `/kits`, `/showkit`, with cooldowns, per-kit permissions and a first-join kit |
+| **Kits** | `/kit`, `/kits`, `/showkit`, `/createkit`, `/delkit`, with cooldowns, per-kit permissions and a first-join kit. Kits made in game keep enchantments and names. |
 | **AFK** | `/afk [message]`, auto-AFK when a player stands still, and an optional AFK kick |
 | **Admin** | `/heal`, `/feed`, `/broadcast`, `/broadcastworld`, `/god`, `/fly`, `/speed`, `/flyspeed`, `/walkspeed`, `/repair`, `/kitreset`, `/lightning`, `/suicide` |
-| **Import** | `/calcentials import essentials` brings warps over from EssentialsX, and each player's homes when they're next online |
+| **Import** | `/calcentials import essentials` brings warps over from EssentialsX, and each player's homes and balance when they're next online |
 | **Join and quit** | Custom join and quit messages, a first-join welcome and the message of the day |
 
 As in EssentialsX, most commands take another player's name, with a `.others` permission, and work from the console: `/fly Alex`, `/god Alex off`, `/speed 5 Alex`, `/spawn Alex`, `/home Alex:base`, `/kit starter Alex`.
