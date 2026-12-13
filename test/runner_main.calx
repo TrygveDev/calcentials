@@ -165,6 +165,11 @@ fn main() {
     run("/kit starter (player)", REGION, "kit", "player", [("name", Tag.String(String("Starter")))])
     run("/kit nope (player)", REGION, "kit", "player", [("name", Tag.String(String("nope")))])
     run("/sethome (player)", REGION, "sethome", "player", [])
+    run("/tpself (console)", REGION, "tpself", "console", [])
+    set_config(Config.config_default_text().replace("teleport_cooldown_seconds = 0", "teleport_cooldown_seconds = 5"))
+    run("/tpself (player)", REGION, "tpself", "player", [])
+    run("/tpself (return trip on cooldown)", REGION, "tpself", "player", [])
+    set_config(Config.config_default_text())
     // Information.
     run("/getpos (player)", REGION, "getpos", "player", [])
     run("/compass (player)", REGION, "compass", "player", [])

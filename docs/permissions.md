@@ -14,6 +14,7 @@ Calcite checks a node in this order. First it asks the permission provider, if a
 | `calcentials.spawn` | Everyone | `/spawn` |
 | `calcentials.setspawn` | Op 2 | `/setspawn` |
 | `calcentials.back` | Everyone | `/back` |
+| `calcentials.tpself` | Everyone | `/tpself` |
 | `calcentials.tpa` | Everyone | `/tpa`, `/tpahere`, `/tpaccept`, `/tpdeny`, `/tpacancel`, `/tptoggle`, `/tpauto` |
 | `calcentials.tpaall` | Op 2 | `/tpaall` |
 | `calcentials.tpr` | Everyone | `/tpr` |

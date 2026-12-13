@@ -35,6 +35,7 @@ Times, such as for `/mute`, `/jail` and `/tempban`, are written like `30s`, `10m
 | `/setspawn` | `calcentials.setspawn` | Sets the server spawn where you stand. |
 | `/spawn` | `calcentials.spawn` | Teleports you to the spawn. |
 | `/back` | `calcentials.back` | Teleports you back to where you were before your last teleport, or to where you died. |
+| `/tpself` | `calcentials.tpself` | Teleports you to where you were when you ran the command. Like any teleport, it updates `/back`. |
 | `/tpr` (`/rtp`, `/wild`) | `calcentials.tpr` | Teleports you to a random place in your world, up to `tpr_radius` blocks from its middle. It skips water, lava and fire, and doesn't work in the Nether. |
 | `/jump` (`/jumpto`) | `calcentials.jump` | Teleports you onto the block you're looking at, up to `jump_max_distance` blocks away. If there's a block above it, you land higher up, where there's room to stand. |
 
@@ -42,7 +43,7 @@ Times, such as for `/mute`, `/jail` and `/tempban`, are written like `30s`, `10m
 
 ## Teleport delays and cooldowns
 
-`teleport_delay_seconds` makes `/home`, `/warp`, `/spawn`, `/back`, `/tpr`, `/jump` and accepted teleport requests wait before they teleport. If the player moves in that time, the teleport is cancelled. `teleport_cooldown_seconds` sets the time between a player's teleports. Both are off by default. Players with `calcentials.teleport.bypass` skip both.
+`teleport_delay_seconds` makes `/home`, `/warp`, `/spawn`, `/back`, `/tpself`, `/tpr`, `/jump` and accepted teleport requests wait before they teleport. If the player moves in that time, the teleport is cancelled. `teleport_cooldown_seconds` sets the time between a player's teleports. Both are off by default. Players with `calcentials.teleport.bypass` skip both.
 
 ## Teleport requests
 

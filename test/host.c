@@ -158,9 +158,11 @@ static int32_t h_server_players(void* h, uint64_t ctx, uint8_t* out, size_t cap)
     ps[1].x = 30.5; ps[1].y = 64.0; ps[1].z = -20.5; ps[1].ping_ms = 7; ps[1].name_len = 4; memcpy(ps[1].name, "Alex", 4);
     return give((const uint8_t*)ps, sizeof ps, out, cap);
 }
-/* Everyone has every node but calcentials.jail.exempt, so the test can jail them. */
+/* Let the test jail players and apply teleport cooldowns. */
 static int32_t h_permission_check(void* h, uint64_t ctx, uint64_t p, const uint8_t* n, size_t len) {
     note("check %.*s", (int)len, n);
+    static const char bypass[] = "calcentials.teleport.bypass";
+    if (len == sizeof bypass - 1 && memcmp(n, bypass, len) == 0) { return 0; }
     return !(len == 23 && memcmp(n, "calcentials.jail.exempt", 23) == 0);
 }
 static int64_t now_ms = 1000000;

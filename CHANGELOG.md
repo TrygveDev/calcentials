@@ -7,6 +7,7 @@ All notable changes to Calcentials are listed here. The format follows [Keep a C
 ### Added
 
 - Teleport delays and cooldowns for `/home`, `/warp`, `/spawn`, `/back`, `/tpr` and teleport requests, with `calcentials.teleport.bypass` ([#7](https://github.com/TrygveDev/calcentials/issues/7))
+- `/tpself` teleports you to your current location without having to look up your coordinates
 - `/tpr` (`/rtp`, `/wild`), a random teleport with its own cooldown
 - `/tpacancel`, `/tptoggle`, `/tpauto` and `/tpaall`
 - `/mail` to read, send, clear and mail everyone, reaching offline players
