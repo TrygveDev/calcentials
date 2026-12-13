@@ -128,14 +128,14 @@ reply 1 <red>No one to reply to.
 == /god (player) -> 0
 message 1 1958463598 71 0
 == /god: message 1958463598 -> 0
-write 1 1 1 EssLive 189
+write 1 1 1 EssLive 207
 abilities 1 0.050 0.100
 text <green>God mode on.
 send 1 <green>God mode on.
 == /tgm alias (player) -> 0
 message 1 1958463598 71 0
 == /tgm: message 1958463598 -> 0
-write 1 1 1 EssLive 189
+write 1 1 1 EssLive 207
 abilities 0 0.050 0.100
 text <green>God mode off.
 send 1 <green>God mode off.
@@ -182,7 +182,7 @@ send 1 <green>Flying on for <white>Alex<green>.
 == /god Alex (console) -> 0
 message 1 1958463598 71 0
 == /god Alex: message 1958463598 -> 0
-write 1 2 1 EssLive 189
+write 1 2 1 EssLive 207
 abilities 5 0.050 0.050
 text <green>God mode on.
 send 2 <green>God mode on.
@@ -215,7 +215,7 @@ reply 1 on | off
 check calcentials.afk.others
 message 1 1588466250 41 0
 == /afk: message 1588466250 -> 0
-write 1 1 1 EssLive 189
+write 1 1 1 EssLive 207
 text <gray>* Steve is now AFK
 broadcast <gray>* Steve is now AFK
 message 0 1810739809 38 0
@@ -226,7 +226,7 @@ check calcentials.afk.others
 by_name Alex
 message 1 1588466250 44 0
 == /afk Alex brb: message 1588466250 -> 0
-write 1 2 1 EssLive 189
+write 1 2 1 EssLive 207
 text <gray>* Alex is now AFK: brb
 broadcast <gray>* Alex is now AFK: brb
 message 0 1810739809 38 0
@@ -325,7 +325,7 @@ message 1 1657958929 163 0
 message 1 1713307614 188 0
 == /home Alex:camp: message 1713307614 -> 0
 teleport 1 10.50 64.00 -20.50
-write 1 1 1 EssLive 189
+write 1 1 1 EssLive 207
 text <green>Teleporting to <white>Alex:camp<green>.
 send 1 <green>Teleporting to <white>Alex:camp<green>.
 == /delhome Alex:camp (player) -> 0
@@ -365,7 +365,7 @@ log 2 Sent Alex to spawn.
 message 1 1713307614 175 0
 == /spawn: message 1713307614 -> 0
 teleport 1 10.50 64.00 -20.50
-write 1 1 1 EssLive 189
+write 1 1 1 EssLive 207
 text <green>Teleporting to spawn.
 send 1 <green>Teleporting to spawn.
 == /setspawn world (Alex) -> 0
@@ -379,7 +379,7 @@ reply 1 /setspawn | /setspawn world
 message 1 1713307614 175 0
 == /spawn with a world spawn: message 1713307614 -> 0
 teleport 1 30.50 64.00 -20.50
-write 1 1 1 EssLive 189
+write 1 1 1 EssLive 207
 text <green>Teleporting to spawn.
 send 1 <green>Teleporting to spawn.
 == /delspawn the_nether (console) -> 0
@@ -399,7 +399,7 @@ reply 1 <red>minecraft:overworld has no spawn of its own. Worlds with one: none.
 message 1 1713307614 175 0
 == /spawn after /delspawn: message 1713307614 -> 0
 teleport 1 10.50 64.00 -20.50
-write 1 1 1 EssLive 189
+write 1 1 1 EssLive 207
 text <green>Teleporting to spawn.
 send 1 <green>Teleporting to spawn.
 == /back Alex (player) -> 0
@@ -442,7 +442,7 @@ reply 0 <green>Warp <white>hub<green> deleted.
 message 1 1958463598 71 0
 == /tptoggle Alex off: message 1713307614 -> 0
 teleport 2 10.50 64.00 -20.50
-write 1 2 1 EssLive 189
+write 1 2 1 EssLive 207
 text <green>Warping to <white>hub<green>.
 send 2 <green>Warping to <white>hub<green>.
 == /tptoggle Alex off: message 1958463598 -> 0
@@ -464,7 +464,7 @@ text <green>Teleport auto-accept off.
 send 1 <green>Teleport auto-accept off.
 == /msg Alex hi (vanilla) -> 0
 by_name Alex
-write 1 1 1 EssLive 189
+write 1 1 1 EssLive 207
 message 1 2053955614 30 0
 == /r after /msg (player) -> 0
 message 1 1012987214 69 0
@@ -519,7 +519,7 @@ reply 1 <red>Only players can do that.
 == /tpself (player) -> 0
 check calcentials.teleport.bypass
 teleport 1 10.50 64.00 -20.50
-write 1 1 1 EssLive 189
+write 1 1 1 EssLive 207
 text <green>You have arrived at your point of departure.
 reply 0 <green>You have arrived at your point of departure.
 == /tpself (return trip on cooldown) -> 0
@@ -566,7 +566,7 @@ text <gold>Nearby: <white>Alex <gray>(20m)<white>
 reply 0 <gold>Nearby: <white>Alex <gray>(20m)<white>
 == /jump (player) -> 0
 teleport 1 0.50 71.00 -30.50
-write 1 1 1 EssLive 189
+write 1 1 1 EssLive 207
 text <green>Jumping to <white>0, 71, -31<green>.
 reply 0 <green>Jumping to <white>0, 71, -31<green>.
 == /rules (console) -> 0
@@ -827,7 +827,7 @@ text <green>Social spy on.
 reply 0 <green>Social spy on.
 == /msg Newbie with spies -> 0
 by_name Newbie
-write 1 1 1 EssLive 189
+write 1 1 1 EssLive 207
 message 1 2053955614 30 0
 message 1 1073477479 71 0
 == /mail clearall (player) -> 0
@@ -987,11 +987,11 @@ text <red>You have no request to cancel.
 reply 1 <red>You have no request to cancel.
 == /tpa Alex (player) -> 0
 message 1 1968380298 90 0
-write 1 1 1 EssLive 189
+write 1 1 1 EssLive 207
 text <green>Request sent to <white>Alex<green>. Cancel it with /tpacancel.
 reply 0 <green>Request sent to <white>Alex<green>. Cancel it with /tpacancel.
 == /tpacancel (player) -> 0
-write 1 1 1 EssLive 189
+write 1 1 1 EssLive 207
 message 1 588759411 49 0
 text <green>Request cancelled.
 reply 0 <green>Request cancelled.
@@ -1008,7 +1008,7 @@ console execute at Alex run summon minecraft:lightning_bolt ~ ~ ~
 text <green>Struck <white>Alex<green>.
 reply 0 <green>Struck <white>Alex<green>.
 == player_chat (vanilla format) -> 0
-write 1 1 1 EssLive 189
+write 1 1 1 EssLive 207
 text <gray>* Steve is no longer AFK.
 broadcast <gray>* Steve is no longer AFK.
 message 0 1810739809 38 0
@@ -1104,19 +1104,19 @@ text <gold>Homes (3): <white>farm, home, mine
 reply 0 <gold>Homes (3): <white>farm, home, mine
 == /home farm after the import (player) -> 0
 teleport 1 10.50 64.00 -20.25
-write 1 1 1 EssLive 189
+write 1 1 1 EssLive 207
 text <green>Teleporting to <white>farm<green>.
 reply 0 <green>Teleporting to <white>farm<green>.
 == /home mine after the import (player) -> 0
 teleport 1 1.00 2.00 3.00
-write 1 1 1 EssLive 189
+write 1 1 1 EssLive 207
 text <green>Teleporting to <white>mine<green>.
 reply 0 <green>Teleporting to <white>mine<green>.
 == /warp spawn_hub after the import (player) -> 0
 message 1 1713307614 210 0
 == /warp spawn_hub: message 1713307614 -> 0
 teleport 1 100.00 65.50 -100.00
-write 1 1 1 EssLive 189
+write 1 1 1 EssLive 207
 text <green>Warping to <white>spawn_hub<green>.
 send 1 <green>Warping to <white>spawn_hub<green>.
 == /balance after the import (player) -> 0
@@ -1260,15 +1260,15 @@ text <dark_red>[<red>お知らせ<dark_red>] <white><gold>Restart in 5
 send 2 <dark_red>[<red>お知らせ<dark_red>] <white><gold>Restart in 5
 == /tpa Alex (zh to ja) -> 0
 message 1 1968380298 90 0
-write 1 1 1 EssLive 189
+write 1 1 1 EssLive 207
 text <green>已向 <white>Alex<green> 发送传送请求。用 /tpacancel 取消。
 reply 0 <green>已向 <white>Alex<green> 发送传送请求。用 /tpacancel 取消。
 == Chinese and Japanese: message 1968380298 -> 0
-write 1 2 1 EssLive 194
+write 1 2 1 EssLive 212
 text <gold>Steve <yellow>があなたのところへのテレポートを申請しています。<green>/tpaccept <yellow>で承認、<red>/tpdeny <yellow>で拒否
 send 2 <gold>Steve <yellow>があなたのところへのテレポートを申請しています。<green>/tpaccept <yellow>で承認、<red>/tpdeny <yellow>で拒否
 == /tpdeny (ja to zh) -> 0
-write 1 2 1 EssLive 194
+write 1 2 1 EssLive 212
 message 1 1073477479 66 0
 text <gray>Steve の申請を拒否しました。
 reply 0 <gray>Steve の申請を拒否しました。
@@ -1317,3 +1317,117 @@ reply 0 <gold>Você está olhando para o <white>noroeste<gold>.
 == /jails (unknown language) -> 0
 text <gray>No jails yet. Set one with /setjail.
 reply 0 <gray>No jails yet. Set one with /setjail.
+== /tpr (loaded) (player) -> 0
+check calcentials.teleport.bypass
+top 31 -6
+write 1 1 0 EssData 527
+teleport 1 31.50 -59.00 -5.50
+write 1 1 1 EssLive 207
+text <green>Teleporting to <white>31, -6<green>.
+reply 0 <green>Teleporting to <white>31, -6<green>.
+== /tpr (loading) (player) -> 0
+check calcentials.teleport.bypass
+top 21 -26
+write 1 1 0 EssData 627
+teleport 1 21.50 320.00 -25.50
+write 1 1 1 EssLive 207
+task 1 2 0 1584840768
+text <green>Teleporting to <white>21, -26<green>.
+reply 0 <green>Teleporting to <white>21, -26<green>.
+== tpr_landing (still loading) -> 0
+top 21 -26
+task 1 2 0 1584840768
+== tpr_landing (loaded) -> 0
+top 21 -26
+write 1 1 0 EssData 527
+write 1 1 1 EssLive 207
+teleport 1 21.50 -59.00 -25.50
+== player_teleport (the landing) -> 0
+write 1 1 1 EssLive 207
+== player_teleport (the next teleport) -> 0
+write 1 1 0 EssData 527
+== /tpr (water when loaded) (player) -> 0
+check calcentials.teleport.bypass
+top -49 -85
+write 1 1 0 EssData 627
+teleport 1 -48.50 320.00 -84.50
+write 1 1 1 EssLive 207
+task 1 2 0 1584840768
+text <green>Teleporting to <white>-49, -85<green>.
+reply 0 <green>Teleporting to <white>-49, -85<green>.
+== tpr_landing (water, then one loading) -> 0
+top -49 -85
+top -17 56
+top -69 19
+top -20 -11
+top -5 28
+top -38 22
+top -24 -78
+top 38 -16
+write 1 1 1 EssLive 207
+teleport 1 38.50 320.00 -15.50
+task 1 2 0 1584840768
+== tpr_landing (the next column) -> 0
+top 38 -16
+write 1 1 0 EssData 527
+write 1 1 1 EssLive 207
+teleport 1 38.50 -59.00 -15.50
+== /tpr (all water when loaded) (player) -> 0
+check calcentials.teleport.bypass
+top 2 33
+write 1 1 0 EssData 627
+teleport 1 2.50 320.00 33.50
+write 1 1 1 EssLive 207
+task 1 2 0 1584840768
+text <green>Teleporting to <white>2, 33<green>.
+reply 0 <green>Teleporting to <white>2, 33<green>.
+== tpr_landing (all water) -> 0
+top 2 33
+top -29 1
+top -4 -39
+top 20 -108
+top 95 -5
+top -66 20
+top 102 -26
+top -43 21
+write 1 1 0 EssData 527
+write 1 1 1 EssLive 207
+teleport 1 38.50 -59.00 -15.50
+text <red>Couldn't find a safe place. Try again.
+send 1 <red>Couldn't find a safe place. Try again.
+== /tpr (never loads) (player) -> 0
+check calcentials.teleport.bypass
+top -38 -38
+write 1 1 0 EssData 627
+teleport 1 -37.50 320.00 -37.50
+write 1 1 1 EssLive 207
+task 1 2 0 1584840768
+text <green>Teleporting to <white>-38, -38<green>.
+reply 0 <green>Teleporting to <white>-38, -38<green>.
+== tpr_landing (never loads): 151 runs, the last -> 0
+top -38 -38
+write 1 1 0 EssData 527
+write 1 1 1 EssLive 207
+teleport 1 38.50 -59.00 -15.50
+text <red>That place didn't load in time. Try /tpr again.
+send 1 <red>That place didn't load in time. Try /tpr again.
+== /tpr (leaving while it loads) (player) -> 0
+check calcentials.teleport.bypass
+top 33 -85
+write 1 1 0 EssData 627
+teleport 1 33.50 320.00 -84.50
+write 1 1 1 EssLive 207
+task 1 2 0 1584840768
+text <green>Teleporting to <white>33, -85<green>.
+reply 0 <green>Teleporting to <white>33, -85<green>.
+== player_join (left while /tpr waited) -> 0
+write 1 1 1 Language 33
+message 0 2117415469 79 0
+text <gold>Welcome, <yellow>Steve<gold>!
+<gray>Try <white>/spawn<gray>, <white>/sethome<gray> and <white>/tpa<gray>.
+send 1 <gold>Welcome, <yellow>Steve<gold>!
+<gray>Try <white>/spawn<gray>, <white>/sethome<gray> and <white>/tpa<gray>.
+write 1 1 0 EssData 527
+write 1 1 1 EssLive 207
+teleport 1 38.50 -59.00 -15.50
+== tpr_landing (after the join) -> 0

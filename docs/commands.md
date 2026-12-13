@@ -56,6 +56,8 @@ With `warp_permissions` on, each warp also needs its own node, `calcentials.warp
 
 Without `/settpr`, `/tpr` sends players up to `tpr_radius` blocks from the middle of the world. Like EssentialsX, it picks a random direction and a random distance.
 
+A place far from everyone usually isn't loaded yet. Then `/tpr` sends the player high above it, at Y 320, and drops them on the ground once it loads, which takes a moment. If the ground there is water, lava or fire, they move above another place. If nothing loads within 15 seconds, or every place it tries is unsafe, they go back to where they started. `/back` after `/tpr` goes to where the player was before it. A player who leaves while they wait goes back to where they started when they join.
+
 When staff or the console send another player somewhere, that player goes at once, without a delay or cooldown.
 
 `/back` remembers teleports from Calcentials, vanilla `/tp` and other plugins. Calcentials records them in the `player_teleport` event.

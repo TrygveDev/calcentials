@@ -21,6 +21,9 @@ extern "C" fn test_host_slot(slot: u32, p: *const u8, n: usize)
 extern "C" fn test_host_advance(ms: i64)
 extern "C" fn test_host_no_broadcast(off: i32)
 extern "C" fn test_host_languages(mode: i32)
+extern "C" fn test_host_tops(mode: i32)
+extern "C" fn test_host_follow(on: i32)
+extern "C" fn test_host_take_task() -> u64
 extern "C" fn test_host_output(out: *u8, cap: usize) -> usize
 
 const REGION: u64 = 0x0100000000000001
@@ -223,6 +226,37 @@ fn heartbeat_once() {
     let status = calcite_v1_on_call(GLOBAL, CALL_KIND_TASK, u64(Heartbeat.callback()), 0)
     println("== heartbeat -> {status}")
     print(notes())
+}
+
+/// Runs the last task the plugin scheduled in Steve's region, as its time comes.
+fn run_task(label: str) {
+    let t = unsafe { test_host_take_task() }
+    if t == 0xffffffffffffffff {
+        println("== {label}: no task")
+        return
+    }
+    let status = calcite_v1_on_call(REGION, CALL_KIND_TASK, t & 0xffffffff, u32.wrap(t >> 32))
+    println("== {label} -> {status}")
+    print(notes())
+}
+
+/// Runs the last task the plugin scheduled, again each time it schedules itself, until it stops,
+/// and prints the last run.
+fn run_task_out(label: str) {
+    var runs = 0
+    var last = String()
+    var status: i32 = 0
+    loop {
+        let t = unsafe { test_host_take_task() }
+        if t == 0xffffffffffffffff {
+            break
+        }
+        status = calcite_v1_on_call(REGION, CALL_KIND_TASK, t & 0xffffffff, u32.wrap(t >> 32))
+        runs += 1
+        last = notes()
+    }
+    println("== {label}: {runs} runs, the last -> {status}")
+    print(last)
 }
 
 fn main() {
@@ -591,4 +625,44 @@ fn main() {
     run("/compass (pt fallback)", REGION, "compass", "player", [])
     set_config("language = \"unknown\"\n")
     run("/jails (unknown language)", GLOBAL, "jails", "console", [])
+    set_config(Config.config_default_text())
+    unsafe { test_host_keep_messages(0) }
+    // /tpr, with teleports moving Steve. A column that isn't loaded yet has the player wait above it
+    // until it loads, then land, and the landing doesn't become their /back.
+    unsafe { test_host_follow(1) }
+    run("/tpr (loaded) (player)", REGION, "tpr", "player", [])
+    unsafe { test_host_advance(301000) }
+    unsafe { test_host_tops(1) }
+    run("/tpr (loading) (player)", REGION, "tpr", "player", [])
+    run_task("tpr_landing (still loading)")
+    unsafe { test_host_tops(0) }
+    run_task("tpr_landing (loaded)")
+    teleport_to("player_teleport (the landing)", 50.5, -59.0, 50.5)
+    teleport_to("player_teleport (the next teleport)", 10.5, 64.0, -20.5)
+    // Water on top: the player moves above the next column that isn't water, or goes back if all
+    // the columns it tries are water.
+    unsafe { test_host_advance(301000) }
+    unsafe { test_host_tops(1) }
+    run("/tpr (water when loaded) (player)", REGION, "tpr", "player", [])
+    unsafe { test_host_tops(3) }
+    run_task("tpr_landing (water, then one loading)")
+    unsafe { test_host_tops(0) }
+    run_task("tpr_landing (the next column)")
+    unsafe { test_host_advance(301000) }
+    unsafe { test_host_tops(1) }
+    run("/tpr (all water when loaded) (player)", REGION, "tpr", "player", [])
+    unsafe { test_host_tops(2) }
+    run_task("tpr_landing (all water)")
+    // A column that never loads sends the player back where they started.
+    unsafe { test_host_advance(301000) }
+    unsafe { test_host_tops(1) }
+    run("/tpr (never loads) (player)", REGION, "tpr", "player", [])
+    run_task_out("tpr_landing (never loads)")
+    // A player who leaves while they wait goes back where they started when they join.
+    unsafe { test_host_advance(301000) }
+    run("/tpr (leaving while it loads) (player)", REGION, "tpr", "player", [])
+    fire("player_join (left while /tpr waited)", EVENT_PLAYER_JOIN)
+    run_task("tpr_landing (after the join)")
+    unsafe { test_host_tops(0) }
+    unsafe { test_host_follow(0) }
 }

@@ -126,7 +126,22 @@ static int32_t h_data_remove(void* h, uint64_t ctx, uint32_t owner, uint64_t key
 }
 static int32_t h_config_read(void* h, uint64_t ctx, uint8_t* out, size_t cap) { return give(config, config_len, out, cap); }
 static int32_t h_config_default(void* h, uint64_t ctx, const uint8_t* t, size_t n) { memcpy(config, t, n); config_len = n; note("config %zu", n); return 0; }
-static int32_t h_task(void* h, uint64_t ctx, uint32_t owner, uint64_t key, uint32_t delay, uint32_t period, uint32_t cb, const uint8_t* c, size_t cl, uint64_t* out) { note("task %u %u %u %u", owner, delay, period, cb); *out = next_handle++; return 0; }
+/* The last task scheduled is kept, so the runner can run it as its time comes. */
+static uint8_t task_captures[4096];
+static size_t task_len;
+static uint32_t task_cb;
+static int task_kept;
+static int32_t h_task(void* h, uint64_t ctx, uint32_t owner, uint64_t key, uint32_t delay, uint32_t period, uint32_t cb, const uint8_t* c, size_t cl, uint64_t* out) {
+    note("task %u %u %u %u", owner, delay, period, cb);
+    if (cl <= sizeof task_captures) {
+        memcpy(task_captures, c, cl);
+        task_len = cl;
+        task_cb = cb;
+        task_kept = 1;
+    }
+    *out = next_handle++;
+    return 0;
+}
 /* Messages are only noted, unless the test asks the host to keep them for delivery. */
 #define MSGS 16
 static struct { uint32_t target, channel; uint8_t body[4096]; size_t len; } msgs[MSGS];
@@ -176,7 +191,12 @@ static int32_t h_player_uuid(void* h, uint64_t ctx, uint64_t p, uint8_t* out, si
     memcpy(b + 8, &id, 8);
     return give(b, 16, out, cap);
 }
+/* With `follow` on, a teleport moves the player, and player_location says where it sent them. */
+static int follow = 0;
+static CalciteV1Location moved[4];
+static int moved_set[4];
 static int32_t h_player_location(void* h, uint64_t ctx, uint64_t p, uint8_t* out, size_t cap) {
+    if (follow && moved_set[p & 3]) { return give((const uint8_t*)&moved[p & 3], sizeof moved[0], out, cap); }
     /* Where the player list has them: Alex stands 20 blocks east of the others. */
     CalciteV1Location l = { 0x0300000100000001ull, (p & 0xffull) == 2 ? 30.5 : 10.5, 64.0, -20.5, 135.0f, 0.0f };
     return give((const uint8_t*)&l, sizeof l, out, cap);
@@ -244,21 +264,42 @@ static int32_t h_teleport(void* h, uint64_t ctx, uint64_t p, const uint8_t* to, 
     if (n != sizeof l) { return -4; }
     memcpy(&l, to, sizeof l);
     note("teleport %llu %.2f %.2f %.2f", (unsigned long long)(p & 0xffffffffull), l.x, l.y, l.z);
+    if (follow) { moved[p & 3] = l; moved_set[p & 3] = 1; }
     return 0;
 }
 static int32_t h_set_field(void* h, uint64_t ctx, const uint8_t* f, size_t fl, const uint8_t* v, size_t vl) { note("set_field %.*s %zu", (int)fl, f, vl); return 0; }
 /* The world is air but for a wall of stone (state 1) at x <= 0, up to y 70, and a floor of stone
-   at the bottom, up to y -60. */
+   at the bottom, up to y -60. The runner can make every column one Calcite hasn't loaded (`tops`
+   1), put water (state 2) on top of each (`tops` 2), or both: water at x <= 0 and columns past it
+   not loaded (`tops` 3). */
+static int tops = 0;
 static int32_t h_block_get(void* h, uint64_t ctx, uint64_t w, const uint8_t* pos, size_t n, uint32_t* out) {
     CalciteV1BlockPos b;
     if (n != sizeof b) { return -4; }
     memcpy(&b, pos, sizeof b);
+    if ((tops == 2 || (tops == 3 && b.x <= 0)) && b.y == (b.x <= 0 ? 70 : -60)) { *out = 2; return 0; }
     *out = (b.x <= 0 && b.y <= 70) || b.y <= -60 ? 1u : 0u;
+    return 0;
+}
+static int32_t h_world_top_y(void* h, uint64_t ctx, uint64_t w, int32_t x, int32_t z, uint32_t heightmap, int32_t* out) {
+    note("top %d %d", x, z);
+    if (tops == 1 || (tops == 3 && x > 0)) { return -11; }
+    *out = x <= 0 ? 71 : -59;
     return 0;
 }
 static int32_t h_block_state_name(void* h, uint64_t ctx, uint32_t state, uint8_t* out, size_t cap) {
     if (state == 1) { return give((const uint8_t*)"minecraft:stone", 15, out, cap); }
+    if (state == 2) { return give((const uint8_t*)"minecraft:water", 15, out, cap); }
     return give((const uint8_t*)"minecraft:air", 13, out, cap);
+}
+/* The plugin's random stream: splitmix64 from a fixed seed, so each run draws the same values. */
+static uint64_t random_state = 0;
+static int32_t h_random(void* h, uint64_t ctx, uint64_t* out) {
+    uint64_t z = (random_state += 0x9e3779b97f4a7c15ull);
+    z = (z ^ (z >> 30)) * 0xbf58476d1ce4e5b9ull;
+    z = (z ^ (z >> 27)) * 0x94d049bb133111ebull;
+    *out = z ^ (z >> 31);
+    return 0;
 }
 /* Any item resolves but minecraft:nope. */
 static int32_t h_id_resolve(void* h, uint64_t ctx, uint32_t r, const uint8_t* n, size_t len, uint64_t* out) {
@@ -491,6 +532,8 @@ void test_host_bind(void) {
     table.world_by_name = h_world_by_name;
     table.event_set_field = h_set_field;
     table.block_get = h_block_get;
+    table.world_top_y = h_world_top_y;
+    table.random_u64 = h_random;
     table.block_state_name = h_block_state_name;
     table.id_resolve = h_id_resolve;
     table.player_inventory = h_player_inventory;
@@ -509,6 +552,17 @@ void test_host_config(const uint8_t* p, size_t n) { memcpy(config, p, n); config
 void test_host_slot(uint32_t slot, const uint8_t* p, size_t n) { memcpy(slot_data[slot], p, n); slot_len[slot] = n; }
 void test_host_advance(int64_t ms) { now_ms += ms; }
 void test_host_no_broadcast(int32_t off) { no_broadcast = off; }
+void test_host_tops(int32_t mode) { tops = mode; }
+void test_host_follow(int32_t on) { follow = on; memset(moved_set, 0, sizeof moved_set); }
+/* Puts the last task's captures in the input and returns their length << 32 and its callback; all
+   ones when there is none. */
+uint64_t test_host_take_task(void) {
+    if (!task_kept) return ~0ull;
+    memcpy(input, task_captures, task_len);
+    input_len = task_len;
+    task_kept = 0;
+    return ((uint64_t)task_len << 32) | task_cb;
+}
 size_t test_host_notes(uint8_t* out, size_t cap) { size_t n = notes_len < cap ? notes_len : cap; memcpy(out, notes, n); notes_len = 0; return n; }
 size_t test_host_specs(uint8_t* out, size_t cap) { size_t n = specs_len < cap ? specs_len : cap; memcpy(out, specs, n); return n; }
 size_t test_host_output(uint8_t* out, size_t cap) { size_t n = output_len < cap ? output_len : cap; memcpy(out, output, n); return n; }

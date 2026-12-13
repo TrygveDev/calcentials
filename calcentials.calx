@@ -32,7 +32,7 @@ module calcentials
 import calcite.{
     AbiError, BlockPos, Entity, GAME_MODE_CREATIVE, GAME_MODE_SPECTATOR, GlobalCtx, HEIGHTMAP_MOTION_BLOCKING, Inventory,
     CALL_KIND_SERVICE, LOG_LEVEL_INFO, LOG_LEVEL_WARN, Location, Player, PlayerInfo, REGISTRY_ITEM, RegionCtx, SCOPE_GLOBAL,
-    STATUS_MISSING_CAPABILITY, STATUS_UNSUPPORTED, Uuid, Vec3, World,
+    STATUS_MISSING_CAPABILITY, STATUS_OUT_OF_REGION, STATUS_UNSUPPORTED, Uuid, Vec3, World,
 }
 import calcite.attrs.{Access, Owner, Priority, command, config, every, io, message, nbt, on, permission, plugin, save, session, task}
 import calcite.kit.{
@@ -279,6 +279,7 @@ pub struct Calcentials {
 
     // Timers and tasks.
     t_warmup: WarmupDone
+    t_tpr_landing: TprLanding
     t_heartbeat: Heartbeat
 
     // Services for other plugins.
@@ -381,6 +382,9 @@ pub struct EssData {
     pub tpa_auto: bool = false
     /// When they last used /tpr.
     pub tpr_used: i64 = 0
+    /// Where a /tpr that's waiting for its place to load started. A player who leaves while it
+    /// waits is put back here when they join.
+    pub tpr_from: Place? = none
     /// Where they were when they were jailed, to send them back when they're released.
     pub jail_from: Place? = none
     /// The EssentialsX import their file was last read for (`ServerData.ess_import`), or 0.
@@ -406,6 +410,8 @@ pub struct EssLive {
     pub last_teleport: i64 = 0
     /// The delayed teleport waiting to happen, by when it started, or 0.
     pub warmup: i64 = 0
+    /// When a waiting /tpr last moved the player itself, so that move doesn't become /back, or 0.
+    pub tpr_hop: i64 = 0
 }
 
 /// What Calcentials saves for the whole server.
@@ -2555,6 +2561,68 @@ pub fn tpauto(ctx: GlobalCtx, src: Source, target: Player?, state: Switch?) ! Te
 }
 
 // --- random teleport -----------------------------------------------------------------------------
+// /tpr picks a random column and reads its top. Far columns usually aren't loaded yet, so the player
+// waits above one at `TPR_HOLD_Y` while it loads, and the `tpr_landing` task, which follows them,
+// drops them on the ground once it can read the column, tries another column if it's unsafe, or
+// sends them back if it never loads.
+
+/// How high a player waits above a /tpr column that's loading: above any terrain.
+const TPR_HOLD_Y: f64 = 320.0
+/// How often a waiting /tpr checks its column, in ticks.
+const TPR_POLL_TICKS: u32 = 2
+/// How long a waiting /tpr waits for its column, in seconds, after any teleport delay.
+const TPR_WAIT_SECONDS: i32 = 15
+/// How many columns one /tpr tries.
+const TPR_TRIES: i32 = 8
+
+/// What a /tpr column is like.
+pub enum TprSpot {
+    /// Safe to stand on, at this Y.
+    Safe(i32)
+    /// Water, lava or fire on top.
+    Unsafe
+    /// Not loaded yet.
+    Unknown
+}
+
+/// The top of the column at `x`, `z`, and whether a player can land on it.
+fn tpr_spot(ctx: RegionCtx, world: World, x: i32, z: i32) -> TprSpot ! AbiError {
+    let y = match ctx.world_top_y(world, x, z, HEIGHTMAP_MOTION_BLOCKING) {
+        ok(v) => v,
+        err(e) => {
+            if e.code == STATUS_OUT_OF_REGION {
+                return TprSpot.Unknown
+            }
+            fail e
+        },
+    }
+    // Below a column with nothing in it, such as the End's void, is outside the world.
+    let state = match ctx.block_get(world, BlockPos { x: x, y: y - 1, z: z }) {
+        ok(s) => s,
+        err(e) => return if e.code == STATUS_OUT_OF_REGION { TprSpot.Unknown } else { TprSpot.Unsafe },
+    }
+    let ground = try ctx.block_state_name(state)
+    if is_air(ground.copy()) or ground.contains("water") or ground.contains("lava") or ground.contains("fire") {
+        return TprSpot.Unsafe
+    }
+    return TprSpot.Safe(y)
+}
+
+/// A random column in `world` for /tpr: around the middle /settpr set, or the world's, between the
+/// distances it set, or within `tpr_radius`, in a random direction, as EssentialsX picks them.
+fn tpr_column(ctx: RegionCtx, cfg: Config, server: ServerData, world: String) -> (i32, i32) ! AbiError {
+    let area = server.tpr_areas.get(world) ?? TprArea()
+    let far = i64(if area.max > 0 { area.max } else if cfg.tpr_radius < 16 { 16 } else { cfg.tpr_radius })
+    let least = if area.min < 0 { 0i64 } else if i64(area.min) > far { far } else { i64(area.min) }
+    let angle = f64.nearest(try random_below(ctx, 36000)) / 36000.0 * 2.0 * PI
+    let dist = f64.nearest(least + i64.wrap(try random_below(ctx, u64.wrap(far - least + 1))))
+    return (i32.saturate((area.x + cos(angle) * dist).floor()), i32.saturate((area.z + sin(angle) * dist).floor()))
+}
+
+/// The middle of column `x`, `z` in `world`, at height `y`, facing as `look` does.
+fn column_place(world: own String, x: i32, y: f64, z: i32, look: Location) -> Place {
+    return Place { world: world, x: f64(x) + 0.5, y: y, z: f64(z) + 0.5, yaw: look.yaw, pitch: look.pitch }
+}
 
 /// `/tpr`: teleports you to a random safe place in your world: around the middle /settpr set, or
 /// the world's, between the distances it set, or within `tpr_radius`.
@@ -2590,39 +2658,41 @@ pub fn tpr(ctx: RegionCtx, src: Source) -> Text ! Text {
         ))
     }
     let server = try ServerData.of(ctx)
-    let area = server.tpr_areas.get(world_name.copy()) ?? TprArea()
-    let far = i64(if area.max > 0 { area.max } else if cfg.tpr_radius < 16 { 16 } else { cfg.tpr_radius })
-    let least = if area.min < 0 { 0i64 } else if i64(area.min) > far { far } else { i64(area.min) }
     var tries = 0
-    while tries < 8 {
+    while tries < TPR_TRIES {
         tries += 1
-        // A random direction and distance, as EssentialsX picks them.
-        let angle = f64.nearest(try random_below(ctx, 36000)) / 36000.0 * 2.0 * PI
-        let dist = f64.nearest(least + i64.wrap(try random_below(ctx, u64.wrap(far - least + 1))))
-        let x = i32.saturate((area.x + cos(angle) * dist).floor())
-        let z = i32.saturate((area.z + sin(angle) * dist).floor())
-        let y = match ctx.world_top_y(world, x, z, HEIGHTMAP_MOTION_BLOCKING) {
-            ok(v) => v,
-            err(_) => continue,
+        let (x, z) = try tpr_column(ctx, cfg, server, world_name.copy())
+        let (y, wait) = match try tpr_spot(ctx, world, x, z) {
+            TprSpot.Safe(ground) => (f64(ground), false),
+            TprSpot.Unsafe => continue,
+            TprSpot.Unknown => (TPR_HOLD_Y, true),
         }
-        let ground = match ctx.block_get(world, BlockPos { x: x, y: y - 1, z: z }) {
-            ok(s) => s,
-            err(_) => continue,
-        }
-        let ground_name = try ctx.block_state_name(ground)
-        if ground_name.contains("water") or ground_name.contains("lava") or ground_name.contains("fire") {
-            continue
-        }
+        // The cooldown starts now, unless the teleport can't start.
+        let used = data.tpr_used
         data.tpr_used = now
+        data.tpr_from = if wait { some(try to_place(ctx, here)) } else { none }
         try data.put(ctx, p)
-        let to = Place { world: world_name, x: f64(x) + 0.5, y: f64(y), z: f64(z) + 0.5, yaw: here.yaw, pitch: here.pitch }
-        return try go(loc, ctx, p, to, match loc {
+        let note = match go(loc, ctx, p, column_place(world_name.copy(), x, y, z, here), match loc {
             Lang.En => "Teleporting to <white>{x}, {z}<green>.",
             Lang.Zh => "正在传送到 <white>{x}, {z}<green>。",
             Lang.Ja => "<white>{x}, {z}<green> にテレポートします。",
             Lang.Es => "Te estás teletransportando a <white>{x}, {z}<green>.",
             Lang.Pt => "Indo para <white>{x}, {z}<green>.",
-        })
+        }) {
+            ok(t) => t,
+            err(why) => {
+                data.tpr_used = used
+                data.tpr_from = none
+                try data.put(ctx, p)
+                fail why
+            },
+        }
+        if wait {
+            let delay = if cfg.teleport_delay_seconds > 0 { cfg.teleport_delay_seconds } else { 0 }
+            let job = TprJob { who: p.raw, token: now, x: x, z: z, tries: TPR_TRIES - tries, polls: tpr_polls(delay) }
+            _ = try TprLanding.after(ctx, TaskOn.Player(p), TPR_POLL_TICKS, 0, to_bytes(job.to_nbt()))
+        }
+        return note
     }
     fail bad(loc.text(
         "Couldn't find a safe place. Try again.",
@@ -2631,6 +2701,141 @@ pub fn tpr(ctx: RegionCtx, src: Source) -> Text ! Text {
         "No se ha encontrado un lugar seguro. Inténtalo de nuevo.",
         "Não foi possível encontrar um local seguro. Tente de novo.",
     ))
+}
+
+/// How many times a waiting /tpr checks its column, over `delay` seconds and then `TPR_WAIT_SECONDS`.
+fn tpr_polls(delay: i32) -> i32 {
+    return (delay + TPR_WAIT_SECONDS) * 20 / i32.wrap(TPR_POLL_TICKS)
+}
+
+/// A /tpr waiting above column `x`, `z` for it to load, captured by the `tpr_landing` task.
+@nbt
+pub struct TprJob {
+    pub who: u64 = 0
+    /// When the /tpr started: its `EssData.tpr_used`, so a newer one replaces it.
+    pub token: i64 = 0
+    pub x: i32 = 0
+    pub z: i32 = 0
+    /// Columns left to try after this one.
+    pub tries: i32 = 0
+    /// Checks left before it gives up.
+    pub polls: i32 = 0
+}
+
+/// Moves a player for a waiting /tpr, marked so the move doesn't become their /back.
+fn tpr_hop(ctx: RegionCtx, p: Player, to: Place) ! AbiError {
+    var live = try EssLive.of(ctx, p)
+    live.tpr_hop = try now_millis(ctx)
+    try live.put(ctx, p)
+    try teleport(ctx, p, to)
+}
+
+/// Ends a waiting /tpr that didn't land: back to where it started, with why.
+fn tpr_give_up(ctx: RegionCtx, p: Player, data: mut EssData, why: String) ! AbiError {
+    let from = if let f = data.tpr_from { f.copy() } else { return }
+    data.tpr_from = none
+    try data.put(ctx, p)
+    try tpr_hop(ctx, p, from)
+    try tell(ctx, p, bad(why))
+}
+
+/// Checks a waiting /tpr: once its column loads, drops the player on the ground there, or moves them
+/// above another column if it's unsafe. If none works out in time, the player goes back to where
+/// they started.
+@task
+pub fn tpr_landing(ctx: RegionCtx, captures: List<u8>) ! AbiError {
+    let job = match TprJob.from_nbt(try from_bytes(captures)) {
+        ok(j) => j,
+        err(_) => return,
+    }
+    let p = Player { raw: job.who }
+    if not (try ctx.player_online(p)) {
+        return
+    }
+    var data = try EssData.of(ctx, p)
+    if data.tpr_used != job.token or data.tpr_from == none {
+        return
+    }
+    let here = try ctx.player_location(p)
+    let again = TprJob { who: job.who, token: job.token, x: job.x, z: job.z, tries: job.tries, polls: job.polls - 1 }
+    if (here.x - (f64(job.x) + 0.5)).abs() >= 1.0 or (here.z - (f64(job.z) + 0.5)).abs() >= 1.0 {
+        // Not there yet: still waiting out the teleport delay. If it never gets there, the delay was
+        // cancelled, which already told them.
+        if job.polls > 0 {
+            _ = try TprLanding.after(ctx, TaskOn.Player(p), TPR_POLL_TICKS, 0, to_bytes(again.to_nbt()))
+        } else {
+            data.tpr_from = none
+            try data.put(ctx, p)
+        }
+        return
+    }
+    let world = World { raw: here.world }
+    let world_name = try ctx.world_name(world)
+    let spot = match tpr_spot(ctx, world, job.x, job.z) {
+        ok(s) => s,
+        err(_) => TprSpot.Unknown,
+    }
+    match spot {
+        TprSpot.Safe(y) => {
+            data.tpr_from = none
+            try data.put(ctx, p)
+            try tpr_hop(ctx, p, column_place(world_name, job.x, f64(y), job.z, here))
+        },
+        TprSpot.Unknown => {
+            if job.polls <= 0 {
+                try tpr_give_up(ctx, p, mut data, language(ctx, p.raw).text(
+                    "That place didn't load in time. Try /tpr again.",
+                    "那个地方没能及时加载，请重新使用 /tpr。",
+                    "その場所の読み込みが間に合いませんでした。もう一度 /tpr をお試しください。",
+                    "Ese lugar no cargó a tiempo. Vuelve a usar /tpr.",
+                    "Esse lugar não carregou a tempo. Use /tpr de novo.",
+                ))
+                return
+            }
+            // Keep them up while it loads, so they don't fall onto it.
+            if here.y < TPR_HOLD_Y - 16.0 {
+                try tpr_hop(ctx, p, column_place(world_name, job.x, TPR_HOLD_Y, job.z, here))
+            }
+            _ = try TprLanding.after(ctx, TaskOn.Player(p), TPR_POLL_TICKS, 0, to_bytes(again.to_nbt()))
+        },
+        TprSpot.Unsafe => {
+            // The next columns: one already loaded is landed on at once, and the player waits above
+            // the first that isn't.
+            let cfg = try Config.get(ctx)
+            let server = try ServerData.of(ctx)
+            var tries = job.tries
+            while tries > 0 {
+                tries -= 1
+                let (x, z) = try tpr_column(ctx, cfg, server, world_name.copy())
+                let next = match tpr_spot(ctx, world, x, z) {
+                    ok(s) => s,
+                    err(_) => TprSpot.Unknown,
+                }
+                match next {
+                    TprSpot.Safe(y) => {
+                        data.tpr_from = none
+                        try data.put(ctx, p)
+                        try tpr_hop(ctx, p, column_place(world_name, x, f64(y), z, here))
+                        return
+                    },
+                    TprSpot.Unsafe => continue,
+                    TprSpot.Unknown => {
+                        try tpr_hop(ctx, p, column_place(world_name, x, TPR_HOLD_Y, z, here))
+                        let wait = TprJob { who: job.who, token: job.token, x: x, z: z, tries: tries, polls: tpr_polls(0) }
+                        _ = try TprLanding.after(ctx, TaskOn.Player(p), TPR_POLL_TICKS, 0, to_bytes(wait.to_nbt()))
+                        return
+                    },
+                }
+            }
+            try tpr_give_up(ctx, p, mut data, language(ctx, p.raw).text(
+                "Couldn't find a safe place. Try again.",
+                "找不到安全的落脚点，请重试。",
+                "安全な場所が見つかりません。もう一度お試しください。",
+                "No se ha encontrado un lugar seguro. Inténtalo de nuevo.",
+                "Não foi possível encontrar um local seguro. Tente de novo.",
+            ))
+        },
+    }
 }
 
 /// What /settpr sets.
@@ -6924,6 +7129,12 @@ pub fn on_join(ctx: RegionCtx, e: Event) ! AbiError {
         changed = true
     }
     let back_to = if released { try release_to(ctx, mut data) } else { none }
+    // One who left while a /tpr waited above a place that was loading goes back where they started.
+    let tpr_from = if let f = data.tpr_from { some(f.copy()) } else { none }
+    if tpr_from != none {
+        data.tpr_from = none
+        changed = true
+    }
     if changed {
         try data.put(ctx, p)
     }
@@ -6947,6 +7158,8 @@ pub fn on_join(ctx: RegionCtx, e: Event) ! AbiError {
             "Has salido de la cárcel durante tu ausencia.",
             "Você foi solto enquanto estava offline.",
         )))
+    } else if let at = tpr_from {
+        try tpr_hop(ctx, p, at)
     }
     if first {
         try welcome(loc, ctx, p, cfg, name, not jailed)
@@ -7054,6 +7267,16 @@ pub fn on_teleport(ctx: RegionCtx, e: Event) ! AbiError {
                 )))
                 return
             }
+        }
+    }
+    // A waiting /tpr's own moves keep /back where the player was before /tpr.
+    var live = try EssLive.of(ctx, p)
+    if live.tpr_hop != 0 {
+        let hopped = (try now_millis(ctx)) - live.tpr_hop < 5000
+        live.tpr_hop = 0
+        try live.put(ctx, p)
+        if hopped {
+            return
         }
     }
     var data = try EssData.of(ctx, p)
