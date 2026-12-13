@@ -11,6 +11,7 @@ Where Calcentials can do the same thing with calls that work today, it does. Bro
 | Online-player directory, `player_join` dispatch, `player_name` | MOTD, first join, names | Merged in [ellipog/calcite#175](https://github.com/ellipog/calcite/pull/175) |
 | `player_by_name`, `player_by_uuid`, `player_online`, `player_location`, `player_game_mode` | `/tpa`, `/r`, `/top`, `/fly`, saving places | Merged in [ellipog/calcite#186](https://github.com/ellipog/calcite/pull/186) |
 | `player_send` | Feedback to other players, `/r`, teleport requests | Merged in [ellipog/calcite#187](https://github.com/ellipog/calcite/pull/187) |
+| `player_locale` | Select each player's language at join | The SDK has this call. On hosts that return "unsupported", set [the fallback language](configuration.md#language) in `config.toml`. |
 | `player_teleport` | Homes, warps, spawn, `/back`, `/tpself`, `/tpa`, `/top` | Merged in [ellipog/calcite#189](https://github.com/ellipog/calcite/pull/189) |
 | `player_abilities`, `player_set_abilities` | `/fly`, `/speed`, `/god` | Merged in [ellipog/calcite#185](https://github.com/ellipog/calcite/pull/185) |
 | Service calls (data, sessions, config, messages, tasks and timers) | Every feature, teleport delays, auto-AFK, temporary bans | Merged in [ellipog/calcite#191](https://github.com/ellipog/calcite/pull/191) |
@@ -33,5 +34,6 @@ This table changes as Calcite adds these features. To help, see Calcite's [plugi
 
 - `calx check --plugin` passes, so the plugin meets the safe-only rules for plugins
 - `calx fmt --check` passes
+- The mock host checks all five languages, mixed-language commands and broadcasts, custom messages, unsupported client locales and a missing `player_locale` call.
 - The smoke test passes against the mock host. It covers registration (82 commands and 28 aliases, 89 permissions, 8 events), the default config, sessions, `/r` linking from vanilla `/msg`, mutes blocking `/msg` and `/r`, the economy, `/sell` and `/worth`, mail, `/ignore`, `/socialspy`, moderation, jails, `/jump`, `/tpself` and its cooldown, `/bottom`, `/repair`, `/settpr`, `/tpoffline`, chat formatting, information commands, the server spawn and a world's own spawn with `/setspawn world` and `/delspawn`, the economy service's reads, changes and errors, `/god`, `/fly` and the speeds, commands on other players and their `.others` permissions, other players' homes, kits from the config and from `/createkit` with their cooldowns, teleport requests, join, quit, the timer, console commands, broadcasts with and without the host's broadcast, and an EssentialsX import against canned files in old and new formats, with homes and balances arriving as players join.
 - Release builds pass on Linux x64, Linux Arm64, Windows x64 and macOS on Apple Silicon in CI, and `calcentials.calcite` holds all four.

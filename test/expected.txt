@@ -3,6 +3,8 @@ commands registered: 110
 permissions registered: 89
 event subscriptions: 8
 --- default config.toml ---
+# Language for the console and players without a supported client locale: en, zh, ja, es or pt.
+language = "en"
 # How many homes a player may set, unless they have calcentials.sethome.unlimited.
 max_homes = 3
 # Each warp also needs its own node, calcentials.warps.<name>, to use it and see it in /warps.
@@ -207,8 +209,8 @@ check calcentials.fly.others
 text <red>You can only do that to yourself.
 reply 1 <red>You can only do that to yourself.
 == /fly Alex maybe (player) -> 0
-text Use on or off.
-reply 1 Use on or off.
+text on | off
+reply 1 on | off
 == /afk (player) -> 0
 check calcentials.afk.others
 message 1 1588466250 41 0
@@ -371,8 +373,8 @@ write 0 0 0 ServerData 300
 text <green>Spawn for <white>minecraft:overworld<green> set. /spawn in this world comes here.
 reply 0 <green>Spawn for <white>minecraft:overworld<green> set. /spawn in this world comes here.
 == /setspawn bogus (player) -> 0
-text Use /setspawn for the server's spawn, or /setspawn world for this world's own.
-reply 1 Use /setspawn for the server's spawn, or /setspawn world for this world's own.
+text /setspawn | /setspawn world
+reply 1 /setspawn | /setspawn world
 == /spawn with a world spawn (player) -> 0
 message 1 1713307614 175 0
 == /spawn with a world spawn: message 1713307614 -> 0
@@ -1019,6 +1021,7 @@ reply 0 <green>You're ignoring <white>Steve<green>.
 cancel 1
 message 1 1073477479 81 0
 == player_join (first time) -> 0
+write 1 1 1 Language 33
 message 0 2117415469 79 0
 text <gold>Welcome, <yellow>Steve<gold>!
 <gray>Try <white>/spawn<gray>, <white>/sethome<gray> and <white>/tpa<gray>.
@@ -1120,6 +1123,7 @@ send 1 <green>Warping to <white>spawn_hub<green>.
 text <gold>Balance: <white>$1250.50
 reply 0 <gold>Balance: <white>$1250.50
 == player_join (Steve, imported) -> 0
+write 1 1 1 Language 33
 message 0 2117415469 79 0
 text <gold>Welcome, <yellow>Steve<gold>!
 <gray>Try <white>/spawn<gray>, <white>/sethome<gray> and <white>/tpa<gray>.
@@ -1128,6 +1132,7 @@ send 1 <gold>Welcome, <yellow>Steve<gold>!
 == Steve's join: message 2117415469 -> 0
 write 0 0 0 Directory 143
 == player_join (Newbie, first time) -> 0
+write 1 3 1 Language 33
 message 0 2117415469 80 0
 text <gold>Welcome, <yellow>Newbie<gold>!
 <gray>Try <white>/spawn<gray>, <white>/sethome<gray> and <white>/tpa<gray>.
@@ -1150,3 +1155,165 @@ teleport 3 10.50 64.00 -20.50
 inventory_set 9 42
 inventory_set 10 44
 inventory_set 11 36
+== Steve joins (es_MX) -> 0
+write 1 1 1 Language 35
+message 0 2117415469 79 0
+text <gold>¡Hola, <yellow>Steve<gold>!
+<gray>Prueba <white>/spawn<gray>, <white>/sethome<gray> y <white>/tpa<gray>.
+send 1 <gold>¡Hola, <yellow>Steve<gold>!
+<gray>Prueba <white>/spawn<gray>, <white>/sethome<gray> y <white>/tpa<gray>.
+== Alex joins (pt-BR) -> 0
+write 1 2 1 Language 35
+message 0 2117415469 78 0
+text <gold>Boas-vindas, <yellow>Alex<gold>!
+<gray>Experimente <white>/spawn<gray>, <white>/sethome<gray> e <white>/tpa<gray>.
+send 2 <gold>Boas-vindas, <yellow>Alex<gold>!
+<gray>Experimente <white>/spawn<gray>, <white>/sethome<gray> e <white>/tpa<gray>.
+== Spanish and Portuguese joins: message 2117415469 -> 0
+write 0 0 0 Directory 253
+== Spanish and Portuguese joins: message 2117415469 -> 0
+write 0 0 0 Directory 359
+== /compass (es) -> 0
+text <gold>Miras hacia el <white>noroeste<gold>.
+reply 0 <gold>Miras hacia el <white>noroeste<gold>.
+== /rules (pt) -> 0
+text <gold>1. <white>Respeite os outros jogadores.
+<gold>2. <white>Não destrua construções alheias, não roube nem use trapaças.
+<gold>3. <white>Precisa de ajuda? Fale com a equipe pelo /helpop.
+reply 0 <gold>1. <white>Respeite os outros jogadores.
+<gold>2. <white>Não destrua construções alheias, não roube nem use trapaças.
+<gold>3. <white>Precisa de ajuda? Fale com a equipe pelo /helpop.
+== /mute Alex (es to pt) -> 0
+by_name Alex
+write 0 0 0 Moderation 218
+message 1 1073477479 83 0
+text <green>Has silenciado a <white>Alex<green> durante 1 min 30 s.
+reply 0 <green>Has silenciado a <white>Alex<green> durante 1 min 30 s.
+== /fly Alex (es to pt) -> 0
+check calcentials.fly.others
+message 1 1958463598 71 0
+== /bc (es and pt) -> 0
+log 2 [Broadcast] Restart in 5
+message 1 1073477479 84 0
+message 1 1073477479 84 0
+== Spanish and Portuguese: message 1073477479 -> 0
+text <red>Você foi silenciado por 1 min 30 s: chat \<red>spam
+send 2 <red>Você foi silenciado por 1 min 30 s: chat \<red>spam
+== Spanish and Portuguese: message 1958463598 -> 0
+abilities 5 0.500 0.144
+text <green>Voo ativado.
+send 2 <green>Voo ativado.
+message 1 1073477479 68 0
+== Spanish and Portuguese: message 1073477479 -> 0
+text <dark_red>[<red>Aviso<dark_red>] <white><gold>Restart in 5
+send 1 <dark_red>[<red>Aviso<dark_red>] <white><gold>Restart in 5
+== Spanish and Portuguese: message 1073477479 -> 0
+text <dark_red>[<red>Aviso<dark_red>] <white><gold>Restart in 5
+send 2 <dark_red>[<red>Aviso<dark_red>] <white><gold>Restart in 5
+== Spanish and Portuguese: message 1073477479 -> 0
+text <green><white>Alex<green>: Vuelo activado.
+send 1 <green><white>Alex<green>: Vuelo activado.
+== Steve rejoins (ZH-cn) -> 0
+write 1 1 1 Language 35
+message 0 2117415469 79 0
+text <gold>欢迎你，<yellow>Steve<gold>！
+<gray>试试 <white>/spawn<gray>、<white>/sethome<gray> 和 <white>/tpa<gray>。
+send 1 <gold>欢迎你，<yellow>Steve<gold>！
+<gray>试试 <white>/spawn<gray>、<white>/sethome<gray> 和 <white>/tpa<gray>。
+== Alex rejoins (ja_jp) -> 0
+write 1 2 1 Language 35
+message 0 2117415469 78 0
+text <yellow>Alex<gold> さん、ようこそ！
+<white>/spawn<gray>、<white>/sethome<gray>、<white>/tpa<gray> を試してみましょう。
+send 2 <yellow>Alex<gold> さん、ようこそ！
+<white>/spawn<gray>、<white>/sethome<gray>、<white>/tpa<gray> を試してみましょう。
+== Chinese and Japanese joins: message 2117415469 -> 0
+write 0 0 0 Directory 359
+== Chinese and Japanese joins: message 2117415469 -> 0
+write 0 0 0 Directory 359
+== /warp missing (zh) -> 0
+text <red>找不到传送点 missing。用 /warps 查看列表。
+reply 1 <red>找不到传送点 missing。用 /warps 查看列表。
+== /homes (ja) -> 0
+text <gray>ホームがありません。/sethome で設定してください。
+reply 0 <gray>ホームがありません。/sethome で設定してください。
+== /ignore Steve again (ja) -> 0
+by_name Steve
+write 0 0 0 Moderation 202
+text <green><white>Steve<green> のブロックを解除しました。
+reply 0 <green><white>Steve<green> のブロックを解除しました。
+== /tptoggle on (ja) -> 0
+message 1 1958463598 71 0
+== /bc (zh and ja) -> 0
+log 2 [Broadcast] Restart in 5
+message 1 1073477479 85 0
+message 1 1073477479 91 0
+== Enable requests and broadcast: message 1958463598 -> 0
+write 1 2 0 EssData 126
+text <green>テレポート申請の受付：オン
+send 2 <green>テレポート申請の受付：オン
+== Enable requests and broadcast: message 1073477479 -> 0
+text <dark_red>[<red>公告<dark_red>] <white><gold>Restart in 5
+send 1 <dark_red>[<red>公告<dark_red>] <white><gold>Restart in 5
+== Enable requests and broadcast: message 1073477479 -> 0
+text <dark_red>[<red>お知らせ<dark_red>] <white><gold>Restart in 5
+send 2 <dark_red>[<red>お知らせ<dark_red>] <white><gold>Restart in 5
+== /tpa Alex (zh to ja) -> 0
+message 1 1968380298 90 0
+write 1 1 1 EssLive 189
+text <green>已向 <white>Alex<green> 发送传送请求。用 /tpacancel 取消。
+reply 0 <green>已向 <white>Alex<green> 发送传送请求。用 /tpacancel 取消。
+== Chinese and Japanese: message 1968380298 -> 0
+write 1 2 1 EssLive 194
+text <gold>Steve <yellow>があなたのところへのテレポートを申請しています。<green>/tpaccept <yellow>で承認、<red>/tpdeny <yellow>で拒否
+send 2 <gold>Steve <yellow>があなたのところへのテレポートを申請しています。<green>/tpaccept <yellow>で承認、<red>/tpdeny <yellow>で拒否
+== /tpdeny (ja to zh) -> 0
+write 1 2 1 EssLive 194
+message 1 1073477479 66 0
+text <gray>Steve の申請を拒否しました。
+reply 0 <gray>Steve の申請を拒否しました。
+== Japanese denial: message 1073477479 -> 0
+text <red>Alex 拒绝了你的传送请求。
+send 1 <red>Alex 拒绝了你的传送请求。
+== /rules (English console) -> 0
+text <gold>1. <white>Be kind to other players.
+<gold>2. <white>No griefing, stealing or cheating.
+<gold>3. <white>Need help? Ask the staff with /helpop.
+reply 0 <gold>1. <white>Be kind to other players.
+<gold>2. <white>No griefing, stealing or cheating.
+<gold>3. <white>Need help? Ask the staff with /helpop.
+== Unsupported locale falls back to pt -> 0
+write 1 3 1 Language 33
+message 0 2117415469 80 0
+text <blue>Hello Newbie
+send 3 <blue>Hello Newbie
+== Unsupported locale: message 2117415469 -> 0
+write 0 0 0 Directory 359
+== /balance (fallback) -> 0
+text <gold>Saldo: <white>$0.00
+reply 0 <gold>Saldo: <white>$0.00
+== /motd (custom) -> 0
+text <blue>Hello Steve
+reply 0 <blue>Hello Steve
+== /rules (custom) -> 0
+text Custom rules
+reply 0 Custom rules
+== /bc (custom) -> 0
+text [News] Hello
+broadcast [News] Hello
+== /jails (pt console) -> 0
+text <gray>Ainda não há prisões. Crie uma com /setjail.
+reply 0 <gray>Ainda não há prisões. Crie uma com /setjail.
+== Host without player_locale (pt) -> 0
+write 1 1 1 Language 33
+message 0 2117415469 79 0
+text <blue>Hello Steve
+send 1 <blue>Hello Steve
+== Missing host call: message 2117415469 -> 0
+write 0 0 0 Directory 359
+== /compass (pt fallback) -> 0
+text <gold>Você está olhando para o <white>noroeste<gold>.
+reply 0 <gold>Você está olhando para o <white>noroeste<gold>.
+== /jails (unknown language) -> 0
+text <gray>No jails yet. Set one with /setjail.
+reply 0 <gray>No jails yet. Set one with /setjail.

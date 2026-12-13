@@ -153,6 +153,16 @@ static int32_t h_take(void* h, uint64_t ctx, uint8_t* out, size_t cap) {
     return n;
 }
 
+static int languages = 0;
+void test_host_languages(int mode) { languages = mode; }
+static int32_t h_player_locale(void* h, uint64_t ctx, uint64_t p, uint8_t* out, size_t cap) {
+    if ((ctx >> 56) != 1) { return CALCITE_V1_STATUS_WRONG_SCOPE; }
+    if (!languages) { return CALCITE_V1_STATUS_UNSUPPORTED; }
+    const char* tag = "de_de";
+    if ((p & 0xffull) == 1) { tag = languages == 1 ? "es_MX" : "ZH-cn"; }
+    if ((p & 0xffull) == 2) { tag = languages == 1 ? "pt-BR" : "ja_jp"; }
+    return give((const uint8_t*)tag, strlen(tag), out, cap);
+}
 static int32_t h_player_name(void* h, uint64_t ctx, uint64_t p, uint8_t* out, size_t cap) {
     if ((p & 0xffull) == 2) { return give((const uint8_t*)"Alex", 4, out, cap); }
     if ((p & 0xffull) == 3) { return give((const uint8_t*)"Newbie", 6, out, cap); }
@@ -461,6 +471,7 @@ void test_host_bind(void) {
     table.provider_claim = h_provider;
     table.take_result = h_take;
     table.player_name = h_player_name;
+    table.player_locale = h_player_locale;
     table.permission_check = h_permission_check;
     table.server_now_millis = h_now;
     table.server_broadcast = h_broadcast;

@@ -6,6 +6,7 @@ Messages use Calcite's markup: colours such as `<green>` and `<gold>`, and style
 
 | Option | Default | What it does |
 | --- | --- | --- |
+| `language` | `"en"` | [Language](#language) for the console, RCON and players whose client language is unknown or unsupported. |
 | `max_homes` | `3` | How many homes a player can set. `calcentials.sethome.unlimited` removes the limit. |
 | `warp_permissions` | `false` | Whether each warp also needs its own node, `calcentials.warps.<name>`, to use it and see it in `/warps`. |
 | `teleport_delay_seconds` | `0` | How long a player stands still before `/home`, `/warp`, `/spawn`, `/back`, `/tpself`, `/tpr`, `/jump` or an accepted request teleports them. If they move, it's cancelled. `0` teleports at once. |
@@ -36,6 +37,16 @@ Messages use Calcite's markup: colours such as `<green>` and `<gold>`, and style
 | `jump_max_distance` | `120` | How far `/jump` looks for a block, in blocks. |
 | `chat_format` | `""` | The chat format. `%player%` is the player's name, `%world%` the world and `%message%` the message. `""` keeps vanilla's chat. |
 | `import_worlds` | Paper's three worlds | For `/calcentials import essentials`: each EssentialsX world name and the world it is on this server, one `old=new` per line. |
+
+## Language
+
+Set `language` to `en` (English), `zh` (Simplified Chinese), `ja` (Japanese), `es` (Spanish) or `pt` (Brazilian Portuguese). Region tags such as `zh-CN`, `es_mx` and `pt-BR` also work. An unknown setting falls back to English.
+
+Calcentials checks each player's client language when they join. If Calcite doesn't provide it, everyone uses `language` from `plugins/calcentials/config.toml`. This setting is separate from `calcite.properties`. Rejoin after changing the client language.
+
+For example, with `language = "ja"`, the console gets Japanese replies. On a host that provides client languages, a Spanish player can send a teleport request to a Brazilian player. The sender gets confirmation in Spanish and the recipient gets the request in Portuguese.
+
+Calcentials translates the defaults for `motd`, `rules`, `first_join_message` and `broadcast_format`. If you change one of these settings, everyone sees your version. For `motd` and `rules`, changing any line replaces the whole translation. Commands, item IDs, player messages and moderation reasons stay as written.
 
 ## Kits
 
