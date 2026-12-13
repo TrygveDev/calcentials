@@ -132,18 +132,93 @@ static int32_t h_take(void* h, uint64_t ctx, uint8_t* out, size_t cap) {
     return n;
 }
 
-static int32_t h_player_name(void* h, uint64_t ctx, uint64_t p, uint8_t* out, size_t cap) { return give((const uint8_t*)"Steve", 5, out, cap); }
-static int32_t h_permission_check(void* h, uint64_t ctx, uint64_t p, const uint8_t* n, size_t len) { note("check %.*s", (int)len, n); return 1; }
-static int32_t h_now(void* h, uint64_t ctx, int64_t* out) { *out = 1000000; return 0; }
+static int32_t h_player_name(void* h, uint64_t ctx, uint64_t p, uint8_t* out, size_t cap) {
+    if ((p & 0xffull) == 2) { return give((const uint8_t*)"Alex", 4, out, cap); }
+    return give((const uint8_t*)"Steve", 5, out, cap);
+}
+/* Steve is handle ...01 with UUID 1-1, Alex ...02 with UUID 2-2. Both stand in the overworld. */
+static int32_t h_player_uuid(void* h, uint64_t ctx, uint64_t p, uint8_t* out, size_t cap) {
+    uint8_t b[16];
+    uint64_t id = p & 0xffull;
+    memcpy(b, &id, 8);
+    memcpy(b + 8, &id, 8);
+    return give(b, 16, out, cap);
+}
+static int32_t h_player_location(void* h, uint64_t ctx, uint64_t p, uint8_t* out, size_t cap) {
+    CalciteV1Location l = { 0x0300000100000001ull, 10.5, 64.0, -20.5, 135.0f, 0.0f };
+    return give((const uint8_t*)&l, sizeof l, out, cap);
+}
+static int32_t h_world_name(void* h, uint64_t ctx, uint64_t w, uint8_t* out, size_t cap) { return give((const uint8_t*)"minecraft:overworld", 19, out, cap); }
+static int32_t h_server_players(void* h, uint64_t ctx, uint8_t* out, size_t cap) {
+    CalciteV1PlayerInfo ps[2];
+    memset(ps, 0, sizeof ps);
+    ps[0].player = 0x0100000100000001ull; ps[0].world = 0x0300000100000001ull; ps[0].uuid_most = 1; ps[0].uuid_least = 1;
+    ps[0].x = 10.5; ps[0].y = 64.0; ps[0].z = -20.5; ps[0].ping_ms = 42; ps[0].name_len = 5; memcpy(ps[0].name, "Steve", 5);
+    ps[1].player = 0x0100000100000002ull; ps[1].world = 0x0300000100000001ull; ps[1].uuid_most = 2; ps[1].uuid_least = 2;
+    ps[1].x = 30.5; ps[1].y = 64.0; ps[1].z = -20.5; ps[1].ping_ms = 7; ps[1].name_len = 4; memcpy(ps[1].name, "Alex", 4);
+    return give((const uint8_t*)ps, sizeof ps, out, cap);
+}
+/* Everyone has every node but calcentials.jail.exempt, so the test can jail them. */
+static int32_t h_permission_check(void* h, uint64_t ctx, uint64_t p, const uint8_t* n, size_t len) {
+    note("check %.*s", (int)len, n);
+    return !(len == 23 && memcmp(n, "calcentials.jail.exempt", 23) == 0);
+}
+static int64_t now_ms = 1000000;
+static int32_t h_now(void* h, uint64_t ctx, int64_t* out) { *out = now_ms; return 0; }
 static int32_t h_broadcast(void* h, uint64_t ctx, const uint8_t* t, size_t n, const uint8_t* perm, size_t pl) { note("broadcast %.*s", (int)n, t); return 0; }
 static int32_t h_by_name(void* h, uint64_t ctx, const uint8_t* n, size_t len, uint64_t* out) {
     note("by_name %.*s", (int)len, n);
     if (len == 4 && memcmp(n, "Alex", 4) == 0) { *out = 0x0100000100000002ull; return 0; }
+    if (len == 5 && memcmp(n, "Steve", 5) == 0) { *out = 0x0100000100000001ull; return 0; }
     return -9;
 }
 static int32_t h_online(void* h, uint64_t ctx, uint64_t p) { return 1; }
 static int32_t h_event_cancelled(void* h, uint64_t ctx) { return 0; }
+static int32_t h_event_cancel(void* h, uint64_t ctx, uint32_t cancelled) { note("cancel %u", cancelled); return 0; }
 static int32_t h_console(void* h, uint64_t ctx, const uint8_t* l, size_t n) { note("console %.*s", (int)n, l); return 0; }
+static int32_t h_teleport(void* h, uint64_t ctx, uint64_t p, const uint8_t* to, size_t n) {
+    CalciteV1Location l;
+    if (n != sizeof l) { return -4; }
+    memcpy(&l, to, sizeof l);
+    note("teleport %llu %.2f %.2f %.2f", (unsigned long long)(p & 0xffffffffull), l.x, l.y, l.z);
+    return 0;
+}
+static int32_t h_set_field(void* h, uint64_t ctx, const uint8_t* f, size_t fl, const uint8_t* v, size_t vl) { note("set_field %.*s %zu", (int)fl, f, vl); return 0; }
+/* The world is air but for a wall of stone (state 1) at x <= 0, up to y 70. */
+static int32_t h_block_get(void* h, uint64_t ctx, uint64_t w, const uint8_t* pos, size_t n, uint32_t* out) {
+    CalciteV1BlockPos b;
+    if (n != sizeof b) { return -4; }
+    memcpy(&b, pos, sizeof b);
+    *out = b.x <= 0 && b.y <= 70 ? 1u : 0u;
+    return 0;
+}
+static int32_t h_block_state_name(void* h, uint64_t ctx, uint32_t state, uint8_t* out, size_t cap) {
+    if (state == 1) { return give((const uint8_t*)"minecraft:stone", 15, out, cap); }
+    return give((const uint8_t*)"minecraft:air", 13, out, cap);
+}
+/* Any item resolves but minecraft:nope. */
+static int32_t h_id_resolve(void* h, uint64_t ctx, uint32_t r, const uint8_t* n, size_t len, uint64_t* out) {
+    if (len == 14 && memcmp(n, "minecraft:nope", 14) == 0) { return -9; }
+    *out = 0x0700000100000001ull;
+    return 0;
+}
+/* Steve's inventory: 41 slots of item stacks as NBT, which the runner fills. */
+#define SLOTS 41
+static uint8_t slot_data[SLOTS][256];
+static size_t slot_len[SLOTS];
+static int32_t h_player_inventory(void* h, uint64_t ctx, uint64_t p, uint64_t* out) { *out = 0x0500000100000001ull; return 0; }
+static int32_t h_inventory_size(void* h, uint64_t ctx, uint64_t inv) { return SLOTS; }
+static int32_t h_inventory_get(void* h, uint64_t ctx, uint64_t inv, uint32_t slot, uint8_t* out, size_t cap) {
+    if (slot >= SLOTS) { return -4; }
+    return give(slot_data[slot], slot_len[slot], out, cap);
+}
+static int32_t h_inventory_set(void* h, uint64_t ctx, uint64_t inv, uint32_t slot, const uint8_t* d, size_t n) {
+    if (slot >= SLOTS || n > sizeof(slot_data[0])) { return -4; }
+    memcpy(slot_data[slot], d, n);
+    slot_len[slot] = n;
+    note("inventory_set %u %zu", slot, n);
+    return 0;
+}
 
 // --- EssentialsX import fixtures ---------------------------------------------------------------
 // Canned async file results for /calcentials import essentials: two userdata files (the second for
@@ -225,7 +300,6 @@ static int32_t h_player_by_uuid(void* h, uint64_t ctx, const uint8_t* uuid, size
 }
 
 static int32_t h_world_by_name(void* h, uint64_t ctx, const uint8_t* n, size_t len, uint64_t* out) {
-    note("world_by_name %.*s", (int)len, n);
     if ((len == 19 && memcmp(n, "minecraft:overworld", 19) == 0) ||
         (len == 20 && memcmp(n, "minecraft:the_nether", 20) == 0) ||
         (len == 17 && memcmp(n, "minecraft:the_end", 17) == 0)) {
@@ -325,17 +399,34 @@ void test_host_bind(void) {
     table.command_run_console = h_console;
     table.player_by_name = h_by_name;
     table.event_cancelled = h_event_cancelled;
+    table.event_cancel = h_event_cancel;
     table.player_online = h_online;
     table.has_capability = h_has_capability;
     table.player_by_uuid = h_player_by_uuid;
-    table.world_by_name = h_world_by_name;
     table.async_file = h_async_file;
     table.async_result = h_async_result;
+    table.player_uuid = h_player_uuid;
+    table.player_location = h_player_location;
+    table.world_name = h_world_name;
+    table.server_players = h_server_players;
+    table.player_teleport = h_teleport;
+    table.world_by_name = h_world_by_name;
+    table.event_set_field = h_set_field;
+    table.block_get = h_block_get;
+    table.block_state_name = h_block_state_name;
+    table.id_resolve = h_id_resolve;
+    table.player_inventory = h_player_inventory;
+    table.inventory_size = h_inventory_size;
+    table.inventory_get = h_inventory_get;
+    table.inventory_set = h_inventory_set;
     calcite_v1_bind(&table);
 }
 
 void test_host_persistence(int allow) { allow_persistence = allow; }
 void test_host_input(const uint8_t* p, size_t n) { memcpy(input, p, n); input_len = n; }
+void test_host_config(const uint8_t* p, size_t n) { memcpy(config, p, n); config_len = n; }
+void test_host_slot(uint32_t slot, const uint8_t* p, size_t n) { memcpy(slot_data[slot], p, n); slot_len[slot] = n; }
+void test_host_advance(int64_t ms) { now_ms += ms; }
 size_t test_host_notes(uint8_t* out, size_t cap) { size_t n = notes_len < cap ? notes_len : cap; memcpy(out, notes, n); notes_len = 0; return n; }
 size_t test_host_specs(uint8_t* out, size_t cap) { size_t n = specs_len < cap ? specs_len : cap; memcpy(out, specs, n); return n; }
 size_t test_host_output(uint8_t* out, size_t cap) { size_t n = output_len < cap ? output_len : cap; memcpy(out, output, n); return n; }

@@ -1,27 +1,39 @@
 // Calcentials: everyday server commands for Calcite, in the spirit of EssentialsX, as one native Calx
 // plugin in one file.
 //
-// Homes, warps, spawn, /back, teleport requests, /r, heal and feed, broadcasts, AFK, god mode, the
-// MOTD, kits, /top and /ping. Commands Calcite or vanilla already has (game mode shortcuts, /msg,
-// /tell, /time, /weather, /tp) are left to them.
+// Homes, warps, spawn, /back, teleport requests with delays and cooldowns, random teleport, /jump,
+// /r, mail, ignoring, an economy with /sell and /worth, mutes, temporary bans and jails, chat
+// formatting, AFK with auto-AFK, kits, /seen, /whois and other information commands, heal and feed,
+// broadcasts, god mode, the MOTD and the rules. Commands Calcite or vanilla already has (game mode
+// shortcuts, /msg, /tell, /time, /weather, /tp, /give, /ban, /kick) are left to them.
 //
 // How it stays cheap, following Calcite's rules for plugins:
 // - Region code keeps no state (D42). Everything lives in host-owned records: one saved record per
-//   player (`EssData`), one in-memory record per online player (`EssLive`) and one saved record for
-//   the server (`ServerData`). A command reads each record it needs once and writes it at most once.
-// - Only coarse events are subscribed: join, commands, teleport, chat, damage and death. There is
-//   no per-move handler, the most common source of plugin lag.
+//   player (`EssData`), one in-memory record per online player (`EssLive`) and a few records for the
+//   server (`ServerData`, `Directory`, `Bank`, `Prices`, `Mailboxes`, `Moderation` and `Idle`). A
+//   command reads each record it needs once and writes it at most once.
+// - Server-wide records that many players change (the directory, the bank, prices, mail and
+//   moderation, which holds the jailed players) are written only in the global phase, which runs one
+//   thing at a time, so two regions never race. Regions read them, and send a message to the global
+//   instance to change them.
+// - Only coarse events are subscribed: join, quit, respawn, commands, teleport, chat, damage and
+//   death. There is no per-move handler, the most common source of plugin lag. Auto-AFK compares
+//   positions from the player list every 20 seconds instead.
 // - Anything that touches a player in another region goes as a message to that player's region,
 //   never as a cross-region call.
-// - Config is read only by commands and the join handler, never in the damage or death handlers.
 module calcentials
 
 import calcite.{
-    AbiError, CAP_FILES, Entity, GlobalCtx, HEIGHTMAP_MOTION_BLOCKING, LOG_LEVEL_ERROR, LOG_LEVEL_INFO, LOG_LEVEL_WARN,
-    Location, Player, REGISTRY_ITEM, RegionCtx, Uuid, World,
+    AbiError, BlockPos, CAP_FILES, Entity, GlobalCtx, HEIGHTMAP_MOTION_BLOCKING, Inventory, LOG_LEVEL_ERROR,
+    LOG_LEVEL_INFO, LOG_LEVEL_WARN, Location, Player, PlayerInfo, REGISTRY_ITEM, RegionCtx, Uuid, Vec3, World,
 }
-import calcite.attrs.{Access, Owner, Priority, command, config, io, message, on, permission, plugin, save, session}
-import calcite.kit.{Delivery, Event, FileOp, Greedy, IoResult, Place, Source, Text, To, file, log, nbt_str, now_millis, tell}
+import calcite.attrs.{Access, Owner, Priority, command, config, every, io, message, nbt, on, permission, plugin, save, session, task}
+import calcite.kit.{
+    Delivery, Event, FileOp, Greedy, IoResult, Nbt, Place, Source, TaskOn, Text, To, compound, field, file, from_bytes,
+    has_permission, log, nbt_str, now_millis, random_below, str_field, tell, to_bytes,
+}
+import std.math.{PI, cos, sin}
+import std.nbt.{Tag}
 import std.uuid.{Uuid as StdUuid}
 import std.yaml.{Yaml, parse as yaml_parse}
 
@@ -36,6 +48,12 @@ pub struct Calcentials {
     live: EssLive
     server_data: ServerData
     import_state: ImportState
+    directory: Directory
+    bank: Bank
+    prices: Prices
+    mailboxes: Mailboxes
+    moderation: Moderation
+    idle: Idle
 
     // Permission nodes.
     p_home: PermHome
@@ -47,17 +65,53 @@ pub struct Calcentials {
     p_setspawn: PermSetSpawn
     p_back: PermBack
     p_tpa: PermTpa
+    p_tpaall: PermTpaAll
+    p_tpr: PermTpr
+    p_teleport_bypass: PermTeleportBypass
     p_reply: PermReply
+    p_mail: PermMail
+    p_mail_all: PermMailAll
+    p_ignore: PermIgnore
+    p_msgtoggle: PermMsgToggle
+    p_socialspy: PermSocialSpy
+    p_helpop: PermHelpop
+    p_helpop_receive: PermHelpopReceive
     p_heal: PermHeal
     p_feed: PermFeed
     p_broadcast: PermBroadcast
     p_afk: PermAfk
+    p_afk_kick_exempt: PermAfkKickExempt
     p_god: PermGod
     p_motd: PermMotd
+    p_rules: PermRules
     p_kit: PermKit
     p_top: PermTop
     p_ping: PermPing
     p_import: PermImport
+    p_seen: PermSeen
+    p_whois: PermWhois
+    p_playtime: PermPlaytime
+    p_near: PermNear
+    p_getpos: PermGetpos
+    p_compass: PermCompass
+    p_depth: PermDepth
+    p_suicide: PermSuicide
+    p_lightning: PermLightning
+    p_mute: PermMute
+    p_tempban: PermTempban
+    p_kickall: PermKickall
+    p_jail: PermJail
+    p_setjail: PermSetJail
+    p_jail_exempt: PermJailExempt
+    p_jump: PermJump
+    p_balance: PermBalance
+    p_balance_others: PermBalanceOthers
+    p_pay: PermPay
+    p_baltop: PermBaltop
+    p_eco: PermEco
+    p_worth: PermWorth
+    p_sell: PermSell
+    p_setworth: PermSetworth
 
     // Commands.
     c_sethome: Sethome
@@ -75,36 +129,89 @@ pub struct Calcentials {
     c_tpahere: Tpahere
     c_tpaccept: Tpaccept
     c_tpdeny: Tpdeny
+    c_tpacancel: Tpacancel
+    c_tpaall: Tpaall
+    c_tptoggle: Tptoggle
+    c_tpauto: Tpauto
+    c_tpr: Tpr
     c_reply: ReplyTo
+    c_mail: Mail
+    c_ignore: Ignore
+    c_msgtoggle: Msgtoggle
+    c_helpop: Helpop
     c_heal: Heal
     c_feed: Feed
+    c_suicide: Suicide
+    c_lightning: Lightning
     c_broadcast: Broadcast
     c_afk: Afk
     c_god: God
     c_motd: Motd
+    c_rules: Rules
     c_kit: Kit
     c_kits: Kits
+    c_showkit: Showkit
     c_top: Top
     c_ping: Ping
     c_calcentials: CalcentialsCmd
+    c_seen: Seen
+    c_whois: Whois
+    c_playtime: Playtime
+    c_near: Near
+    c_getpos: Getpos
+    c_compass: Compass
+    c_depth: Depth
+    c_mute: Mute
+    c_unmute: Unmute
+    c_tempban: Tempban
+    c_kickall: Kickall
+    c_setjail: Setjail
+    c_deljail: Deljail
+    c_jails: Jails
+    c_jail: Jail
+    c_unjail: Unjail
+    c_jump: Jump
+    c_balance: Balance
+    c_pay: Pay
+    c_paytoggle: Paytoggle
+    c_baltop: Baltop
+    c_eco: Eco
+    c_worth: Worth
+    c_sell: Sell
+    c_setworth: Setworth
 
     // Events.
     e_join: OnJoin
+    e_quit: OnQuit
+    e_respawn: OnRespawn
     e_command: OnCommand
     e_teleport: OnTeleport
     e_chat: OnChat
     e_damage: OnDamage
     e_death: OnDeath
 
-    // Messages between regions.
+    // Messages between regions and the global instance.
+    m_notify: Notify
     m_tpa_ask: TpaAsk
     m_tpa_pull: TpaPull
     m_tpa_go: TpaGo
+    m_tpa_cancel: TpaCancel
     m_private: PrivateMsg
     m_reply_link: ReplyLink
 
     // Async import steps.
     io_import: OnImportIo
+    m_afk_set: AfkSet
+    m_afk_sync: AfkSync
+    m_seen_join: SeenJoin
+    m_seen_quit: SeenQuit
+    m_jail_send: JailSend
+    m_jail_free: JailFree
+    m_sale: Sale
+
+    // Timers and tasks.
+    t_warmup: WarmupDone
+    t_heartbeat: Heartbeat
 }
 
 // --- config --------------------------------------------------------------------------------------
@@ -115,20 +222,61 @@ pub struct Calcentials {
 pub struct Config {
     /// How many homes a player may set, unless they have calcentials.sethome.unlimited.
     pub max_homes: i32 = 3
+    /// Seconds a player stands still before /home, /warp, /spawn, /back, /tpa or /tpr teleports
+    /// them. 0 teleports at once. calcentials.teleport.bypass skips it.
+    pub teleport_delay_seconds: i32 = 0
+    /// Seconds between a player's teleports. 0 means no limit. calcentials.teleport.bypass skips it.
+    pub teleport_cooldown_seconds: i32 = 0
     /// Seconds a teleport request stays open.
     pub tpa_timeout_seconds: i32 = 120
+    /// How far from the middle of the world /tpr can send a player, in blocks.
+    pub tpr_radius: i32 = 5000
+    /// Seconds before a player can use /tpr again.
+    pub tpr_cooldown_seconds: i32 = 300
     /// Teleport players to the spawn the first time they join, if a spawn is set.
     pub spawn_on_first_join: bool = true
+    /// Players respawn at the spawn, if one is set, instead of at their bed or the world spawn.
+    pub respawn_at_spawn: bool = false
     /// Lines shown to players when they join and with /motd.
     pub motd: List<String> = ["<gold>Welcome, <yellow>%player%<gold>!", "<gray>Try <white>/spawn<gray>, <white>/sethome<gray> and <white>/tpa<gray>."]
+    /// Lines shown with /rules.
+    pub rules: List<String> = ["<gold>1. <white>Be kind to other players.", "<gold>2. <white>No griefing, stealing or cheating.", "<gold>3. <white>Need help? Ask the staff with /helpop."]
+    /// The message everyone sees when a player joins. Empty keeps the vanilla message.
+    pub join_message: String = ""
+    /// The message everyone sees when a player leaves. Empty keeps the vanilla message.
+    pub quit_message: String = ""
     /// What /broadcast sends. `%message%` is the message.
     pub broadcast_format: String = "<dark_red>[<red>Broadcast<dark_red>] <white>%message%"
     /// Broadcast to everyone when a player first joins.
     pub first_join_message: String = "<light_purple>Welcome <white>%player%<light_purple> to the server!"
+    /// Minutes a player can stand still before they're marked AFK. 0 turns auto-AFK off.
+    pub afk_after_minutes: i32 = 5
+    /// Minutes a player can stand still before they're kicked. 0 never kicks. Needs auto-AFK on.
+    pub afk_kick_minutes: i32 = 0
     /// Kits, one item per line: `kit item count`.
     pub kits: List<String> = ["starter minecraft:stone_sword 1", "starter minecraft:stone_pickaxe 1", "starter minecraft:bread 16"]
     /// Seconds before a player can take the same kit again. 0 means no limit.
     pub kit_cooldown_seconds: i32 = 86400
+    /// Each kit also needs its own node, calcentials.kits.<name>.
+    pub kit_permissions: bool = false
+    /// The kit new players get on their first join. Empty gives none.
+    pub first_join_kit: String = "starter"
+    /// The balance a new player starts with, such as 100 or 12.5, rounded to the nearest cent.
+    pub starting_balance: f64 = 0.0
+    /// What's written before an amount of money.
+    pub currency_symbol: String = "$"
+    /// What /sell pays for one of an item, one item per line: `item=price`, such as
+    /// `minecraft:diamond=100`. /setworth prices win over these. An item with no price can't be sold.
+    pub worth: List<String> = ["minecraft:diamond=100", "minecraft:emerald=20", "minecraft:gold_ingot=10", "minecraft:iron_ingot=5", "minecraft:wheat=0.50"]
+    /// The commands a jailed player can still use, without the slash.
+    pub jail_allowed_commands: List<String> = ["msg", "tell", "w", "r", "reply", "mail", "rules", "helpop"]
+    /// How far /jump looks for a block, in blocks.
+    pub jump_max_distance: i32 = 120
+    /// The chat format, such as `<gray>[%world%] <white>%player%<gray>: <white>%message%`. Empty
+    /// keeps vanilla's chat. When it's set, each chat message is cancelled and sent again in this
+    /// format, because Calcite never changes signed chat (D45). Players who /ignore the sender don't
+    /// see it.
+    pub chat_format: String = ""
     /// EssentialsX world names and the Calcite worlds they import into, one `old=new` per line.
     pub import_worlds: List<String> = ["world=minecraft:overworld", "world_nether=minecraft:the_nether", "world_the_end=minecraft:the_end"]
 }
@@ -146,6 +294,14 @@ pub struct EssData {
     pub kits_used: SortedMap<String, i64> = SortedMap<String, i64>()
     /// Whether they've joined before.
     pub joined_before: bool = false
+    /// They turned teleport requests off with /tptoggle.
+    pub tpa_off: bool = false
+    /// They accept teleport requests without asking, with /tpauto.
+    pub tpa_auto: bool = false
+    /// When they last used /tpr.
+    pub tpr_used: i64 = 0
+    /// Where they were when they were jailed, to send them back when they're released.
+    pub jail_from: Place? = none
 }
 
 /// What Calcentials keeps for each online player, dropped when they leave.
@@ -161,6 +317,12 @@ pub struct EssLive {
     pub tpa_from_name: String = ""
     pub tpa_here: bool = false
     pub tpa_until: i64 = 0
+    /// Who they last sent a request to, for /tpacancel: a player handle, or 0.
+    pub tpa_sent_to: u64 = 0
+    /// When they last teleported, for the cooldown.
+    pub last_teleport: i64 = 0
+    /// The delayed teleport waiting to happen, by when it started, or 0.
+    pub warmup: i64 = 0
 }
 
 /// What Calcentials saves for the whole server.
@@ -168,6 +330,98 @@ pub struct EssLive {
 pub struct ServerData {
     pub spawn: Place? = none
     pub warps: SortedMap<String, Place> = SortedMap<String, Place>()
+    pub jails: SortedMap<String, Place> = SortedMap<String, Place>()
+}
+
+/// One player the server has seen.
+@nbt
+pub struct PlayerEntry {
+    pub name: String = ""
+    pub uuid: String = ""
+    /// When they first joined, last joined and last left, in milliseconds since the epoch.
+    pub first: i64 = 0
+    pub last_join: i64 = 0
+    pub last_quit: i64 = 0
+    /// Milliseconds played before their current visit.
+    pub played: i64 = 0
+    /// Where they last left.
+    pub place: Place? = none
+}
+
+/// Every player who has joined, by lower-case name. Written only in the global phase.
+@save(per: Owner.Global)
+pub struct Directory {
+    pub players: SortedMap<String, PlayerEntry> = SortedMap<String, PlayerEntry>()
+}
+
+/// Balances in cents, by UUID. Written only in the global phase.
+@save(per: Owner.Global)
+pub struct Bank {
+    pub accounts: SortedMap<String, i64> = SortedMap<String, i64>()
+}
+
+/// What one of an item sells for, set with /setworth, in cents by item ID. These win over `worth` in
+/// the config. Written only in the global phase.
+@save(per: Owner.Global)
+pub struct Prices {
+    pub items: SortedMap<String, i64> = SortedMap<String, i64>()
+}
+
+/// Mail waiting to be read, by the recipient's UUID. Written only in the global phase.
+@save(per: Owner.Global)
+pub struct Mailboxes {
+    pub boxes: SortedMap<String, List<String>> = SortedMap<String, List<String>>()
+}
+
+/// A mute: until when (0 for until /unmute) and why.
+@nbt
+pub struct MuteEntry {
+    pub until: i64 = 0
+    pub reason: String = ""
+}
+
+/// A jailed player: which jail, where it is, until when (0 for until /unjail) and why.
+@nbt
+pub struct JailEntry {
+    pub jail: String = ""
+    pub cell: Place = Place()
+    pub until: i64 = 0
+    pub reason: String = ""
+}
+
+/// Mutes, temporary bans, jails, ignore lists and who turned messages or payments off. Written only
+/// in the global phase.
+@save(per: Owner.Global)
+pub struct Moderation {
+    /// Mutes by UUID.
+    pub mutes: SortedMap<String, MuteEntry> = SortedMap<String, MuteEntry>()
+    /// Temporary bans by lower-case name: when they end.
+    pub bans: SortedMap<String, i64> = SortedMap<String, i64>()
+    /// Who each player ignores, by UUID.
+    pub ignores: SortedMap<String, List<String>> = SortedMap<String, List<String>>()
+    /// Players who turned private messages off.
+    pub no_msg: List<String> = List<String>()
+    /// Players who turned payments off.
+    pub no_pay: List<String> = List<String>()
+    /// Jailed players by UUID.
+    pub jailed: SortedMap<String, JailEntry> = SortedMap<String, JailEntry>()
+}
+
+/// Where a player stood at the last auto-AFK check, and since when.
+@nbt
+pub struct IdleMark {
+    pub player: u64 = 0
+    pub x: f64 = 0.0
+    pub y: f64 = 0.0
+    pub z: f64 = 0.0
+    pub since: i64 = 0
+    pub afk: bool = false
+}
+
+/// The auto-AFK check's view of online players, by UUID.
+@session(per: Owner.Global)
+pub struct Idle {
+    pub marks: SortedMap<String, IdleMark> = SortedMap<String, IdleMark>()
 }
 
 /// Where a running EssentialsX import has got to, held between its file steps.
@@ -187,7 +441,7 @@ pub struct ImportState {
 }
 
 // --- permissions ---------------------------------------------------------------------------------
-// Every node is `calcentials.<command>`. Players get the everyday ones; ops at level 2 get the rest.
+// Every node is `calcentials.<command>`. Players get the everyday ones; ops get the rest.
 
 @permission("calcentials.home")
 pub struct PermHome {}
@@ -216,8 +470,38 @@ pub struct PermBack {}
 @permission("calcentials.tpa")
 pub struct PermTpa {}
 
+@permission("calcentials.tpaall", default: Access.Op, level: 2)
+pub struct PermTpaAll {}
+
+@permission("calcentials.tpr")
+pub struct PermTpr {}
+
+@permission("calcentials.teleport.bypass", default: Access.Op, level: 2)
+pub struct PermTeleportBypass {}
+
 @permission("calcentials.reply")
 pub struct PermReply {}
+
+@permission("calcentials.mail")
+pub struct PermMail {}
+
+@permission("calcentials.mail.sendall", default: Access.Op, level: 2)
+pub struct PermMailAll {}
+
+@permission("calcentials.ignore")
+pub struct PermIgnore {}
+
+@permission("calcentials.msgtoggle")
+pub struct PermMsgToggle {}
+
+@permission("calcentials.socialspy", default: Access.Nobody)
+pub struct PermSocialSpy {}
+
+@permission("calcentials.helpop")
+pub struct PermHelpop {}
+
+@permission("calcentials.helpop.receive", default: Access.Op, level: 2)
+pub struct PermHelpopReceive {}
 
 @permission("calcentials.heal", default: Access.Op, level: 2)
 pub struct PermHeal {}
@@ -231,11 +515,17 @@ pub struct PermBroadcast {}
 @permission("calcentials.afk")
 pub struct PermAfk {}
 
+@permission("calcentials.afk.kickexempt", default: Access.Op, level: 2)
+pub struct PermAfkKickExempt {}
+
 @permission("calcentials.god", default: Access.Op, level: 2)
 pub struct PermGod {}
 
 @permission("calcentials.motd")
 pub struct PermMotd {}
+
+@permission("calcentials.rules")
+pub struct PermRules {}
 
 @permission("calcentials.kit")
 pub struct PermKit {}
@@ -248,6 +538,77 @@ pub struct PermPing {}
 
 @permission("calcentials.import", default: Access.Op, level: 2)
 pub struct PermImport {}
+@permission("calcentials.seen")
+pub struct PermSeen {}
+
+@permission("calcentials.whois", default: Access.Op, level: 2)
+pub struct PermWhois {}
+
+@permission("calcentials.playtime")
+pub struct PermPlaytime {}
+
+@permission("calcentials.near", default: Access.Op, level: 2)
+pub struct PermNear {}
+
+@permission("calcentials.getpos")
+pub struct PermGetpos {}
+
+@permission("calcentials.compass")
+pub struct PermCompass {}
+
+@permission("calcentials.depth")
+pub struct PermDepth {}
+
+@permission("calcentials.suicide")
+pub struct PermSuicide {}
+
+@permission("calcentials.lightning", default: Access.Op, level: 2)
+pub struct PermLightning {}
+
+@permission("calcentials.mute", default: Access.Op, level: 2)
+pub struct PermMute {}
+
+@permission("calcentials.tempban", default: Access.Op, level: 3)
+pub struct PermTempban {}
+
+@permission("calcentials.kickall", default: Access.Op, level: 3)
+pub struct PermKickall {}
+
+@permission("calcentials.jail", default: Access.Op, level: 2)
+pub struct PermJail {}
+
+@permission("calcentials.setjail", default: Access.Op, level: 2)
+pub struct PermSetJail {}
+
+@permission("calcentials.jail.exempt", default: Access.Op, level: 2)
+pub struct PermJailExempt {}
+
+@permission("calcentials.jump", default: Access.Op, level: 2)
+pub struct PermJump {}
+
+@permission("calcentials.balance")
+pub struct PermBalance {}
+
+@permission("calcentials.balance.others", default: Access.Op, level: 2)
+pub struct PermBalanceOthers {}
+
+@permission("calcentials.pay")
+pub struct PermPay {}
+
+@permission("calcentials.baltop")
+pub struct PermBaltop {}
+
+@permission("calcentials.eco", default: Access.Op, level: 3)
+pub struct PermEco {}
+
+@permission("calcentials.worth")
+pub struct PermWorth {}
+
+@permission("calcentials.sell")
+pub struct PermSell {}
+
+@permission("calcentials.setworth", default: Access.Op, level: 3)
+pub struct PermSetworth {}
 
 // --- helpers -------------------------------------------------------------------------------------
 
@@ -267,7 +628,7 @@ fn bad(s: String) -> Text {
     return Text.parse("<red>{s}")
 }
 
-/// A name as it's stored: homes, warps and kits ignore case.
+/// A name as it's stored: homes, warps, kits and players ignore case.
 fn key(name: String) -> String {
     return name.to_lower_root()
 }
@@ -275,6 +636,36 @@ fn key(name: String) -> String {
 /// `template` with `%player%` replaced.
 fn fill(template: String, player: String) -> String {
     return template.replace("%player%", player)
+}
+
+/// Text a player typed, made safe to put inside markup.
+fn plain(s: String) -> String {
+    return Text.plain(s).markup
+}
+
+/// `n players`, or `1 player`, for green feedback.
+fn players(n: i32) -> String {
+    return if n == 1 { String("<white>1<green> player") } else { "<white>{n}<green> players" }
+}
+
+/// A UUID as records store it.
+fn uuid_key(u: Uuid) -> String {
+    return "{u.most}-{u.least}"
+}
+
+/// A player-list entry's UUID as records store it.
+fn info_key(info: PlayerInfo) -> String {
+    return uuid_key(Uuid { most: info.uuid_most, least: info.uuid_least })
+}
+
+/// A player-list entry's name.
+fn info_name(info: PlayerInfo) -> String {
+    var b = info.name.copy()
+    let n = usize(info.name_len)
+    if n < b.len() {
+        b.truncate(n)
+    }
+    return String.from_utf8(b) ?? String()
 }
 
 /// A location as it's stored, with its world by name, since world handles last one server run.
@@ -332,6 +723,251 @@ fn player_of_entity(ctx: RegionCtx, entity: u64) -> Player? ! AbiError {
     return some(try ctx.player_by_uuid(Uuid { most: snap.uuid_most, least: snap.uuid_least }))
 }
 
+/// A line of markup for a player in any region, dropped if they're offline or `to` is 0.
+@message(region: "on_notify")
+pub struct Notify {
+    pub to: u64 = 0
+    pub markup: String = ""
+}
+
+fn on_notify(ctx: RegionCtx, m: Notify) ! AbiError {
+    try tell(ctx, Player { raw: m.to }, Text.parse(m.markup.copy()))
+}
+
+fn notify(ctx: GlobalCtx, to: u64, markup: own String) ! AbiError {
+    if to != 0 {
+        try Notify { to: to, markup: markup }.send(ctx, to_player(Player { raw: to }), now_only())
+    }
+}
+
+fn notify_from(ctx: RegionCtx, to: u64, markup: own String) ! AbiError {
+    if to != 0 {
+        try Notify { to: to, markup: markup }.send(ctx, to_player(Player { raw: to }), now_only())
+    }
+}
+
+/// A span of time, such as `10m`, `2h`, `1d12h` or `1w`, in milliseconds. A bare number is minutes.
+fn parse_span(s: String) -> i64? {
+    var total: i64 = 0
+    var n: i64 = 0
+    var digits = false
+    let t = s.to_lower_root()
+    for i in 0..t.len() {
+        let b = t.byte_at(i)
+        if b >= 48u8 and b <= 57u8 {
+            if n > 100000000 {
+                return none
+            }
+            n = n * 10 + i64(b - 48u8)
+            digits = true
+            continue
+        }
+        if not digits {
+            return none
+        }
+        let unit: i64 = if b == 115u8 {
+            1000
+        } else if b == 109u8 {
+            60000
+        } else if b == 104u8 {
+            3600000
+        } else if b == 100u8 {
+            86400000
+        } else if b == 119u8 {
+            604800000
+        } else {
+            return none
+        }
+        total += n * unit
+        n = 0
+        digits = false
+    }
+    if digits {
+        total += n * 60000
+    }
+    if total <= 0 {
+        return none
+    }
+    return some(total)
+}
+
+/// A span of time for people: its two largest units, such as `2d 3h` or `5m 10s`.
+fn span(ms: i64) -> String {
+    let s = if ms < 0 { 0i64 } else { ms / 1000 }
+    let d = s / 86400
+    let h = s % 86400 / 3600
+    let m = s % 3600 / 60
+    if d > 0 {
+        return if h == 0 { "{d}d" } else { "{d}d {h}h" }
+    }
+    if h > 0 {
+        return if m == 0 { "{h}h" } else { "{h}h {m}m" }
+    }
+    if m > 0 {
+        return if s % 60 == 0 { "{m}m" } else { "{m}m {s % 60}s" }
+    }
+    return "{s}s"
+}
+
+/// When a punishment ends and why, from a command's optional time and reason: 0 for no end. A
+/// first word that isn't a time is the start of the reason.
+fn time_and_reason(now: i64, time: String?, reason: Greedy?) -> (i64, String) {
+    var why = if let r = reason { r.text.copy() } else { String() }
+    var until: i64 = 0
+    if let t = time {
+        if let ms = parse_span(t.copy()) {
+            until = now + ms
+        } else {
+            why = if why.is_empty() { t.copy() } else { "{t} {why}" }
+        }
+    }
+    return (until, why)
+}
+
+/// ` for 5m` for a punishment that ends, or `fallback` for one that doesn't.
+fn for_how_long(until: i64, now: i64, fallback: str) -> String {
+    return if until == 0 { String(fallback) } else { "for {span(until - now)}" }
+}
+
+/// `: reason`, or nothing without one.
+fn because(why: String) -> String {
+    return if why.is_empty() { String("") } else { ": {plain(why)}" }
+}
+
+/// How long and why a player is muted, such as ` for 5m: spam`, or none if they aren't.
+fn muted(mods: Moderation, uuid: String, now: i64) -> String? {
+    let m = mods.mutes.find(uuid) else return none
+    if m.until != 0 and m.until <= now {
+        return none
+    }
+    let how_long = if m.until == 0 { String("") } else { " {for_how_long(m.until, now, "")}" }
+    return some("{how_long}{because(m.reason)}")
+}
+
+/// Whether `who` ignores `whom`.
+fn ignores(mods: Moderation, owner: String, whom: String) -> bool {
+    let list = mods.ignores.find(owner) else return false
+    return list.contains(whom)
+}
+
+/// Who `owner` ignores.
+fn ignore_list(mods: Moderation, owner: String) -> List<String> {
+    if let list = mods.ignores.find(owner) {
+        return list.copy()
+    }
+    return List<String>()
+}
+
+/// `list` with `item` added, or taken out if it was there, and whether it's there now.
+fn toggled(list: List<String>, item: String) -> (List<String>, bool) {
+    var out = List<String>()
+    var had = false
+    for x in list {
+        if x == item {
+            had = true
+        } else {
+            out.push(x.copy())
+        }
+    }
+    if not had {
+        out.push(item.copy())
+    }
+    return (out, not had)
+}
+
+/// Someone by name: whoever is online by that name, or anyone the server has seen.
+struct Who {
+    name: String
+    uuid: String
+    /// Their handle if they're online, or 0.
+    player: u64
+}
+
+fn who(ctx: GlobalCtx, name: String) -> Who ! Text {
+    match ctx.player_by_name(name.copy()) {
+        ok(p) => return Who { name: try ctx.player_name(p), uuid: uuid_key(try ctx.player_uuid(p)), player: p.raw },
+        err(_) => {},
+    }
+    let dir = try Directory.of(ctx)
+    let e = dir.players.find(key(name)) else fail bad("No player called {name} has been here.")
+    return Who { name: e.name.copy(), uuid: e.uuid.copy(), player: 0 }
+}
+
+// --- teleport delays and cooldowns ---------------------------------------------------------------
+
+/// A teleport waiting out its delay, captured by the `warmup_done` task.
+@nbt
+pub struct Warmup {
+    pub who: u64 = 0
+    pub token: i64 = 0
+    pub x: f64 = 0.0
+    pub y: f64 = 0.0
+    pub z: f64 = 0.0
+    pub to: Place = Place()
+    pub note: String = ""
+}
+
+/// Sends a player to `to`: at once, or after the configured delay if they stand still. Fails if
+/// their cooldown hasn't run out. calcentials.teleport.bypass skips both.
+fn go(ctx: RegionCtx, p: Player, to: Place, note: String) -> Text ! Text {
+    let cfg = try Config.get(ctx)
+    var live = try EssLive.of(ctx, p)
+    let now = try now_millis(ctx)
+    let limited = cfg.teleport_delay_seconds > 0 or cfg.teleport_cooldown_seconds > 0
+    let bypass = limited and (try PermTeleportBypass.check(ctx, p))
+    if limited and not bypass and cfg.teleport_cooldown_seconds > 0 {
+        let ready = live.last_teleport + i64(cfg.teleport_cooldown_seconds) * 1000
+        if now < ready {
+            fail bad("Wait {span(ready - now)} before you teleport again.")
+        }
+    }
+    if bypass or cfg.teleport_delay_seconds <= 0 {
+        try teleport(ctx, p, to)
+        live.last_teleport = now
+        live.warmup = 0
+        try live.put(ctx, p)
+        return good(note)
+    }
+    let here = try ctx.player_location(p)
+    live.warmup = now
+    try live.put(ctx, p)
+    let job = Warmup { who: p.raw, token: now, x: here.x, y: here.y, z: here.z, to: to.copy(), note: note.copy() }
+    let ticks = u32.wrap(cfg.teleport_delay_seconds * 20)
+    _ = try WarmupDone.after(ctx, TaskOn.Player(p), ticks, 0, to_bytes(job.to_nbt()))
+    return Text.parse("<gold>Teleporting in <white>{cfg.teleport_delay_seconds}s<gold>. Don't move.")
+}
+
+/// The end of a teleport delay: teleports the player if they stood still and nothing replaced it.
+@task
+pub fn warmup_done(ctx: RegionCtx, captures: List<u8>) ! AbiError {
+    let job = match Warmup.from_nbt(try from_bytes(captures)) {
+        ok(j) => j,
+        err(_) => return,
+    }
+    let p = Player { raw: job.who }
+    if not (try ctx.player_online(p)) {
+        return
+    }
+    var live = try EssLive.of(ctx, p)
+    if live.warmup != job.token {
+        return
+    }
+    live.warmup = 0
+    let here = try ctx.player_location(p)
+    let dx = here.x - job.x
+    let dy = here.y - job.y
+    let dz = here.z - job.z
+    if dx * dx + dy * dy + dz * dz > 0.25 {
+        try live.put(ctx, p)
+        try tell(ctx, p, bad(String("Teleport cancelled because you moved.")))
+        return
+    }
+    try teleport(ctx, p, job.to.copy())
+    live.last_teleport = try now_millis(ctx)
+    try live.put(ctx, p)
+    try tell(ctx, p, good(job.note.copy()))
+}
+
 // --- homes ---------------------------------------------------------------------------------------
 
 /// `/sethome [name]`: sets a home where you stand.
@@ -362,8 +998,7 @@ pub fn home(ctx: RegionCtx, src: Source, name: String = "home") -> Text ! Text {
         }
         fail bad("No home called {k}. Your homes: {names_of(data.homes)}")
     }
-    try teleport(ctx, p, at)
-    return good("Teleporting to <white>{k}<green>.")
+    return try go(ctx, p, at, "Teleporting to <white>{k}<green>.")
 }
 
 /// `/delhome <name>`: deletes a home.
@@ -410,8 +1045,7 @@ pub fn warp(ctx: RegionCtx, src: Source, name: String) -> Text ! Text {
     let server = try ServerData.of(ctx)
     let k = key(name)
     let at = server.warps.find(k.copy()) else fail bad("No warp called {k}. Try /warps.")
-    try teleport(ctx, p, at)
-    return good("Warping to <white>{k}<green>.")
+    return try go(ctx, p, at, "Warping to <white>{k}<green>.")
 }
 
 /// `/delwarp <name>`: deletes a warp.
@@ -455,8 +1089,7 @@ pub fn spawn(ctx: RegionCtx, src: Source) -> Text ! Text {
     let p = try me(src)
     let server = try ServerData.of(ctx)
     let at = server.spawn else fail bad(String("No spawn is set. An admin can set one with /setspawn."))
-    try teleport(ctx, p, at)
-    return good(String("Teleporting to spawn."))
+    return try go(ctx, p, at, String("Teleporting to spawn."))
 }
 
 /// `/back`: returns you to where you were before your last teleport, or where you died.
@@ -465,8 +1098,7 @@ pub fn back(ctx: RegionCtx, src: Source) -> Text ! Text {
     let p = try me(src)
     let data = try EssData.of(ctx, p)
     let at = data.back else fail bad(String("There's nowhere to go back to."))
-    try teleport(ctx, p, at)
-    return good(String("Going back."))
+    return try go(ctx, p, at, String("Going back."))
 }
 
 // --- teleport requests ---------------------------------------------------------------------------
@@ -477,12 +1109,29 @@ pub struct TpaAsk {
     pub to: u64 = 0
     pub from: u64 = 0
     pub from_name: String = ""
+    pub from_uuid: String = ""
     pub here: bool = false
     pub until: i64 = 0
 }
 
 fn on_tpa_ask(ctx: RegionCtx, m: TpaAsk) ! AbiError {
     let target = Player { raw: m.to }
+    let data = try EssData.of(ctx, target)
+    let target_name = try ctx.player_name(target)
+    if data.tpa_off {
+        try notify_from(ctx, m.from, "<red>{target_name} isn't taking teleport requests.")
+        return
+    }
+    // A player who ignores the sender never hears of it.
+    if ignores(try Moderation.of(ctx), uuid_key(try ctx.player_uuid(target)), m.from_uuid.copy()) {
+        return
+    }
+    if data.tpa_auto {
+        try notify_from(ctx, m.from, "<green>{target_name} accepted your request.")
+        let line = try accept(ctx, target, m.from, m.from_name.copy(), m.here)
+        try tell(ctx, target, good(line))
+        return
+    }
     var live = try EssLive.of(ctx, target)
     live.tpa_from = m.from
     live.tpa_from_name = m.from_name.copy()
@@ -504,10 +1153,11 @@ pub struct TpaPull {
 
 fn on_tpa_pull(ctx: RegionCtx, m: TpaPull) ! AbiError {
     let at = try place_of(ctx, Player { raw: m.host })
-    try TpaGo { who: m.guest, to: at, note: String("Teleporting.") }.send(ctx, to_player(Player { raw: m.guest }), now_only())
+    let name = try ctx.player_name(Player { raw: m.host })
+    try TpaGo { who: m.guest, to: at, note: "Teleporting to <white>{name}<green>." }.send(ctx, to_player(Player { raw: m.guest }), now_only())
 }
 
-/// Teleports a player in this region to a place.
+/// Teleports a player in this region to a place, with their delay and cooldown.
 @message(region: "on_tpa_go")
 pub struct TpaGo {
     pub who: u64 = 0
@@ -517,33 +1167,90 @@ pub struct TpaGo {
 
 fn on_tpa_go(ctx: RegionCtx, m: TpaGo) ! AbiError {
     let p = Player { raw: m.who }
-    try teleport(ctx, p, m.to.copy())
-    try tell(ctx, p, good(m.note.copy()))
+    let line = match go(ctx, p, m.to.copy(), m.note.copy()) {
+        ok(t) => t,
+        err(t) => t,
+    }
+    try tell(ctx, p, line)
 }
 
-fn ask(ctx: RegionCtx, src: Source, target: Player, here: bool) -> Text ! Text {
+/// The sender of a request took it back.
+@message(region: "on_tpa_cancel")
+pub struct TpaCancel {
+    pub to: u64 = 0
+    pub from: u64 = 0
+    pub from_name: String = ""
+}
+
+fn on_tpa_cancel(ctx: RegionCtx, m: TpaCancel) ! AbiError {
+    let p = Player { raw: m.to }
+    var live = try EssLive.of(ctx, p)
+    if live.tpa_from != m.from {
+        return
+    }
+    live.tpa_from = 0
+    try live.put(ctx, p)
+    try tell(ctx, p, Text.parse("<gray>{m.from_name} cancelled their teleport request."))
+}
+
+/// Carries out an accepted request from `from` to `p`, and returns what to tell `p`.
+fn accept(ctx: RegionCtx, p: Player, from: u64, from_name: String, here: bool) -> String ! AbiError {
+    if here {
+        // They asked us over: send us to where they are.
+        try TpaPull { host: from, guest: p.raw }.send(ctx, to_player(Player { raw: from }), now_only())
+        return "Teleporting to <white>{from_name}<green>."
+    }
+    // They asked to come here.
+    let me_name = try ctx.player_name(p)
+    try TpaGo { who: from, to: try place_of(ctx, p), note: "Teleporting to <white>{me_name}<green>." }.send(ctx, to_player(Player { raw: from }), now_only())
+    return "Accepted <white>{from_name}<green>'s request."
+}
+
+fn ask(ctx: RegionCtx, p: Player, target: Player, here: bool) ! AbiError {
+    let cfg = try Config.get(ctx)
+    let until = (try now_millis(ctx)) + i64(cfg.tpa_timeout_seconds) * 1000
+    let name = try ctx.player_name(p)
+    let uuid = uuid_key(try ctx.player_uuid(p))
+    try TpaAsk { to: target.raw, from: p.raw, from_name: name, from_uuid: uuid, here: here, until: until }.send(ctx, to_player(target), now_only())
+}
+
+fn ask_one(ctx: RegionCtx, src: Source, target: Player, here: bool) -> Text ! Text {
     let p = try me(src)
     if target.raw == p.raw {
         fail bad(String("You can't send yourself a request."))
     }
-    let cfg = try Config.get(ctx)
-    let until = (try now_millis(ctx)) + i64(cfg.tpa_timeout_seconds) * 1000
-    let name = try ctx.player_name(p)
-    try TpaAsk { to: target.raw, from: p.raw, from_name: name, here: here, until: until }.send(ctx, to_player(target), now_only())
+    try ask(ctx, p, target, here)
+    var live = try EssLive.of(ctx, p)
+    live.tpa_sent_to = target.raw
+    try live.put(ctx, p)
     let other = try ctx.player_name(target)
-    return good("Request sent to <white>{other}<green>.")
+    return good("Request sent to <white>{other}<green>. Cancel it with /tpacancel.")
 }
 
 /// `/tpa <player>`: asks to teleport to a player.
 @command("tpa", requires: "calcentials.tpa")
 pub fn tpa(ctx: RegionCtx, src: Source, target: Player) -> Text ! Text {
-    return try ask(ctx, src, target, false)
+    return try ask_one(ctx, src, target, false)
 }
 
 /// `/tpahere <player>`: asks a player to teleport to you.
 @command("tpahere", requires: "calcentials.tpa")
 pub fn tpahere(ctx: RegionCtx, src: Source, target: Player) -> Text ! Text {
-    return try ask(ctx, src, target, true)
+    return try ask_one(ctx, src, target, true)
+}
+
+/// `/tpaall`: asks every online player to teleport to you.
+@command("tpaall", requires: "calcentials.tpaall")
+pub fn tpaall(ctx: RegionCtx, src: Source) -> Text ! Text {
+    let p = try me(src)
+    var n = 0
+    for info in try ctx.server_players() {
+        if info.player != p.raw {
+            try ask(ctx, p, Player { raw: info.player }, true)
+            n += 1
+        }
+    }
+    return good("Asked {players(n)} to teleport to you.")
 }
 
 /// `/tpaccept`: accepts your open teleport request.
@@ -554,20 +1261,12 @@ pub fn tpaccept(ctx: RegionCtx, src: Source) -> Text ! Text {
     if live.tpa_from == 0 or (try now_millis(ctx)) > live.tpa_until {
         fail bad(String("You have no open teleport request."))
     }
-    let from = Player { raw: live.tpa_from }
+    let from = live.tpa_from
     let name = live.tpa_from_name.copy()
     let here = live.tpa_here
     live.tpa_from = 0
     try live.put(ctx, p)
-    if here {
-        // They asked us over: send us to where they are.
-        try TpaPull { host: from.raw, guest: p.raw }.send(ctx, to_player(from), now_only())
-        return good("Teleporting to <white>{name}<green>.")
-    }
-    // They asked to come here.
-    let me_name = try ctx.player_name(p)
-    try TpaGo { who: from.raw, to: try place_of(ctx, p), note: "Teleporting to {me_name}." }.send(ctx, to_player(from), now_only())
-    return good("Accepted <white>{name}<green>'s request.")
+    return good(try accept(ctx, p, from, name, here))
 }
 
 /// `/tpdeny`: turns down your open teleport request.
@@ -579,13 +1278,101 @@ pub fn tpdeny(ctx: RegionCtx, src: Source) -> Text ! Text {
         fail bad(String("You have no open teleport request."))
     }
     let name = live.tpa_from_name.copy()
+    let from = live.tpa_from
     live.tpa_from = 0
     try live.put(ctx, p)
+    let me_name = try ctx.player_name(p)
+    try notify_from(ctx, from, "<red>{me_name} turned down your teleport request.")
     return Text.parse("<gray>Denied {name}'s request.")
 }
 
+/// `/tpacancel`: takes back the last teleport request you sent.
+@command("tpacancel", requires: "calcentials.tpa")
+pub fn tpacancel(ctx: RegionCtx, src: Source) -> Text ! Text {
+    let p = try me(src)
+    var live = try EssLive.of(ctx, p)
+    if live.tpa_sent_to == 0 {
+        fail bad(String("You have no request to cancel."))
+    }
+    let to = live.tpa_sent_to
+    live.tpa_sent_to = 0
+    try live.put(ctx, p)
+    let name = try ctx.player_name(p)
+    try TpaCancel { to: to, from: p.raw, from_name: name }.send(ctx, to_player(Player { raw: to }), now_only())
+    return good(String("Request cancelled."))
+}
+
+/// `/tptoggle`: turns teleport requests to you off, or back on.
+@command("tptoggle", requires: "calcentials.tpa")
+pub fn tptoggle(ctx: RegionCtx, src: Source) -> Text ! Text {
+    let p = try me(src)
+    var data = try EssData.of(ctx, p)
+    data.tpa_off = not data.tpa_off
+    try data.put(ctx, p)
+    return good(if data.tpa_off { String("Teleport requests are off.") } else { String("Teleport requests are on.") })
+}
+
+/// `/tpauto`: accepts teleport requests to you without asking, or stops.
+@command("tpauto", requires: "calcentials.tpa")
+pub fn tpauto(ctx: RegionCtx, src: Source) -> Text ! Text {
+    let p = try me(src)
+    var data = try EssData.of(ctx, p)
+    data.tpa_auto = not data.tpa_auto
+    try data.put(ctx, p)
+    return good(if data.tpa_auto { String("You now accept teleport requests automatically.") } else { String("You now accept teleport requests yourself.") })
+}
+
+// --- random teleport -----------------------------------------------------------------------------
+
+/// `/tpr`: teleports you to a random safe place in your world, within `tpr_radius` of its middle.
+@command("tpr", requires: "calcentials.tpr", aliases: "rtp,wild")
+pub fn tpr(ctx: RegionCtx, src: Source) -> Text ! Text {
+    let p = try me(src)
+    let cfg = try Config.get(ctx)
+    var data = try EssData.of(ctx, p)
+    let now = try now_millis(ctx)
+    if cfg.tpr_cooldown_seconds > 0 and not (try PermTeleportBypass.check(ctx, p)) {
+        let ready = data.tpr_used + i64(cfg.tpr_cooldown_seconds) * 1000
+        if now < ready {
+            fail bad("You can use /tpr again in {span(ready - now)}.")
+        }
+    }
+    let here = try ctx.player_location(p)
+    let world = World { raw: here.world }
+    let world_name = try ctx.world_name(world)
+    if world_name.contains("nether") {
+        fail bad(String("You can't use /tpr in the Nether."))
+    }
+    let radius = if cfg.tpr_radius < 16 { 16i64 } else { i64(cfg.tpr_radius) }
+    let width = u64.wrap(radius * 2)
+    var tries = 0
+    while tries < 8 {
+        tries += 1
+        let x = i32.wrap(i64.wrap(try random_below(ctx, width)) - radius)
+        let z = i32.wrap(i64.wrap(try random_below(ctx, width)) - radius)
+        let y = match ctx.world_top_y(world, x, z, HEIGHTMAP_MOTION_BLOCKING) {
+            ok(v) => v,
+            err(_) => continue,
+        }
+        let ground = match ctx.block_get(world, BlockPos { x: x, y: y - 1, z: z }) {
+            ok(s) => s,
+            err(_) => continue,
+        }
+        let ground_name = try ctx.block_state_name(ground)
+        if ground_name.contains("water") or ground_name.contains("lava") or ground_name.contains("fire") {
+            continue
+        }
+        data.tpr_used = now
+        try data.put(ctx, p)
+        let to = Place { world: world_name, x: f64(x) + 0.5, y: f64(y), z: f64(z) + 0.5, yaw: here.yaw, pitch: here.pitch }
+        return try go(ctx, p, to, "Teleporting to <white>{x}, {z}<green>.")
+    }
+    fail bad(String("Couldn't find a safe place. Try again."))
+}
+
 // --- /r for vanilla's private messages -----------------------------------------------------------
-// Vanilla already has /msg, /tell and /w. Calcentials watches those commands so /r knows who to answer.
+// Vanilla already has /msg, /tell and /w. Calcentials watches those commands so /r knows who to
+// answer, and so mutes, /ignore, /msgtoggle and social spy apply to them.
 
 /// Who a player last messaged or heard from, set in the other player's region.
 @message(region: "on_reply_link")
@@ -613,8 +1400,50 @@ fn is_whisper(word: String) -> bool {
     return w == "msg" or w == "tell" or w == "w"
 }
 
-/// When a player runs /msg, /tell or /w to one player by name, both sides can /r the other.
-@on("command_preprocess", priority: Priority.Observe)
+/// Why `p` can't send `target` a private message, or "" if they can. "-" means drop it quietly:
+/// the target ignores them.
+fn whisper_block(ctx: RegionCtx, mods: Moderation, p: Player, target: Player) -> String ! AbiError {
+    let mine = uuid_key(try ctx.player_uuid(p))
+    if let why = muted(mods, mine.copy(), try now_millis(ctx)) {
+        return "You're muted{why}."
+    }
+    let theirs = uuid_key(try ctx.player_uuid(target))
+    if mods.no_msg.contains(theirs) {
+        let name = try ctx.player_name(target)
+        return "{name} isn't taking private messages."
+    }
+    if ignores(mods, theirs, mine) {
+        return String("-")
+    }
+    return String()
+}
+
+/// Shows a private message to everyone with calcentials.socialspy.
+fn spy(ctx: RegionCtx, from: String, to: String, text: String) ! AbiError {
+    let line = "<dark_gray>[Spy] <gray>{from} → {to}: {plain(text)}"
+    try ctx.server_broadcast(try Text.parse(line).component(ctx), String(PermSocialSpy.node()))
+}
+
+/// A command's name as typed, in lower case and without a namespace such as `minecraft:`.
+fn command_name(word: String) -> String {
+    let parts = key(word).split(":")
+    return parts[parts.len() - 1].copy()
+}
+
+/// Whether a jailed player may run the command `name`.
+fn jail_allows(cfg: Config, name: String) -> bool {
+    for c in cfg.jail_allowed_commands {
+        if command_name(c.copy()) == name {
+            return true
+        }
+    }
+    return false
+}
+
+/// Before a player's command: a jailed player can only run `jail_allowed_commands`. When a player
+/// runs /msg, /tell or /w to one player by name: blocks it if they're muted, the target turned
+/// messages off or ignores them, and otherwise lets both sides /r the other.
+@on("command_preprocess")
 pub fn on_command(ctx: RegionCtx, e: Event) ! AbiError {
     if try ctx.event_cancelled() {
         return
@@ -626,6 +1455,18 @@ pub fn on_command(ctx: RegionCtx, e: Event) ! AbiError {
         err(_) => return,
     }
     let words = line.trim().split(" ")
+    if words.is_empty() {
+        return
+    }
+    let mods = try Moderation.of(ctx)
+    if not mods.jailed.is_empty() and mods.jailed.contains(uuid_key(try ctx.player_uuid(p))) {
+        let name = command_name(words[0].copy())
+        if not jail_allows(try Config.get(ctx), name.copy()) {
+            try Event.cancel(ctx, true)
+            try tell(ctx, p, bad("You can't use /{name} in jail."))
+            return
+        }
+    }
     if words.len() < 3 or not is_whisper(key(words[0].copy())) {
         return
     }
@@ -636,8 +1477,21 @@ pub fn on_command(ctx: RegionCtx, e: Event) ! AbiError {
     if target.raw == p.raw {
         return
     }
+    let why = try whisper_block(ctx, mods, p, target)
+    if not why.is_empty() {
+        try Event.cancel(ctx, true)
+        if why != "-" {
+            try tell(ctx, p, bad(why))
+        }
+        return
+    }
     try link_reply(ctx, p, target.raw)
     try ReplyLink { to: target.raw, from: p.raw }.send(ctx, to_player(target), now_only())
+    var text = List<String>()
+    for i in 2..words.len() {
+        text.push(words[i].copy())
+    }
+    try spy(ctx, try ctx.player_name(p), try ctx.player_name(target), text.join(" "))
 }
 
 /// A reply, delivered to the recipient's region in vanilla's whisper style.
@@ -651,7 +1505,7 @@ pub struct PrivateMsg {
 
 fn on_private(ctx: RegionCtx, m: PrivateMsg) ! AbiError {
     let target = Player { raw: m.to }
-    try tell(ctx, target, Text.parse("<gray><italic>{m.from_name} whispers to you: {Text.plain(m.text).markup}"))
+    try tell(ctx, target, Text.parse("<gray><italic>{m.from_name} whispers to you: {plain(m.text)}"))
     try link_reply(ctx, target, m.from)
 }
 
@@ -668,12 +1522,195 @@ pub fn reply_to(ctx: RegionCtx, src: Source, text: Greedy) -> Text ! Text {
         fail bad(String("They're offline."))
     }
     let name = try ctx.player_name(p)
-    try PrivateMsg { to: target.raw, from: p.raw, from_name: name, text: text.text.copy() }.send(ctx, to_player(target), now_only())
     let other = try ctx.player_name(target)
-    return Text.parse("<gray><italic>You whisper to {other}: {Text.plain(text.text).markup}")
+    let why = try whisper_block(ctx, try Moderation.of(ctx), p, target)
+    if not why.is_empty() and why != "-" {
+        fail bad(why)
+    }
+    if why.is_empty() {
+        try PrivateMsg { to: target.raw, from: p.raw, from_name: name.copy(), text: text.text.copy() }.send(ctx, to_player(target), now_only())
+        try spy(ctx, name, other.copy(), text.text.copy())
+    }
+    return Text.parse("<gray><italic>You whisper to {other}: {plain(text.text)}")
 }
 
-// --- heal and feed (the console runs these too) --------------------------------------------------
+// --- mail ----------------------------------------------------------------------------------------
+// Mail lives in one server record, written in the global phase, so it reaches players who are
+// offline and two senders never race.
+
+/// How many letters a mailbox holds.
+const MAILBOX_SIZE: usize = 50
+
+/// The letters in `uuid`'s mailbox.
+fn letters(box: Mailboxes, uuid: String) -> List<String> {
+    if let items = box.boxes.find(uuid) {
+        return items.copy()
+    }
+    return List<String>()
+}
+
+/// Adds a letter to `uuid`'s mailbox, unless it's full.
+fn post(box: mut Mailboxes, uuid: own String, letter: own String) -> bool {
+    var items = letters(box, uuid.copy())
+    if items.len() >= MAILBOX_SIZE {
+        return false
+    }
+    items.push(letter)
+    box.boxes.insert(uuid, items)
+    return true
+}
+
+/// `/mail [read|send|clear|sendall] [player] [message]`: reads your mail, sends a letter to any
+/// player who has been here, clears your mail, or mails everyone.
+@command("mail", requires: "calcentials.mail")
+pub fn mail(ctx: GlobalCtx, src: Source, action: String?, rest: Greedy?) -> Text ! Text {
+    let p = try me(src)
+    let mine = uuid_key(try ctx.player_uuid(p))
+    let name = try ctx.player_name(p)
+    let act = if let a = action { key(a) } else { String("read") }
+    // The rest of the line: a player and a message, a letter number, or a message for everyone.
+    let words = if let r = rest { r.text.trim().split(" ") } else { List<String>() }
+    let target = if words.is_empty() { String() } else { words[0].copy() }
+    var tail = List<String>()
+    for i in 1..words.len() {
+        tail.push(words[i].copy())
+    }
+    let body = tail.join(" ")
+    var box = try Mailboxes.of(ctx)
+    if act == "read" {
+        let items = letters(box, mine)
+        if items.is_empty() {
+            return Text.parse(String("<gray>You have no mail."))
+        }
+        var out = "<gold>Mail ({items.len()}):"
+        for i in 0..items.len() {
+            out.push_str("\n<gold>{i + 1}. <white>{plain(items[i])}")
+        }
+        out.push_str("\n<gray>Clear it with /mail clear.")
+        return Text.parse(out)
+    }
+    if act == "clear" {
+        if target.is_empty() {
+            _ = box.boxes.remove(mine)
+            try box.put(ctx)
+            return good(String("Mail cleared."))
+        }
+        let n = i32.parse(target.copy()) else fail bad(String("Give the number of a letter, or nothing to clear them all."))
+        let all = letters(box, mine.copy())
+        let at = usize.try_from(n - 1) ?? all.len()
+        if at >= all.len() {
+            fail bad("You have no letter {n}.")
+        }
+        var items = List<String>()
+        for i in 0..all.len() {
+            if i != at {
+                items.push(all[i].copy())
+            }
+        }
+        if items.is_empty() {
+            _ = box.boxes.remove(mine)
+        } else {
+            box.boxes.insert(mine, items)
+        }
+        try box.put(ctx)
+        return good("Letter {n} deleted.")
+    }
+    if act == "send" {
+        if target.is_empty() or body.is_empty() {
+            fail bad(String("Use /mail send <player> <message>."))
+        }
+        let mods = try Moderation.of(ctx)
+        if let why = muted(mods, mine.copy(), try now_millis(ctx)) {
+            fail bad("You're muted{why}.")
+        }
+        let to = try who(ctx, target)
+        // A player who ignores the sender never gets it, but the sender isn't told.
+        if not ignores(mods, to.uuid.copy(), mine) {
+            if not post(mut box, to.uuid.copy(), "{name}: {body}") {
+                fail bad("{to.name}'s mailbox is full.")
+            }
+            try box.put(ctx)
+            try notify(ctx, to.player, "<gold>New mail from <white>{name}<gold>. Read it with /mail read.")
+        }
+        return good("Mail sent to <white>{to.name}<green>.")
+    }
+    if act == "sendall" {
+        if not (try PermMailAll.check(ctx, p)) {
+            fail bad(String("You can't mail everyone."))
+        }
+        let all = if body.is_empty() { target.copy() } else { "{target} {body}" }
+        if all.is_empty() {
+            fail bad(String("Use /mail sendall <message>."))
+        }
+        let dir = try Directory.of(ctx)
+        var n = 0
+        for (_, e) in dir.players {
+            if post(mut box, e.uuid.copy(), "{name}: {all}") {
+                n += 1
+            }
+        }
+        try box.put(ctx)
+        return good("Mail sent to {players(n)}.")
+    }
+    fail bad(String("Use /mail read, /mail send <player> <message> or /mail clear [number]."))
+}
+
+// --- ignoring, messages off, help from staff, rules ----------------------------------------------
+
+/// `/ignore <player>`: stops a player's private messages, replies, mail and teleport requests
+/// reaching you, or lets them through again. Public chat can't be hidden: Calcite keeps signed
+/// chat as it was sent.
+@command("ignore", requires: "calcentials.ignore", aliases: "unignore")
+pub fn ignore(ctx: GlobalCtx, src: Source, target: String) -> Text ! Text {
+    let p = try me(src)
+    let mine = uuid_key(try ctx.player_uuid(p))
+    let them = try who(ctx, target)
+    if them.uuid == mine {
+        fail bad(String("You can't ignore yourself."))
+    }
+    var mods = try Moderation.of(ctx)
+    let (list, now_on) = toggled(ignore_list(mods, mine.copy()), them.uuid.copy())
+    if list.is_empty() {
+        _ = mods.ignores.remove(mine)
+    } else {
+        mods.ignores.insert(mine, list)
+    }
+    try mods.put(ctx)
+    return good(if now_on { "You're ignoring <white>{them.name}<green>." } else { "You're no longer ignoring <white>{them.name}<green>." })
+}
+
+/// `/msgtoggle`: turns private messages to you off, or back on.
+@command("msgtoggle", requires: "calcentials.msgtoggle")
+pub fn msgtoggle(ctx: GlobalCtx, src: Source) -> Text ! Text {
+    let p = try me(src)
+    var mods = try Moderation.of(ctx)
+    let (list, off) = toggled(mods.no_msg.copy(), uuid_key(try ctx.player_uuid(p)))
+    mods.no_msg = list
+    try mods.put(ctx)
+    return good(if off { String("Private messages are off.") } else { String("Private messages are on.") })
+}
+
+/// `/helpop <message>`: sends a message to the staff online, everyone with
+/// calcentials.helpop.receive.
+@command("helpop", requires: "calcentials.helpop")
+pub fn helpop(ctx: GlobalCtx, src: Source, text: Greedy) -> Text ! Text {
+    let name = if let p = src.player() { try ctx.player_name(p) } else { String("Console") }
+    let line = "<dark_red>[HelpOp] <red>{name}: <white>{plain(text.text)}"
+    try ctx.server_broadcast(try Text.parse(line).component(ctx), String(PermHelpopReceive.node()))
+    return good(String("Sent to the staff."))
+}
+
+/// `/rules`: shows the server's rules. The console can run it too.
+@command("rules", requires: "calcentials.rules")
+pub fn rules(ctx: GlobalCtx) -> Text ! Text {
+    let cfg = try Config.get(ctx)
+    if cfg.rules.is_empty() {
+        return Text.parse(String("<gray>No rules are set."))
+    }
+    return Text.parse(cfg.rules.join("\n"))
+}
+
+// --- heal, feed, suicide, lightning (the console runs these too) ---------------------------------
 // These run vanilla commands as the console, so the plugin needs the `console` capability: add
 // `calcentials` to `trusted-plugins` in calcite.properties.
 
@@ -704,6 +1741,22 @@ pub fn feed(ctx: GlobalCtx, src: Source, target: Player?) -> Text ! Text {
     return good("Fed <white>{name}<green>.")
 }
 
+/// `/suicide`: kills you.
+@command("suicide", requires: "calcentials.suicide")
+pub fn suicide(ctx: GlobalCtx, src: Source) ! Text {
+    let p = try me(src)
+    let name = try ctx.player_name(p)
+    try ctx.command_run_console("kill {name}")
+}
+
+/// `/lightning <player>`: strikes a player with lightning.
+@command("lightning", requires: "calcentials.lightning", aliases: "smite")
+pub fn lightning(ctx: GlobalCtx, target: Player) -> Text ! Text {
+    let name = try ctx.player_name(target)
+    try ctx.command_run_console("execute at {name} run summon minecraft:lightning_bolt ~ ~ ~")
+    return good("Struck <white>{name}<green>.")
+}
+
 // --- broadcast, AFK, god, MOTD -------------------------------------------------------------------
 
 /// `/broadcast <message>`: sends a message to everyone. Markup in it is kept.
@@ -719,16 +1772,70 @@ fn announce(ctx: RegionCtx, markup: own String) ! AbiError {
     try ctx.server_broadcast(try Text.parse(markup).component(ctx), String())
 }
 
-/// `/afk`: marks you away, or back.
-@command("afk", requires: "calcentials.afk")
-pub fn afk(ctx: RegionCtx, src: Source) ! Text {
-    let p = try me(src)
+/// Marks `p` away or back, tells everyone, and tells the auto-AFK check.
+fn set_afk(ctx: RegionCtx, p: Player, away: bool, note: String) ! AbiError {
     var live = try EssLive.of(ctx, p)
-    live.afk = not live.afk
+    if live.afk == away {
+        return
+    }
+    live.afk = away
     try live.put(ctx, p)
     let name = try ctx.player_name(p)
-    let state = if live.afk { "is now AFK" } else { "is no longer AFK" }
-    try announce(ctx, "<gray>* {name} {state}.")
+    if away {
+        let why = if note.is_empty() { String("") } else { ": {plain(note)}" }
+        try announce(ctx, "<gray>* {name} is now AFK{why}")
+    } else {
+        try announce(ctx, "<gray>* {name} is no longer AFK.")
+    }
+    try AfkSync { player: p.raw, uuid: uuid_key(try ctx.player_uuid(p)), afk: away }.send(ctx, To.Global, now_only())
+}
+
+/// From the auto-AFK check: marks a player away or back.
+@message(region: "on_afk_set")
+pub struct AfkSet {
+    pub to: u64 = 0
+    pub afk: bool = false
+}
+
+fn on_afk_set(ctx: RegionCtx, m: AfkSet) ! AbiError {
+    let p = Player { raw: m.to }
+    if try ctx.player_online(p) {
+        try set_afk(ctx, p, m.afk, String())
+    }
+}
+
+/// To the auto-AFK check: a player went away or came back on their own.
+@message(global: "on_afk_sync")
+pub struct AfkSync {
+    pub player: u64 = 0
+    pub uuid: String = ""
+    pub afk: bool = false
+}
+
+fn on_afk_sync(ctx: GlobalCtx, m: AfkSync) ! AbiError {
+    var idle = try Idle.of(ctx)
+    var mark = idle.marks.get(m.uuid.copy()) ?? IdleMark { player: m.player }
+    mark.afk = m.afk
+    mark.since = try now_millis(ctx)
+    // Measure stillness from where they are now, so going AFK on the move doesn't end it at once.
+    for info in try ctx.server_players() {
+        if info.player == m.player {
+            mark.x = info.x
+            mark.y = info.y
+            mark.z = info.z
+        }
+    }
+    idle.marks.insert(m.uuid.copy(), mark)
+    try idle.put(ctx)
+}
+
+/// `/afk [message]`: marks you away, or back.
+@command("afk", requires: "calcentials.afk")
+pub fn afk(ctx: RegionCtx, src: Source, note: Greedy?) ! Text {
+    let p = try me(src)
+    let live = try EssLive.of(ctx, p)
+    let why = if let n = note { n.text.copy() } else { String() }
+    try set_afk(ctx, p, not live.afk, why)
 }
 
 /// `/god`: turns damage off for you, or back on. Lasts until you log out.
@@ -794,26 +1901,8 @@ fn kit_names(cfg: Config) -> List<String> {
     return out
 }
 
-/// `/kit <name>`: gives you a kit.
-@command("kit", requires: "calcentials.kit")
-pub fn kit(ctx: RegionCtx, src: Source, name: String) -> Text ! Text {
-    let p = try me(src)
-    let cfg = try Config.get(ctx)
-    let k = key(name)
-    let items = kit_items(cfg, k.copy())
-    if items.is_empty() {
-        fail bad("No kit called {k}. Try /kits.")
-    }
-    var data = try EssData.of(ctx, p)
-    let now = try now_millis(ctx)
-    if cfg.kit_cooldown_seconds > 0 {
-        if let last = data.kits_used.find(k.copy()) {
-            let ready = last + i64(cfg.kit_cooldown_seconds) * 1000
-            if now < ready {
-                fail bad("You can take {k} again in {(ready - now) / 60000 + 1} minutes.")
-            }
-        }
-    }
+/// Puts kit `k`'s items in free slots of `p`'s main inventory, or fails if there's no room.
+fn give_kit(ctx: RegionCtx, p: Player, items: List<KitItem>, k: String) ! Text {
     // One pass over the main inventory for the empty slots, then one write per item.
     let inv = try ctx.player_inventory(p)
     let size = try ctx.inventory_size(inv)
@@ -835,6 +1924,32 @@ pub fn kit(ctx: RegionCtx, src: Source, name: String) -> Text ! Text {
         let stack = try ctx.item_make(entry, items[i].count, [])
         try ctx.inventory_set(inv, free[i], stack)
     }
+}
+
+/// `/kit <name>`: gives you a kit.
+@command("kit", requires: "calcentials.kit")
+pub fn kit(ctx: RegionCtx, src: Source, name: String) -> Text ! Text {
+    let p = try me(src)
+    let cfg = try Config.get(ctx)
+    let k = key(name)
+    let items = kit_items(cfg, k.copy())
+    if items.is_empty() {
+        fail bad("No kit called {k}. Try /kits.")
+    }
+    if cfg.kit_permissions and not (try has_permission(ctx, p, "calcentials.kits.{k}")) {
+        fail bad("You can't use the {k} kit.")
+    }
+    var data = try EssData.of(ctx, p)
+    let now = try now_millis(ctx)
+    if cfg.kit_cooldown_seconds > 0 {
+        if let last = data.kits_used.find(k.copy()) {
+            let ready = last + i64(cfg.kit_cooldown_seconds) * 1000
+            if now < ready {
+                fail bad("You can take {k} again in {span(ready - now)}.")
+            }
+        }
+    }
+    try give_kit(ctx, p, items, k.copy())
     data.kits_used.insert(k.copy(), now)
     try data.put(ctx, p)
     return good("Here's your <white>{k}<green> kit.")
@@ -851,7 +1966,23 @@ pub fn kits(ctx: GlobalCtx) -> Text ! Text {
     return Text.parse("<gold>Kits: <white>{names.join(", ")}")
 }
 
-// --- /top and /ping ------------------------------------------------------------------------------
+/// `/showkit <name>`: lists what's in a kit.
+@command("showkit", requires: "calcentials.kit", aliases: "kitpreview")
+pub fn showkit(ctx: GlobalCtx, name: String) -> Text ! Text {
+    let cfg = try Config.get(ctx)
+    let k = key(name)
+    let items = kit_items(cfg, k.copy())
+    if items.is_empty() {
+        fail bad("No kit called {k}. Try /kits.")
+    }
+    var lines = List<String>()
+    for it in items {
+        lines.push("{it.count} × {it.item.replace("minecraft:", "")}")
+    }
+    return Text.parse("<gold>Kit {k}: <white>{lines.join(", ")}")
+}
+
+// --- information ---------------------------------------------------------------------------------
 
 /// `/top`: teleports you to the highest block above you.
 @command("top", requires: "calcentials.top")
@@ -865,6 +1996,75 @@ pub fn top(ctx: RegionCtx, src: Source) -> Text ! Text {
     return good(String("Up you go."))
 }
 
+/// Whether a block state is air, by its name, such as `minecraft:air` or `minecraft:cave_air`.
+fn is_air(name: String) -> bool {
+    return name == "minecraft:air" or name == "minecraft:cave_air" or name == "minecraft:void_air"
+}
+
+/// Whether the block at `pos` is air. Unloaded and out-of-world blocks are not.
+fn air_at(ctx: RegionCtx, world: World, pos: BlockPos) -> bool ! AbiError {
+    let state = match ctx.block_get(world, pos) {
+        ok(s) => s,
+        err(_) => return false,
+    }
+    return is_air(try ctx.block_state_name(state))
+}
+
+/// `/jump`: teleports you onto the block you're looking at, up to `jump_max_distance` away.
+@command("jump", requires: "calcentials.jump", aliases: "jumpto")
+pub fn jump(ctx: RegionCtx, src: Source) -> Text ! Text {
+    let p = try me(src)
+    let cfg = try Config.get(ctx)
+    let here = try ctx.player_location(p)
+    let world = World { raw: here.world }
+    // Minecraft's yaw is 0 facing south (+z) and grows clockwise; pitch is positive looking down.
+    let yaw = f64(here.yaw) * PI / 180.0
+    let pitch = f64(here.pitch) * PI / 180.0
+    let dx = -sin(yaw) * cos(pitch)
+    let dy = -sin(pitch)
+    let dz = cos(yaw) * cos(pitch)
+    let eye_y = here.y + 1.62
+    let reach = f64(if cfg.jump_max_distance < 1 { 1 } else { cfg.jump_max_distance })
+    // Step a quarter block at a time, reading each block once, until one isn't air.
+    var last = BlockPos { x: i32.saturate(here.x.floor()), y: i32.saturate(eye_y.floor()), z: i32.saturate(here.z.floor()) }
+    var last_state = u32.MAX
+    var last_air = true
+    var hit: BlockPos? = none
+    var t = 0.25
+    while t <= reach {
+        let pos = BlockPos { x: i32.saturate((here.x + dx * t).floor()), y: i32.saturate((eye_y + dy * t).floor()), z: i32.saturate((here.z + dz * t).floor()) }
+        t += 0.25
+        if pos.x == last.x and pos.y == last.y and pos.z == last.z {
+            continue
+        }
+        last = pos
+        let state = match ctx.block_get(world, pos) {
+            ok(s) => s,
+            err(_) => break,
+        }
+        if state != last_state {
+            last_state = state
+            last_air = is_air(try ctx.block_state_name(state))
+        }
+        if not last_air {
+            hit = some(pos)
+            break
+        }
+    }
+    let block = hit else fail bad("There's no block within {i64.saturate(reach)} blocks of where you're looking.")
+    // Land on top of it, climbing past anything above so there's room to stand.
+    var y = block.y + 1
+    while y <= block.y + 16 {
+        if (try air_at(ctx, world, BlockPos { x: block.x, y: y, z: block.z })) and (try air_at(ctx, world, BlockPos { x: block.x, y: y + 1, z: block.z })) {
+            let world_name = try ctx.world_name(world)
+            let to = Place { world: world_name, x: f64(block.x) + 0.5, y: f64(y), z: f64(block.z) + 0.5, yaw: here.yaw, pitch: here.pitch }
+            return try go(ctx, p, to, "Jumping to <white>{block.x}, {y}, {block.z}<green>.")
+        }
+        y += 1
+    }
+    fail bad(String("There's no room to stand there."))
+}
+
 /// `/ping`: shows your latency.
 @command("ping", requires: "calcentials.ping")
 pub fn ping(ctx: RegionCtx, src: Source) -> Text ! Text {
@@ -875,6 +2075,918 @@ pub fn ping(ctx: RegionCtx, src: Source) -> Text ! Text {
         }
     }
     return Text.parse(String("<gold>Pong!"))
+}
+
+/// Whether a player by that name is online.
+fn is_online(ctx: GlobalCtx, name: String) -> bool {
+    return match ctx.player_by_name(name) {
+        ok(_) => true,
+        err(_) => false,
+    }
+}
+
+/// How long someone has played, counting the visit they're on.
+fn played(e: PlayerEntry, online: bool, now: i64) -> i64 {
+    if online and e.last_join > 0 {
+        return e.played + (now - e.last_join)
+    }
+    return e.played
+}
+
+/// `/seen <player>`: when a player was last online.
+@command("seen", requires: "calcentials.seen")
+pub fn seen(ctx: GlobalCtx, name: String) -> Text ! Text {
+    let dir = try Directory.of(ctx)
+    let now = try now_millis(ctx)
+    let online = is_online(ctx, name.copy())
+    let e = dir.players.find(key(name)) else {
+        if online {
+            return Text.parse("<white>{name}<gold> is online now.")
+        }
+        fail bad("No player called {name} has been here.")
+    }
+    if online {
+        return Text.parse("<white>{e.name}<gold> has been online for <white>{span(now - e.last_join)}<gold>.")
+    }
+    return Text.parse("<white>{e.name}<gold> was last online <white>{span(now - e.last_quit)}<gold> ago.")
+}
+
+/// `/playtime [player]`: how long you, or another player, have played here.
+@command("playtime", requires: "calcentials.playtime")
+pub fn playtime(ctx: GlobalCtx, src: Source, name: String = "") -> Text ! Text {
+    let who_name = if name.is_empty() {
+        let p = src.player() else fail bad(String("Name a player when you run this from the console."))
+        try ctx.player_name(p)
+    } else {
+        name.copy()
+    }
+    let dir = try Directory.of(ctx)
+    let e = dir.players.find(key(who_name)) else fail bad("No player called {who_name} has been here.")
+    let online = is_online(ctx, who_name.copy())
+    return Text.parse("<white>{e.name}<gold> has played for <white>{span(played(e, online, try now_millis(ctx)))}<gold>.")
+}
+
+/// `/whois <player>`: what Calcentials knows about a player, with their balance, mute and jail.
+@command("whois", requires: "calcentials.whois")
+pub fn whois(ctx: GlobalCtx, name: String) -> Text ! Text {
+    let them = try who(ctx, name)
+    let cfg = try Config.get(ctx)
+    let now = try now_millis(ctx)
+    let dir = try Directory.of(ctx)
+    let bank = try Bank.of(ctx)
+    let mods = try Moderation.of(ctx)
+    var lines = List<String>()
+    lines.push("<gold>Whois <white>{them.name}")
+    lines.push("<gold>UUID: <white>{them.uuid}")
+    if let e = dir.players.find(key(them.name)) {
+        lines.push("<gold>First joined: <white>{span(now - e.first)}<gold> ago")
+        lines.push("<gold>Played: <white>{span(played(e, them.player != 0, now))}")
+        if them.player == 0 {
+            lines.push("<gold>Last online: <white>{span(now - e.last_quit)}<gold> ago")
+            if let at = e.place {
+                lines.push("<gold>Left at: <white>{i64.saturate(at.x.floor())}, {i64.saturate(at.y.floor())}, {i64.saturate(at.z.floor())} <gray>({at.world})")
+            }
+        }
+    }
+    if them.player != 0 {
+        for info in try ctx.server_players() {
+            if info.player == them.player {
+                lines.push("<gold>Online at: <white>{i64.saturate(info.x.floor())}, {i64.saturate(info.y.floor())}, {i64.saturate(info.z.floor())} <gray>(ping {info.ping_ms} ms, game mode {info.game_mode})")
+            }
+        }
+    }
+    lines.push("<gold>Balance: <white>{money(cfg, balance_of(cfg, bank, them.uuid.copy()))}")
+    if let why = muted(mods, them.uuid.copy(), now) {
+        lines.push("<gold>Muted: <white>yes{why}")
+    }
+    if let j = mods.jailed.find(them.uuid.copy()) {
+        lines.push("<gold>Jailed: <white>in {j.jail} {for_how_long(j.until, now, "until unjailed")}{because(j.reason)}")
+    }
+    return Text.parse(lines.join("\n"))
+}
+
+/// `/near [radius]`: the players near you, nearest first.
+@command("near", requires: "calcentials.near")
+pub fn near(ctx: RegionCtx, src: Source, radius: i32 = 200) -> Text ! Text {
+    let p = try me(src)
+    let here = try ctx.player_location(p)
+    let r = f64(if radius < 1 { 1 } else if radius > 1000 { 1000 } else { radius })
+    var found = List<(f64, String)>()
+    for info in try ctx.server_players() {
+        if info.player == p.raw or info.world != here.world {
+            continue
+        }
+        let dx = info.x - here.x
+        let dy = info.y - here.y
+        let dz = info.z - here.z
+        let d = (dx * dx + dy * dy + dz * dz).sqrt()
+        if d <= r {
+            found.push((d, info_name(info)))
+        }
+    }
+    if found.is_empty() {
+        return Text.parse("<gray>No one within {i64.saturate(r)} blocks.")
+    }
+    found.sort_by(|a, b| a.0.total_cmp(b.0))
+    var names = List<String>()
+    for (d, n) in found {
+        names.push("{n} <gray>({i64.saturate(d.floor())}m)<white>")
+    }
+    return Text.parse("<gold>Nearby: <white>{names.join(", ")}")
+}
+
+/// `/getpos`: where you are.
+@command("getpos", requires: "calcentials.getpos", aliases: "coords,whereami")
+pub fn getpos(ctx: RegionCtx, src: Source) -> Text ! Text {
+    let p = try me(src)
+    let here = try ctx.player_location(p)
+    let world = try ctx.world_name(World { raw: here.world })
+    let x = i64.saturate(here.x.floor())
+    let y = i64.saturate(here.y.floor())
+    let z = i64.saturate(here.z.floor())
+    return Text.parse("<gold>You're at <white>{x}, {y}, {z}<gold> in <white>{world}<gold>.")
+}
+
+/// `/compass`: which way you're facing.
+@command("compass", requires: "calcentials.compass")
+pub fn compass(ctx: RegionCtx, src: Source) -> Text ! Text {
+    let p = try me(src)
+    let here = try ctx.player_location(p)
+    // Minecraft's yaw is 0 facing south and grows clockwise: 90 west, 180 north, 270 east.
+    var yaw = f64(here.yaw)
+    while yaw < 0.0 {
+        yaw += 360.0
+    }
+    while yaw >= 360.0 {
+        yaw -= 360.0
+    }
+    let names = ["south", "south-west", "west", "north-west", "north", "north-east", "east", "south-east"]
+    let i = (usize.try_from(i64.saturate(((yaw + 22.5) / 45.0).floor())) ?? 0) % 8
+    return Text.parse("<gold>You're facing <white>{names[i]}<gold>.")
+}
+
+/// `/depth`: how far above or below sea level you are.
+@command("depth", requires: "calcentials.depth")
+pub fn depth(ctx: RegionCtx, src: Source) -> Text ! Text {
+    let p = try me(src)
+    let here = try ctx.player_location(p)
+    let d = i64.saturate(here.y.floor()) - 63
+    let n = if d < 0 { -d } else { d }
+    let blocks = if n == 1 { "block" } else { "blocks" }
+    if d > 0 {
+        return Text.parse("<gold>You're <white>{n}<gold> {blocks} above sea level.")
+    }
+    if d < 0 {
+        return Text.parse("<gold>You're <white>{n}<gold> {blocks} below sea level.")
+    }
+    return Text.parse(String("<gold>You're at sea level."))
+}
+
+// --- moderation ----------------------------------------------------------------------------------
+
+/// `/mute <player> [time] [reason]`: stops a player chatting, messaging and mailing, for a time
+/// such as `10m`, `2h` or `1d`, or until /unmute.
+@command("mute", requires: "calcentials.mute")
+pub fn mute(ctx: GlobalCtx, target: String, time: String?, reason: Greedy?) -> Text ! Text {
+    let them = try who(ctx, target)
+    let now = try now_millis(ctx)
+    let (until, why) = time_and_reason(now, time, reason)
+    var mods = try Moderation.of(ctx)
+    mods.mutes.insert(them.uuid.copy(), MuteEntry { until: until, reason: why.copy() })
+    try mods.put(ctx)
+    let how_long = for_how_long(until, now, "until unmuted")
+    try notify(ctx, them.player, "<red>You've been muted {how_long}{because(why)}")
+    return good("Muted <white>{them.name}<green> {how_long}.")
+}
+
+/// `/unmute <player>`: lifts a mute.
+@command("unmute", requires: "calcentials.mute")
+pub fn unmute(ctx: GlobalCtx, target: String) -> Text ! Text {
+    let them = try who(ctx, target)
+    var mods = try Moderation.of(ctx)
+    if mods.mutes.remove(them.uuid.copy()) == none {
+        fail bad("{them.name} isn't muted.")
+    }
+    try mods.put(ctx)
+    try notify(ctx, them.player, String("<green>You can talk again."))
+    return good("Unmuted <white>{them.name}<green>.")
+}
+
+/// `/tempban <player> <time> [reason]`: bans a player with vanilla's ban list and lifts the ban
+/// when the time, such as `30m`, `12h` or `7d`, runs out. Vanilla's /pardon lifts it early.
+@command("tempban", requires: "calcentials.tempban")
+pub fn tempban(ctx: GlobalCtx, target: String, time: String, reason: Greedy?) -> Text ! Text {
+    let ms = parse_span(time.copy()) else fail bad(String("Give a time such as 30m, 12h or 7d."))
+    let them = try who(ctx, target)
+    let why = if let r = reason { r.text.copy() } else { "Banned for {span(ms)}." }
+    try ctx.command_run_console("ban {them.name} {why}")
+    var mods = try Moderation.of(ctx)
+    mods.bans.insert(key(them.name), (try now_millis(ctx)) + ms)
+    try mods.put(ctx)
+    return good("Banned <white>{them.name}<green> for {span(ms)}.")
+}
+
+/// `/kickall [reason]`: kicks every player but you.
+@command("kickall", requires: "calcentials.kickall")
+pub fn kickall(ctx: GlobalCtx, src: Source, reason: Greedy?) -> Text ! Text {
+    let mine = if let p = src.player() { p.raw } else { 0u64 }
+    let why = if let r = reason { r.text.copy() } else { String("Everyone was kicked.") }
+    var n = 0
+    for info in try ctx.server_players() {
+        if info.player != mine {
+            try ctx.command_run_console("kick {info_name(info)} {why}")
+            n += 1
+        }
+    }
+    return good("Kicked {players(n)}.")
+}
+
+// --- jails ---------------------------------------------------------------------------------------
+// Jails are places, kept with the warps. Who is jailed lives in `Moderation`, written in the global
+// phase. A jailed player is sent to their jail when jailed, when they join and when they respawn.
+// The teleport handler cancels their teleports away, the command handler blocks their commands but
+// `jail_allowed_commands`, and the timer releases them when their time is up. Where they were jailed
+// from is kept in their own record, so they go back there.
+
+/// `/setjail <name>`: sets a jail where you stand, or moves an existing one.
+@command("setjail", requires: "calcentials.setjail")
+pub fn setjail(ctx: RegionCtx, src: Source, name: String) -> Text ! Text {
+    let p = try me(src)
+    var server = try ServerData.of(ctx)
+    let k = key(name)
+    server.jails.insert(k.copy(), try place_of(ctx, p))
+    try server.put(ctx)
+    return good("Jail <white>{k}<green> set.")
+}
+
+/// `/deljail <name>`: deletes a jail. Players in it stay jailed where it was.
+@command("deljail", requires: "calcentials.setjail")
+pub fn deljail(ctx: RegionCtx, src: Source, name: String) -> Text ! Text {
+    _ = try me(src)
+    var server = try ServerData.of(ctx)
+    let k = key(name)
+    if server.jails.remove(k.copy()) == none {
+        fail bad("No jail called {k}.")
+    }
+    try server.put(ctx)
+    return good("Jail <white>{k}<green> deleted.")
+}
+
+/// `/jails`: lists the jails and how many players are jailed. The console can run it too.
+@command("jails", requires: "calcentials.jail")
+pub fn jails(ctx: GlobalCtx) -> Text ! Text {
+    let server = try ServerData.of(ctx)
+    if server.jails.is_empty() {
+        return Text.parse(String("<gray>No jails yet. Set one with /setjail."))
+    }
+    let mods = try Moderation.of(ctx)
+    return Text.parse("<gold>Jails ({server.jails.len()}): <white>{names_of(server.jails)}<gold>. Jailed: <white>{mods.jailed.len()}")
+}
+
+/// Sends a jailed player in this region to their jail.
+@message(region: "on_jail_send")
+pub struct JailSend {
+    pub to: u64 = 0
+    pub cell: Place = Place()
+    pub note: String = ""
+}
+
+fn on_jail_send(ctx: RegionCtx, m: JailSend) ! AbiError {
+    let p = Player { raw: m.to }
+    if not (try ctx.player_online(p)) {
+        return
+    }
+    var data = try EssData.of(ctx, p)
+    if try jailed_from_here(ctx, p, mut data) {
+        try data.put(ctx, p)
+    }
+    try teleport(ctx, p, m.cell.copy())
+    try tell(ctx, p, Text.parse(m.note.copy()))
+}
+
+/// Releases a player in this region: back to where they were jailed from.
+@message(region: "on_jail_free")
+pub struct JailFree {
+    pub to: u64 = 0
+}
+
+fn on_jail_free(ctx: RegionCtx, m: JailFree) ! AbiError {
+    let p = Player { raw: m.to }
+    if not (try ctx.player_online(p)) {
+        return
+    }
+    var data = try EssData.of(ctx, p)
+    let to = try release_to(ctx, mut data)
+    try data.put(ctx, p)
+    if let at = to {
+        try teleport(ctx, p, at)
+    }
+    try tell(ctx, p, good(String("You're out of jail.")))
+}
+
+// The record is written before the teleport, whose event handler writes it too.
+
+/// Remembers where `p` was jailed from, unless they're in jail already. Whether `data` changed.
+fn jailed_from_here(ctx: RegionCtx, p: Player, data: mut EssData) -> bool ! AbiError {
+    if data.jail_from != none {
+        return false
+    }
+    data.jail_from = some(try place_of(ctx, p))
+    return true
+}
+
+/// Where a released player goes: where they were jailed from, or the spawn. Forgets the first.
+fn release_to(ctx: RegionCtx, data: mut EssData) -> Place? ! AbiError {
+    let to = if let from = data.jail_from { some(from.copy()) } else { (try ServerData.of(ctx)).spawn }
+    data.jail_from = none
+    return to
+}
+
+/// `/jail <player> <jail> [time] [reason]`: jails a player, for a time such as `10m`, `2h` or `1d`,
+/// or until /unjail. Players with calcentials.jail.exempt can't be jailed while they're online.
+@command("jail", requires: "calcentials.jail")
+pub fn jail(ctx: GlobalCtx, target: String, name: String, time: String?, reason: Greedy?) -> Text ! Text {
+    let them = try who(ctx, target)
+    if them.player != 0 and (try PermJailExempt.check(ctx, Player { raw: them.player })) {
+        fail bad("{them.name} can't be jailed.")
+    }
+    let server = try ServerData.of(ctx)
+    let k = key(name)
+    let cell = server.jails.find(k.copy()) else fail bad("No jail called {k}. Try /jails.")
+    let now = try now_millis(ctx)
+    let (until, why) = time_and_reason(now, time, reason)
+    var mods = try Moderation.of(ctx)
+    mods.jailed.insert(them.uuid.copy(), JailEntry { jail: k.copy(), cell: cell.copy(), until: until, reason: why.copy() })
+    try mods.put(ctx)
+    let how_long = for_how_long(until, now, "until unjailed")
+    if them.player != 0 {
+        let note = "<red>You've been jailed {how_long}{because(why)}"
+        try JailSend { to: them.player, cell: cell.copy(), note: note }.send(ctx, to_player(Player { raw: them.player }), now_only())
+    }
+    return good("Jailed <white>{them.name}<green> in <white>{k}<green> {how_long}.")
+}
+
+/// `/unjail <player>`: releases a player from jail.
+@command("unjail", requires: "calcentials.jail")
+pub fn unjail(ctx: GlobalCtx, target: String) -> Text ! Text {
+    let them = try who(ctx, target)
+    var mods = try Moderation.of(ctx)
+    if not mods.jailed.contains(them.uuid) {
+        fail bad("{them.name} isn't jailed.")
+    }
+    _ = mods.jailed.remove(them.uuid.copy())
+    try mods.put(ctx)
+    if them.player != 0 {
+        try JailFree { to: them.player }.send(ctx, to_player(Player { raw: them.player }), now_only())
+    }
+    return good("Released <white>{them.name}<green>.")
+}
+
+/// Whether a teleport goes to `cell`: to its world, within a block of it.
+fn heads_to(ctx: RegionCtx, e: Event, cell: Place) -> bool {
+    let to = e.get<Vec3>("to") else return false
+    let world: u64 = e.get("to_world") ?? 0
+    if world != 0 {
+        let jail_world = match ctx.world_by_name(cell.world.copy()) {
+            ok(w) => w,
+            err(_) => return false,
+        }
+        if world != jail_world.raw {
+            return false
+        }
+    }
+    let dx = to.x - cell.x
+    let dy = to.y - cell.y
+    let dz = to.z - cell.z
+    return dx * dx + dy * dy + dz * dz <= 1.0
+}
+
+// --- economy -------------------------------------------------------------------------------------
+// Balances are whole cents in one server record, written in the global phase.
+
+/// An amount of money for people, such as `$12.50`.
+fn money(cfg: Config, cents: i64) -> String {
+    let sign = if cents < 0 { "-" } else { "" }
+    let a = if cents < 0 { -cents } else { cents }
+    let frac = a % 100
+    let pad = if frac < 10 { "0" } else { "" }
+    return "{sign}{cfg.currency_symbol}{a / 100}.{pad}{frac}"
+}
+
+/// An amount typed by a player, such as `12`, `12.5` or `12.50`, in cents.
+fn parse_money(s: String) -> i64? {
+    let parts = s.trim().replace("$", "").split(".")
+    if parts.is_empty() or parts.len() > 2 {
+        return none
+    }
+    let whole = i64.parse(parts[0].copy()) else return none
+    if whole < 0 or whole > 1000000000000 {
+        return none
+    }
+    var frac: i64 = 0
+    if parts.len() == 2 {
+        let f = parts[1].copy()
+        if f.is_empty() or f.len() > 2 {
+            return none
+        }
+        let n = i64.parse(f.copy()) else return none
+        if n < 0 {
+            return none
+        }
+        frac = if f.len() == 1 { n * 10 } else { n }
+    }
+    return some(whole * 100 + frac)
+}
+
+/// The starting balance in cents: none for a negative or unreadable one, or one past what
+/// `parse_money` takes.
+fn cents_of(cfg: Config) -> i64 {
+    let b = cfg.starting_balance
+    if not b.is_finite() or b <= 0.0 or b > 1000000000000.0 {
+        return 0
+    }
+    return i64.saturate((b * 100.0 + 0.5).floor())
+}
+
+/// A player's balance: their account, or the starting balance if they have none yet.
+fn balance_of(cfg: Config, bank: Bank, uuid: String) -> i64 {
+    return bank.accounts.get(uuid) ?? cents_of(cfg)
+}
+
+/// `/balance [player]`: your balance, or another player's.
+@command("balance", requires: "calcentials.balance", aliases: "bal,money")
+pub fn balance(ctx: GlobalCtx, src: Source, name: String = "") -> Text ! Text {
+    let cfg = try Config.get(ctx)
+    let bank = try Bank.of(ctx)
+    if name.is_empty() {
+        let p = src.player() else fail bad(String("Name a player when you run this from the console."))
+        return Text.parse("<gold>Balance: <white>{money(cfg, balance_of(cfg, bank, uuid_key(try ctx.player_uuid(p))))}")
+    }
+    if let p = src.player() {
+        if not (try PermBalanceOthers.check(ctx, p)) {
+            fail bad(String("You can only see your own balance."))
+        }
+    }
+    let them = try who(ctx, name)
+    return Text.parse("<white>{them.name}<gold>'s balance: <white>{money(cfg, balance_of(cfg, bank, them.uuid.copy()))}")
+}
+
+/// `/pay <player> <amount>`: gives another player money from your balance.
+@command("pay", requires: "calcentials.pay")
+pub fn pay(ctx: GlobalCtx, src: Source, target: String, amount: String) -> Text ! Text {
+    let p = try me(src)
+    let cfg = try Config.get(ctx)
+    let cents = parse_money(amount.copy()) ?? 0
+    if cents <= 0 {
+        fail bad(String("Give an amount above zero, such as 10 or 2.50."))
+    }
+    let mine = uuid_key(try ctx.player_uuid(p))
+    let them = try who(ctx, target)
+    if them.uuid == mine {
+        fail bad(String("You can't pay yourself."))
+    }
+    let mods = try Moderation.of(ctx)
+    if mods.no_pay.contains(them.uuid) {
+        fail bad("{them.name} isn't taking payments.")
+    }
+    var bank = try Bank.of(ctx)
+    let have = balance_of(cfg, bank, mine.copy())
+    if have < cents {
+        fail bad("You only have {money(cfg, have)}.")
+    }
+    let theirs = balance_of(cfg, bank, them.uuid.copy())
+    bank.accounts.insert(mine, have - cents)
+    bank.accounts.insert(them.uuid.copy(), theirs + cents)
+    try bank.put(ctx)
+    let name = try ctx.player_name(p)
+    try notify(ctx, them.player, "<green>{name} paid you <white>{money(cfg, cents)}<green>.")
+    return good("Paid <white>{them.name} {money(cfg, cents)}<green>.")
+}
+
+/// `/paytoggle`: turns payments to you off, or back on.
+@command("paytoggle", requires: "calcentials.pay")
+pub fn paytoggle(ctx: GlobalCtx, src: Source) -> Text ! Text {
+    let p = try me(src)
+    var mods = try Moderation.of(ctx)
+    let (list, off) = toggled(mods.no_pay.copy(), uuid_key(try ctx.player_uuid(p)))
+    mods.no_pay = list
+    try mods.put(ctx)
+    return good(if off { String("Payments to you are off.") } else { String("Payments to you are on.") })
+}
+
+/// `/baltop`: the ten richest players.
+@command("baltop", requires: "calcentials.baltop", aliases: "balancetop")
+pub fn baltop(ctx: GlobalCtx) -> Text ! Text {
+    let cfg = try Config.get(ctx)
+    let bank = try Bank.of(ctx)
+    if bank.accounts.is_empty() {
+        return Text.parse(String("<gray>No one has any money yet."))
+    }
+    var names = SortedMap<String, String>()
+    let dir = try Directory.of(ctx)
+    for (_, e) in dir.players {
+        names.insert(e.uuid.copy(), e.name.copy())
+    }
+    for info in try ctx.server_players() {
+        names.insert(info_key(info), info_name(info))
+    }
+    var rows = List<(i64, String)>()
+    for (uuid, cents) in bank.accounts {
+        rows.push((cents, if let n = names.find(uuid.copy()) { n.copy() } else { String("?") }))
+    }
+    rows.sort_by(|a, b| b.0.cmp(a.0))
+    var lines = List<String>()
+    lines.push(String("<gold>Richest players:"))
+    for i in 0..rows.len() {
+        if i >= 10 {
+            break
+        }
+        lines.push("<gold>{i + 1}. <white>{rows[i].1} <gray>{money(cfg, rows[i].0)}")
+    }
+    return Text.parse(lines.join("\n"))
+}
+
+/// `/eco <give|take|set|reset> <player> [amount]`: changes a player's balance.
+@command("eco", requires: "calcentials.eco")
+pub fn eco(ctx: GlobalCtx, action: String, target: String, amount: String = "0") -> Text ! Text {
+    let cfg = try Config.get(ctx)
+    let them = try who(ctx, target)
+    let cents = parse_money(amount.copy()) else fail bad(String("Give an amount such as 10 or 2.50."))
+    var bank = try Bank.of(ctx)
+    let now_has = balance_of(cfg, bank, them.uuid.copy())
+    let act = key(action)
+    let next = if act == "give" {
+        now_has + cents
+    } else if act == "take" {
+        if now_has < cents { 0i64 } else { now_has - cents }
+    } else if act == "set" {
+        cents
+    } else if act == "reset" {
+        cents_of(cfg)
+    } else {
+        fail bad(String("Use /eco give, take, set or reset."))
+    }
+    bank.accounts.insert(them.uuid.copy(), next)
+    try bank.put(ctx)
+    return good("<white>{them.name}<green>'s balance is now <white>{money(cfg, next)}<green>.")
+}
+
+// --- selling ---------------------------------------------------------------------------------------
+// Prices come from `worth` in the config, and from /setworth, which writes `Prices` in the global
+// phase. /sell takes the items from the player's main inventory in their region, then sends the
+// money to the global instance, which credits the bank.
+
+/// An item's ID as prices store it: lower case, with `minecraft:` if it has no namespace.
+fn item_key(name: String) -> String {
+    let k = key(name.trim())
+    return if k.contains(":") { k } else { "minecraft:{k}" }
+}
+
+/// An item's ID for people, without `minecraft:`.
+fn item_label(id: String) -> String {
+    return id.replace("minecraft:", "")
+}
+
+/// What one of `item` sells for in cents: its /setworth price, else its `worth` line, else 0.
+fn price_of(cfg: Config, prices: Prices, item: String) -> i64 {
+    if let set = prices.items.get(item.copy()) {
+        return set
+    }
+    for line in cfg.worth {
+        let parts = line.split("=")
+        if parts.len() == 2 and item_key(parts[0].copy()) == item {
+            return parse_money(parts[1].copy()) ?? 0
+        }
+    }
+    return 0
+}
+
+/// An item stack in a slot: its item, how many, and its NBT, to change the count.
+struct Stack {
+    slot: u32
+    id: String
+    count: i32
+    nbt: LinkedMap<String, Tag>
+}
+
+/// The stacks in `p`'s main inventory, the 36 slots that aren't armour or the off hand.
+fn main_stacks(ctx: RegionCtx, inv: Inventory) -> List<Stack> ! AbiError {
+    let size = try ctx.inventory_size(inv)
+    let main_slots = if size < 36 { size } else { 36 }
+    var out = List<Stack>()
+    var slot: i32 = 0
+    while slot < main_slots {
+        let s = u32.wrap(slot)
+        slot += 1
+        let bytes = try ctx.inventory_get(inv, s)
+        if bytes.is_empty() {
+            continue
+        }
+        let m = match compound(try from_bytes(bytes)) {
+            ok(c) => c,
+            err(_) => continue,
+        }
+        let id: String? = match str_field(m, ["id"]) {
+            ok(v) => v,
+            err(_) => none,
+        }
+        let count: i32? = match field<i32>(m, ["count"]) {
+            ok(v) => v,
+            err(_) => none,
+        }
+        let item = id else continue
+        let n = count ?? 1
+        if n > 0 and item != "minecraft:air" {
+            out.push(Stack { slot: s, id: item, count: n, nbt: m })
+        }
+    }
+    return out
+}
+
+/// Money from /sell, credited in the global phase.
+@message(global: "on_sale")
+pub struct Sale {
+    pub uuid: String = ""
+    pub cents: i64 = 0
+}
+
+fn on_sale(ctx: GlobalCtx, m: Sale) ! AbiError {
+    let cfg = try Config.get(ctx)
+    var bank = try Bank.of(ctx)
+    let have = balance_of(cfg, bank, m.uuid.copy())
+    bank.accounts.insert(m.uuid.copy(), have + m.cents)
+    try bank.put(ctx)
+}
+
+/// `/worth [item]`: what an item sells for. Without one, what your inventory sells for: Calcite
+/// can't tell which item a player holds yet.
+@command("worth", requires: "calcentials.worth")
+pub fn worth(ctx: RegionCtx, src: Source, item: String = "") -> Text ! Text {
+    let cfg = try Config.get(ctx)
+    let prices = try Prices.of(ctx)
+    if not item.is_empty() {
+        let id = item_key(item)
+        let each = price_of(cfg, prices, id.copy())
+        if each <= 0 {
+            return Text.parse("<white>{item_label(id)}<gray> can't be sold.")
+        }
+        return Text.parse("<white>{item_label(id)}<gold> is worth <white>{money(cfg, each)}<gold> each.")
+    }
+    let p = try me(src)
+    var counts = SortedMap<String, i32>()
+    var total: i64 = 0
+    for s in try main_stacks(ctx, try ctx.player_inventory(p)) {
+        let each = price_of(cfg, prices, s.id.copy())
+        if each > 0 {
+            counts.insert(s.id.copy(), (counts.get(s.id.copy()) ?? 0) + s.count)
+            total += each * i64(s.count)
+        }
+    }
+    if counts.is_empty() {
+        return Text.parse(String("<gray>Nothing in your inventory can be sold."))
+    }
+    var parts = List<String>()
+    for (id, n) in counts {
+        parts.push("{n} {item_label(id.copy())}")
+    }
+    return Text.parse("<gold>Your inventory sells for <white>{money(cfg, total)}<gold>: <white>{parts.join(", ")}")
+}
+
+/// `/sell <hand|all|item> [amount]`: sells items from your main inventory. `all` sells everything
+/// that has a price. Without an amount, it sells every one of the item you have.
+@command("sell", requires: "calcentials.sell")
+pub fn sell(ctx: RegionCtx, src: Source, what: String, amount: i32 = 0) -> Text ! Text {
+    let p = try me(src)
+    let w = key(what)
+    if w == "hand" {
+        fail bad(String("Calcite can't tell which item you're holding yet. Use /sell <item> or /sell all."))
+    }
+    let all = w == "all"
+    let cfg = try Config.get(ctx)
+    let prices = try Prices.of(ctx)
+    let wanted = if all { String() } else { item_key(w) }
+    if not all and price_of(cfg, prices, wanted.copy()) <= 0 {
+        fail bad("{item_label(wanted)} can't be sold.")
+    }
+    let inv = try ctx.player_inventory(p)
+    var left = if amount > 0 { amount } else { i32.MAX }
+    var sold = 0
+    var cents: i64 = 0
+    for s in try main_stacks(ctx, inv) {
+        if left <= 0 {
+            break
+        }
+        if not all and s.id != wanted {
+            continue
+        }
+        let each = price_of(cfg, prices, s.id.copy())
+        if each <= 0 {
+            continue
+        }
+        let n = if s.count < left { s.count } else { left }
+        if n == s.count {
+            try ctx.inventory_set(inv, s.slot, List<u8>())
+        } else {
+            var rest = s.nbt.copy()
+            rest.insert(String("count"), Tag.Int(s.count - n))
+            try ctx.inventory_set(inv, s.slot, to_bytes(Tag.Compound(rest)))
+        }
+        left -= n
+        sold += n
+        cents += each * i64(n)
+    }
+    if sold == 0 {
+        fail bad(if all { String("You have nothing to sell.") } else { "You have no {item_label(wanted)}." })
+    }
+    try Sale { uuid: uuid_key(try ctx.player_uuid(p)), cents: cents }.send(ctx, To.Global, now_only())
+    let what_sold = if all { if sold == 1 { String("1 item") } else { "{sold} items" } } else { "{sold} {item_label(wanted)}" }
+    return good("Sold <white>{what_sold}<green> for <white>{money(cfg, cents)}<green>.")
+}
+
+/// `/setworth <item> <price|reset>`: sets what one of an item sells for, over the config's price. 0
+/// stops it being sold; `reset` goes back to the config's price.
+@command("setworth", requires: "calcentials.setworth")
+pub fn setworth(ctx: GlobalCtx, item: String, price: String) -> Text ! Text {
+    let cfg = try Config.get(ctx)
+    let id = item_key(item)
+    let label = item_label(id.copy())
+    var prices = try Prices.of(ctx)
+    if key(price) == "reset" {
+        if prices.items.remove(id.copy()) == none {
+            fail bad("{label} has no price from /setworth.")
+        }
+        try prices.put(ctx)
+        return good("<white>{label}<green> sells for its price in the config again.")
+    }
+    let cents = parse_money(price.copy()) else fail bad(String("Give a price such as 10 or 2.50, or reset."))
+    match ctx.id_resolve(REGISTRY_ITEM, id.copy()) {
+        ok(_) => {},
+        err(_) => fail bad("There's no item called {id}."),
+    }
+    prices.items.insert(id, cents)
+    try prices.put(ctx)
+    if cents == 0 {
+        return good("<white>{label}<green> can't be sold now.")
+    }
+    return good("<white>{label}<green> now sells for <white>{money(cfg, cents)}<green> each.")
+}
+
+// --- the player directory ------------------------------------------------------------------------
+
+/// A player joined: the region tells the global instance, which keeps the directory.
+@message(global: "on_seen_join")
+pub struct SeenJoin {
+    pub name: String = ""
+    pub uuid: String = ""
+    pub at: i64 = 0
+}
+
+fn on_seen_join(ctx: GlobalCtx, m: SeenJoin) ! AbiError {
+    var dir = try Directory.of(ctx)
+    let k = key(m.name)
+    // Find them by UUID, so a player who changed their name keeps their history.
+    var entry = PlayerEntry { name: m.name.copy(), uuid: m.uuid.copy(), first: m.at }
+    var found = false
+    var old = List<String>()
+    for (n, e) in dir.players {
+        if e.uuid == m.uuid {
+            if not found {
+                entry = e.copy()
+                found = true
+            }
+            if n != k {
+                old.push(n.copy())
+            }
+        }
+    }
+    for n in old {
+        _ = dir.players.remove(n)
+    }
+    entry.name = m.name.copy()
+    entry.last_join = m.at
+    dir.players.insert(k, entry)
+    try dir.put(ctx)
+    if not found {
+        let cfg = try Config.get(ctx)
+        let start = cents_of(cfg)
+        var bank = try Bank.of(ctx)
+        if start > 0 and not bank.accounts.contains(m.uuid) {
+            bank.accounts.insert(m.uuid.copy(), start)
+            try bank.put(ctx)
+        }
+    }
+}
+
+/// A player left, from where.
+@message(global: "on_seen_quit")
+pub struct SeenQuit {
+    pub name: String = ""
+    pub at: i64 = 0
+    pub place: Place = Place()
+}
+
+fn on_seen_quit(ctx: GlobalCtx, m: SeenQuit) ! AbiError {
+    var dir = try Directory.of(ctx)
+    let k = key(m.name)
+    var e = dir.players.remove(k.copy()) else return
+    if e.last_join > 0 and m.at > e.last_join {
+        e.played += m.at - e.last_join
+    }
+    e.last_join = 0
+    e.last_quit = m.at
+    e.place = some(m.place.copy())
+    dir.players.insert(k, e)
+    try dir.put(ctx)
+}
+
+// --- every 20 seconds: auto-AFK, temporary bans, mutes and jails ---------------------------------
+
+/// Marks players who stood still for `afk_after_minutes` AFK, and back when they move; kicks them
+/// after `afk_kick_minutes`; and lifts temporary bans, mutes and jails that ran out.
+@every(ticks: 400, delay: 400)
+pub fn heartbeat(ctx: GlobalCtx) ! AbiError {
+    let cfg = try Config.get(ctx)
+    let now = try now_millis(ctx)
+    if cfg.afk_after_minutes > 0 {
+        try check_idle(ctx, cfg, now)
+    }
+    try expire(ctx, now)
+}
+
+fn check_idle(ctx: GlobalCtx, cfg: Config, now: i64) ! AbiError {
+    let after = i64(cfg.afk_after_minutes) * 60000
+    let kick = i64(cfg.afk_kick_minutes) * 60000
+    var idle = try Idle.of(ctx)
+    var next = SortedMap<String, IdleMark>()
+    for info in try ctx.server_players() {
+        let k = info_key(info)
+        let fresh = IdleMark { player: info.player, x: info.x, y: info.y, z: info.z, since: now, afk: false }
+        var mark = idle.marks.get(k.copy()) ?? fresh
+        let moved = (info.x - mark.x).abs() > 0.1 or (info.y - mark.y).abs() > 0.1 or (info.z - mark.z).abs() > 0.1
+        if moved or mark.player != info.player {
+            if mark.afk and mark.player == info.player {
+                try AfkSet { to: info.player, afk: false }.send(ctx, to_player(Player { raw: info.player }), now_only())
+            }
+            mark = fresh
+        } else {
+            let still = now - mark.since
+            if not mark.afk and still >= after {
+                mark.afk = true
+                try AfkSet { to: info.player, afk: true }.send(ctx, to_player(Player { raw: info.player }), now_only())
+            }
+            if kick > 0 and still >= kick and not (try PermAfkKickExempt.check(ctx, Player { raw: info.player })) {
+                try ctx.command_run_console("kick {info_name(info)} You were AFK for too long.")
+            }
+        }
+        next.insert(k, mark)
+    }
+    idle.marks = next
+    try idle.put(ctx)
+}
+
+fn expire(ctx: GlobalCtx, now: i64) ! AbiError {
+    let mods = try Moderation.of(ctx)
+    var done = List<String>()
+    for (name, until) in mods.bans {
+        if until <= now {
+            done.push(name.copy())
+        }
+    }
+    var stale = List<String>()
+    for (uuid, m) in mods.mutes {
+        if m.until != 0 and m.until <= now {
+            stale.push(uuid.copy())
+        }
+    }
+    var freed = List<String>()
+    for (uuid, j) in mods.jailed {
+        if j.until != 0 and j.until <= now {
+            freed.push(uuid.copy())
+        }
+    }
+    if done.is_empty() and stale.is_empty() and freed.is_empty() {
+        return
+    }
+    var next = mods.copy()
+    for name in done {
+        try ctx.command_run_console("pardon {name}")
+        _ = next.bans.remove(name)
+    }
+    for uuid in stale {
+        _ = next.mutes.remove(uuid)
+    }
+    if not freed.is_empty() {
+        // Online players go back now. Offline ones go back when they next join.
+        for info in try ctx.server_players() {
+            if freed.contains(info_key(info)) {
+                try JailFree { to: info.player }.send(ctx, to_player(Player { raw: info.player }), now_only())
+            }
+        }
+        for uuid in freed {
+            _ = next.jailed.remove(uuid)
+        }
+    }
+    try next.put(ctx)
 }
 
 // --- import from EssentialsX ---------------------------------------------------------------------
@@ -1040,8 +3152,8 @@ pub fn calcentials_cmd(ctx: GlobalCtx, action: String, source: String) -> Text !
 }
 
 /// Ends an import: logs the totals and drops the running state.
-fn import_finish(ctx: GlobalCtx, n_homes: i32, players: i32, n_warps: i32, skipped: i32) ! AbiError {
-    try log(ctx, LOG_LEVEL_INFO, "EssentialsX import finished: {n_homes} homes for {players} players, {n_warps} warps. Skipped {skipped}.")
+fn import_finish(ctx: GlobalCtx, n_homes: i32, n_players: i32, n_warps: i32, skipped: i32) ! AbiError {
+    try log(ctx, LOG_LEVEL_INFO, "EssentialsX import finished: {n_homes} homes for {n_players} players, {n_warps} warps. Skipped {skipped}.")
     match ImportState.clear(ctx) {
         ok => {},
         err(_) => {},
@@ -1204,55 +3316,179 @@ fn on_import_io(ctx: GlobalCtx, r: IoResult) ! AbiError {
 
 // --- events --------------------------------------------------------------------------------------
 
-/// On join: the MOTD, and the first-join welcome and spawn.
+/// On join: the join message, the MOTD, waiting mail, the directory, jail, and for a new player the
+/// welcome, the spawn and the first-join kit.
 @on("player_join")
 pub fn on_join(ctx: RegionCtx, e: Event) ! AbiError {
     let p = e.player("player") else return
     let cfg = try Config.get(ctx)
+    let name = try ctx.player_name(p)
+    let uuid = uuid_key(try ctx.player_uuid(p))
+    let now = try now_millis(ctx)
+    if not cfg.join_message.is_empty() {
+        try ctx.event_set_field(String("message"), try Text.parse(fill(cfg.join_message, name.copy())).component(ctx))
+    }
+    try SeenJoin { name: name.copy(), uuid: uuid.copy(), at: now }.send(ctx, To.Global, now_only())
     try show_motd(ctx, p, cfg)
+    let box = try Mailboxes.of(ctx)
+    if let items = box.boxes.find(uuid) {
+        if not items.is_empty() {
+            try tell(ctx, p, Text.parse("<gold>You have <white>{items.len()}<gold> letters. Read them with /mail read."))
+        }
+    }
     var data = try EssData.of(ctx, p)
-    if data.joined_before {
+    let first = not data.joined_before
+    data.joined_before = true
+    // A jailed player goes back to their jail. One released while away goes back to where they were.
+    let mods = try Moderation.of(ctx)
+    let cell = if let j = mods.jailed.find(uuid) { some(j.cell.copy()) } else { none }
+    let jailed = cell != none
+    let released = not jailed and data.jail_from != none
+    var changed = first or released
+    if jailed and (try jailed_from_here(ctx, p, mut data)) {
+        changed = true
+    }
+    let back_to = if released { try release_to(ctx, mut data) } else { none }
+    if changed {
+        try data.put(ctx, p)
+    }
+    if let c = cell {
+        try teleport(ctx, p, c)
+        try tell(ctx, p, bad(String("You're still in jail.")))
+    } else if released {
+        if let at = back_to {
+            try teleport(ctx, p, at)
+        }
+        try tell(ctx, p, good(String("You were released from jail while you were away.")))
+    }
+    if not first {
         return
     }
-    data.joined_before = true
-    try data.put(ctx, p)
-    let name = try ctx.player_name(p)
     if not cfg.first_join_message.is_empty() {
         try announce(ctx, fill(cfg.first_join_message, name))
     }
-    if cfg.spawn_on_first_join {
+    if cfg.spawn_on_first_join and not jailed {
         let server = try ServerData.of(ctx)
         if let at = server.spawn {
             try teleport(ctx, p, at)
         }
     }
+    if not cfg.first_join_kit.is_empty() {
+        let k = key(cfg.first_join_kit)
+        let items = kit_items(cfg, k.copy())
+        if not items.is_empty() {
+            match give_kit(ctx, p, items, k) {
+                ok => {},
+                err(why) => try tell(ctx, p, why),
+            }
+        }
+    }
 }
 
-/// Before any teleport that goes ahead, from a command, a plugin or vanilla: remembers where the
-/// player was, for /back.
-@on("player_teleport", priority: Priority.Observe)
+/// On quit: the quit message, and where and when they left for the directory.
+@on("player_quit")
+pub fn on_quit(ctx: RegionCtx, e: Event) ! AbiError {
+    let p = e.player("player") else return
+    let cfg = try Config.get(ctx)
+    let name = try ctx.player_name(p)
+    if not cfg.quit_message.is_empty() {
+        try ctx.event_set_field(String("message"), try Text.parse(fill(cfg.quit_message, name.copy())).component(ctx))
+    }
+    let place = try place_of(ctx, p)
+    try SeenQuit { name: name, at: try now_millis(ctx), place: place }.send(ctx, To.Global, now_only())
+}
+
+/// Makes the current respawn happen at `at`.
+fn respawn_at(ctx: RegionCtx, at: Place) ! AbiError {
+    let world = try ctx.world_by_name(at.world.copy())
+    try ctx.event_set_field(String("world"), to_bytes(world.raw.to_nbt()))
+    try ctx.event_set_field(String("at"), to_bytes(Vec3 { x: at.x, y: at.y, z: at.z }.to_nbt()))
+}
+
+/// On respawn: jailed players respawn in their jail, and others at the spawn if `respawn_at_spawn`
+/// is on.
+@on("player_respawn")
+pub fn on_respawn(ctx: RegionCtx, e: Event) ! AbiError {
+    let p = e.player("player") else return
+    let mods = try Moderation.of(ctx)
+    if not mods.jailed.is_empty() {
+        if let j = mods.jailed.find(uuid_key(try ctx.player_uuid(p))) {
+            try respawn_at(ctx, j.cell)
+            return
+        }
+    }
+    let cfg = try Config.get(ctx)
+    if not cfg.respawn_at_spawn {
+        return
+    }
+    let server = try ServerData.of(ctx)
+    let at = server.spawn else return
+    try respawn_at(ctx, at)
+}
+
+/// Before any teleport, from a command, a plugin or vanilla: cancels a jailed player's teleport
+/// anywhere but their jail, and otherwise remembers where the player was, for /back. It runs late,
+/// not as an observer, because observers can't cancel.
+@on("player_teleport", priority: Priority.Late)
 pub fn on_teleport(ctx: RegionCtx, e: Event) ! AbiError {
     if try ctx.event_cancelled() {
         return
     }
     let p = e.player("player") else return
+    let mods = try Moderation.of(ctx)
+    if not mods.jailed.is_empty() {
+        if let j = mods.jailed.find(uuid_key(try ctx.player_uuid(p))) {
+            if not heads_to(ctx, e, j.cell) {
+                try Event.cancel(ctx, true)
+                try tell(ctx, p, bad(String("You can't leave jail.")))
+                return
+            }
+        }
+    }
     var data = try EssData.of(ctx, p)
     data.back = some(try place_of(ctx, p))
     try data.put(ctx, p)
 }
 
-/// Chatting brings an AFK player back.
-@on("player_chat", priority: Priority.Observe)
+/// A chat event's message, or "" without one.
+fn chat_text(e: Event) -> String {
+    let tag = e.fields.find(String("message")) else return String()
+    return match nbt_str(tag) {
+        ok(t) => t,
+        err(_) => String(),
+    }
+}
+
+/// Chat: muted players can't, and chatting brings an AFK player back. With `chat_format` set, the
+/// signed message is cancelled and sent again in that format to everyone who doesn't ignore the
+/// sender. Calcite never changes signed chat (D45), so this is how a plugin formats it.
+@on("player_chat")
 pub fn on_chat(ctx: RegionCtx, e: Event) ! AbiError {
     let p = e.player("player") else return
-    var live = try EssLive.of(ctx, p)
-    if not live.afk {
-        return
+    let mods = try Moderation.of(ctx)
+    let mine = uuid_key(try ctx.player_uuid(p))
+    if not mods.mutes.is_empty() {
+        if let why = muted(mods, mine.copy(), try now_millis(ctx)) {
+            try Event.cancel(ctx, true)
+            try tell(ctx, p, bad("You're muted{why}."))
+            return
+        }
     }
-    live.afk = false
-    try live.put(ctx, p)
-    let name = try ctx.player_name(p)
-    try announce(ctx, "<gray>* {name} is no longer AFK.")
+    let cfg = try Config.get(ctx)
+    if not cfg.chat_format.is_empty() {
+        try Event.cancel(ctx, true)
+        let text = chat_text(e)
+        let name = try ctx.player_name(p)
+        let world = try ctx.world_name(World { raw: (try ctx.player_location(p)).world })
+        // The message goes in last, so a message that contains `%player%` stays as typed.
+        let line = fill(cfg.chat_format, name).replace("%world%", item_label(world)).replace("%message%", plain(text))
+        for info in try ctx.server_players() {
+            if not ignores(mods, info_key(info), mine.copy()) {
+                try notify_from(ctx, info.player, line.copy())
+            }
+        }
+    }
+    try set_afk(ctx, p, false, String())
 }
 
 /// God mode: cancels damage to players who have it on. Mobs cost one snapshot call.

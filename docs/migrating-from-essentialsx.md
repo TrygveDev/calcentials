@@ -4,15 +4,17 @@ Calcentials is a port of the most-used parts of EssentialsX for Calcite. It is n
 
 ## What carries over
 
-- **Command names and aliases.** `/sethome`, `/home`, `/warp`, `/spawn`, `/back`, `/tpa`, `/tpaccept`, `/tpyes`, `/r`, `/kit`, `/bc` and the others work as in EssentialsX.
-- **Behaviour.** Homes are per player, warps are server-wide, `/back` covers teleports and deaths, and teleport requests time out.
+- **Command names and aliases.** `/sethome`, `/home`, `/warp`, `/spawn`, `/back`, `/tpa`, `/tpaccept`, `/tpyes`, `/tpr`, `/r`, `/mail`, `/ignore`, `/bal`, `/pay`, `/baltop`, `/eco`, `/sell`, `/worth`, `/seen`, `/whois`, `/mute`, `/tempban`, `/jail`, `/jump`, `/kit`, `/bc` and the others work as in EssentialsX.
+- **Behaviour.** Homes are per player, warps are server-wide, `/back` covers teleports and deaths, teleport requests time out, teleports can have a delay and a cooldown, mail reaches offline players, jailed players stay in jail until their time is up, and players go AFK when they stand still.
 
 ## What does not carry over
 
-- **Data files.** Homes and warps import with `/calcentials import essentials` (see [below](#importing-homes-and-warps)). Everything else in EssentialsX's data files does not carry over.
+- **Data files.** Homes and warps import with `/calcentials import essentials` (see [below](#importing-homes-and-warps)). Everything else in EssentialsX's data files does not carry over, and balances start at `starting_balance`.
 - **Permission nodes.** Calcentials has its own `calcentials.*` nodes. Grant them in place of the EssentialsX ones. The table below maps them.
 - **Config.** EssentialsX's `config.yml` and Calcentials's `config.toml` have different formats. [Configuration](configuration.md) lists Calcentials's options.
 - **Kits.** In Calcentials, kits are lines in `config.toml`, not `kits.yml`. Items have no NBT, enchantments or names yet.
+- **Prices.** In Calcentials, prices are lines in `config.toml`, not `worth.yml`. `/setworth` works as in EssentialsX.
+- **Chat format.** `chat_format` uses `%player%`, `%world%` and `%message%`, not `{DISPLAYNAME}`, `{WORLDNAME}` and `{MESSAGE}`. There is no prefix placeholder yet.
 
 ## Importing homes and warps
 
@@ -52,7 +54,45 @@ Only homes and warps import. Money, last login, kit cooldowns and the rest of Es
 | `essentials.afk` | `calcentials.afk` |
 | `essentials.god` | `calcentials.god` |
 | `essentials.motd` | `calcentials.motd` |
-| `essentials.kit`, `essentials.kits.*` | `calcentials.kit` |
+| `essentials.kit` | `calcentials.kit` |
+| `essentials.kits.<name>` | `calcentials.kits.<name>`, with `kit_permissions = true` |
+| `essentials.tpaall` | `calcentials.tpaall` |
+| `essentials.tpacancel`, `essentials.tptoggle`, `essentials.tpauto` | `calcentials.tpa` |
+| `essentials.tpr` | `calcentials.tpr` |
+| `essentials.teleport.cooldown.bypass`, `essentials.teleport.timer.bypass` | `calcentials.teleport.bypass` |
+| `essentials.mail`, `essentials.mail.send` | `calcentials.mail` |
+| `essentials.mail.sendall` | `calcentials.mail.sendall` |
+| `essentials.ignore` | `calcentials.ignore` |
+| `essentials.msgtoggle` | `calcentials.msgtoggle` |
+| `essentials.socialspy` | `calcentials.socialspy` |
+| `essentials.helpop` | `calcentials.helpop` |
+| `essentials.helpop.receive` | `calcentials.helpop.receive` |
+| `essentials.afk.kickexempt` | `calcentials.afk.kickexempt` |
+| `essentials.rules` | `calcentials.rules` |
+| `essentials.balance` | `calcentials.balance` |
+| `essentials.balance.others` | `calcentials.balance.others` |
+| `essentials.pay`, `essentials.paytoggle` | `calcentials.pay` |
+| `essentials.balancetop` | `calcentials.baltop` |
+| `essentials.eco` | `calcentials.eco` |
+| `essentials.seen` | `calcentials.seen` |
+| `essentials.whois` | `calcentials.whois` |
+| `essentials.playtime` | `calcentials.playtime` |
+| `essentials.near` | `calcentials.near` |
+| `essentials.getpos` | `calcentials.getpos` |
+| `essentials.compass` | `calcentials.compass` |
+| `essentials.depth` | `calcentials.depth` |
+| `essentials.mute` | `calcentials.mute` |
+| `essentials.tempban` | `calcentials.tempban` |
+| `essentials.kickall` | `calcentials.kickall` |
+| `essentials.jail`, `essentials.togglejail`, `essentials.jails` | `calcentials.jail` |
+| `essentials.setjail`, `essentials.deljail` | `calcentials.setjail` |
+| `essentials.jail.exempt` | `calcentials.jail.exempt` |
+| `essentials.jump` | `calcentials.jump` |
+| `essentials.worth` | `calcentials.worth` |
+| `essentials.sell` | `calcentials.sell` |
+| `essentials.setworth` | `calcentials.setworth` |
+| `essentials.lightning` | `calcentials.lightning` |
+| `essentials.suicide` | `calcentials.suicide` |
 | `essentials.top` | `calcentials.top` |
 | `essentials.ping` | `calcentials.ping` |
 
@@ -66,13 +106,23 @@ Calcite and vanilla Minecraft already have many EssentialsX commands. Calcential
 
 ## Not ported yet
 
-These EssentialsX features are not in Calcentials yet. Each one is a good place to start contributing:
+These EssentialsX features are not in Calcentials yet. Some can be built today and are a good place to start contributing. Others need something Calcite's plugin API doesn't have yet.
 
-- Economy (`/balance`, `/pay`, `/eco`): this needs a Calcite economy service first
-- Mail, `/seen`, `/whois`, `/realname`, `/nick`
-- `/sudo`, `/invsee`, `/enderchest`, `/hat`, `/repair`
-- Jails, mutes and the `/ban` extensions
-- Signs (`[warp]`, `[kit]` and others)
-- Teleport warmup and cooldown, and per-world spawns
+Can be built today:
+
+- `/bottom`, `/tpoffline`, `/renamehome`, `/warpinfo`, `/broadcastworld`
+- An economy service other plugins can call
+- Importing EssentialsX balances (homes and warps import with `/calcentials import essentials`)
+- Per-world spawns
+
+Needs Calcite first:
+
+- `/nick` and `/realname`: Calcite keeps signed chat as the player sent it ([D45](https://github.com/ellipog/calcite/blob/main/docs/decisions.md)), and has no call to change the name a player shows with. Chat formatting works: with `chat_format` set, Calcentials cancels each message and sends the formatted line itself, and `/ignore` then hides public chat too. A prefix placeholder needs a call to read a player's prefix.
+- `/fly` and `/speed walk`: there's no call to change a player's abilities yet ([ellipog/calcite#185](https://github.com/ellipog/calcite/pull/185)).
+- `/sell hand`, `/worth` for the held item, `/hat`, `/repair`, `/more`, `/itemname`, `/itemlore`, `/powertool`, `/condense`, `/skull`, `/book`: there's no way to read which item a player holds yet ([ellipog/calcite#184](https://github.com/ellipog/calcite/pull/184) adds the player's entity, which has it).
+- `/workbench`, `/anvil`, `/enderchest`, `/invsee`, `/disposal`: virtual menus are plugin-run containers, without vanilla's crafting or a live view of another inventory.
+- `/vanish`, `/ptime`, `/pweather`: these need per-player visibility, time and weather.
+- `/sudo`: there's no call to run a command as a player.
+- Signs (`[warp]`, `[kit]` and others): there's no call to read a sign's text.
 
 Before you start, [open an issue](https://github.com/TrygveDev/calcentials/issues/new/choose) so that others know what you are working on.

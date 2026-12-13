@@ -4,6 +4,4 @@
 
 `patches/` holds SDK fixes that Calcite has not merged yet. `update-sdk.sh` applies them. When Calcite merges a fix, delete the patch here.
 
-| Patch | Upstream |
-| --- | --- |
-| `0001-sdk-command-no-args.patch` | [ellipog/calcite#183](https://github.com/ellipog/calcite/pull/183) |
+There are none right now.

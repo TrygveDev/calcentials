@@ -2,20 +2,27 @@
 // Loads the plugin against the mock host in host.c and drives commands through
 // `calcite_v1_on_call`, printing what the host saw.
 
-import calcite.{CALL_KIND_ASYNC, CALL_KIND_COMMAND, CALL_KIND_EVENT, EVENT_COMMAND_PREPROCESS}
-import calcite.kit.{Configured, to_bytes}
-import std.nbt.{Tag}
+import calcite.{
+    CALL_KIND_ASYNC, CALL_KIND_COMMAND, CALL_KIND_EVENT, CALL_KIND_TASK, EVENT_COMMAND_PREPROCESS, EVENT_PLAYER_CHAT,
+    EVENT_PLAYER_JOIN, EVENT_PLAYER_QUIT, EVENT_PLAYER_RESPAWN, EVENT_PLAYER_TELEPORT,
+}
+import calcite.kit.{Configured}
 
 extern "C" fn test_host_bind()
 extern "C" fn test_host_input(p: *const u8, n: usize)
 extern "C" fn test_host_notes(out: *u8, cap: usize) -> usize
 extern "C" fn test_host_pending_ops() -> usize
 extern "C" fn test_host_next_op() -> u64
+extern "C" fn test_host_config(p: *const u8, n: usize)
+extern "C" fn test_host_slot(slot: u32, p: *const u8, n: usize)
+extern "C" fn test_host_advance(ms: i64)
 
 const REGION: u64 = 0x0100000000000001
 const GLOBAL: u64 = 0x0200000000000001
 const LOAD: u64 = 0x1200000000000001
 const STEVE: u64 = 0x0100000100000001
+const ALEX: u64 = 0x0100000100000002
+const OVERWORLD: u64 = 0x0300000100000001
 
 fn notes() -> String {
     var buf: List<u8> = [0u8; 65536]
@@ -24,11 +31,11 @@ fn notes() -> String {
     return String.from_utf8(buf) ?? String("<not utf-8>")
 }
 
-fn input(name: str, sender: str, args: List<(str, Tag)>) -> List<u8> {
+fn input(name: str, sender: str, player: u64, args: List<(str, Tag)>) -> List<u8> {
     var m = LinkedMap<String, Tag>()
     m.insert(String("command"), Tag.String(String(name)))
     m.insert(String("sender"), Tag.String(String(sender)))
-    m.insert(String("player"), Tag.Long(i64.wrap(STEVE)))
+    m.insert(String("player"), Tag.Long(i64.wrap(player)))
     var a = LinkedMap<String, Tag>()
     for (k, v) in args {
         a.insert(String(k), v.copy())
@@ -38,11 +45,21 @@ fn input(name: str, sender: str, args: List<(str, Tag)>) -> List<u8> {
 }
 
 fn run(label: str, token: u64, name: str, sender: str, args: List<(str, Tag)>) {
-    let bytes = input(name, sender, args)
+    run_as(label, token, name, sender, STEVE, args)
+}
+
+/// Runs a command as `player`.
+fn run_as(label: str, token: u64, name: str, sender: str, player: u64, args: List<(str, Tag)>) {
+    let bytes = input(name, sender, player, args)
     unsafe { test_host_input(bytes.as_ptr(), bytes.len()) }
     let status = calcite_v1_on_call(token, CALL_KIND_COMMAND, 1, u32.wrap(u64(bytes.len())))
     println("== {label} -> {status}")
     print(notes())
+}
+
+/// A command argument or event field that is text.
+fn arg(v: str) -> Tag {
+    return Tag.String(String(v))
 }
 
 /// Fires command_preprocess for Steve running `line`, as the server would before running it.
@@ -54,6 +71,64 @@ fn preprocess(label: str, line: str) {
     unsafe { test_host_input(bytes.as_ptr(), bytes.len()) }
     let status = calcite_v1_on_call(REGION, CALL_KIND_EVENT, u64(EVENT_COMMAND_PREPROCESS), u32.wrap(u64(bytes.len())))
     println("== {label} -> {status}")
+    print(notes())
+}
+
+/// Fires an event about Steve, as the server would.
+fn fire(label: str, event: u32) {
+    fire_with(label, event, [])
+}
+
+/// Fires an event about Steve with more fields.
+fn fire_with(label: str, event: u32, fields: List<(str, Tag)>) {
+    var m = LinkedMap<String, Tag>()
+    m.insert(String("player"), Tag.Long(i64.wrap(STEVE)))
+    for (k, v) in fields {
+        m.insert(String(k), v.copy())
+    }
+    let bytes = to_bytes(Tag.Compound(m))
+    unsafe { test_host_input(bytes.as_ptr(), bytes.len()) }
+    let status = calcite_v1_on_call(REGION, CALL_KIND_EVENT, u64(event), u32.wrap(u64(bytes.len())))
+    println("== {label} -> {status}")
+    print(notes())
+}
+
+/// Fires player_teleport for Steve going to a place in the overworld.
+fn teleport_to(label: str, x: f64, y: f64, z: f64) {
+    fire_with(label, EVENT_PLAYER_TELEPORT, [("to", Vec3 { x: x, y: y, z: z }.to_nbt()), ("to_world", Tag.Long(i64.wrap(OVERWORLD)))])
+}
+
+/// What a message handler did, as the server would deliver the message.
+fn delivered(label: str, failure: AbiError?) {
+    let status = if let e = failure { String(e.name()) } else { String("ok") }
+    println("== {label} -> {status}")
+    print(notes())
+}
+
+/// An item stack as the host gives one: NBT with the item and the count.
+fn item_stack(id: str, count: i32) -> List<u8> {
+    var m = LinkedMap<String, Tag>()
+    m.insert(String("id"), Tag.String(String(id)))
+    m.insert(String("count"), Tag.Int(count))
+    return to_bytes(Tag.Compound(m))
+}
+
+fn put_slot(slot: u32, bytes: List<u8>) {
+    unsafe { test_host_slot(slot, bytes.as_ptr(), bytes.len()) }
+}
+
+/// Replaces the config the plugin reads.
+fn set_config(text: String) {
+    let bytes = text.to_bytes()
+    unsafe { test_host_config(bytes.as_ptr(), bytes.len()) }
+}
+
+/// Runs the 20-second timer once.
+fn heartbeat_once() {
+    let empty: List<u8> = []
+    unsafe { test_host_input(empty.as_ptr(), 0) }
+    let status = calcite_v1_on_call(GLOBAL, CALL_KIND_TASK, u64(Heartbeat.callback()), 0)
+    println("== heartbeat -> {status}")
     print(notes())
 }
 
@@ -87,6 +162,117 @@ fn main() {
     run("/kit starter (player)", REGION, "kit", "player", [("name", Tag.String(String("Starter")))])
     run("/kit nope (player)", REGION, "kit", "player", [("name", Tag.String(String("nope")))])
     run("/sethome (player)", REGION, "sethome", "player", [])
+    // Information.
+    run("/getpos (player)", REGION, "getpos", "player", [])
+    run("/compass (player)", REGION, "compass", "player", [])
+    run("/depth (player)", REGION, "depth", "player", [])
+    run("/near (player)", REGION, "near", "player", [])
+    run("/jump (player)", REGION, "jump", "player", [])
+    run("/rules (console)", GLOBAL, "rules", "console", [])
+    run("/showkit starter (console)", GLOBAL, "showkit", "console", [("name", Tag.String(String("starter")))])
+    run("/seen Nobody (console)", GLOBAL, "seen", "console", [("name", Tag.String(String("Nobody")))])
+    // Economy. A starting balance past two decimals rounds to the nearest cent.
+    set_config(Config.config_default_text().replace("starting_balance = 0.0", "starting_balance = 7.199"))
+    run("/balance with a 7.199 starting balance (player)", GLOBAL, "balance", "player", [])
+    set_config(Config.config_default_text())
+    run("/balance (player)", GLOBAL, "balance", "player", [])
+    run("/pay Alex 5 with nothing (player)", GLOBAL, "pay", "player", [("target", Tag.String(String("Alex"))), ("amount", Tag.String(String("5")))])
+    run("/eco give Steve 20 (console)", GLOBAL, "eco", "console", [("action", Tag.String(String("give"))), ("target", Tag.String(String("Steve"))), ("amount", Tag.String(String("20")))])
+    run("/pay Alex 5.5 (player)", GLOBAL, "pay", "player", [("target", Tag.String(String("Alex"))), ("amount", Tag.String(String("5.5")))])
+    run("/pay Alex -1 (player)", GLOBAL, "pay", "player", [("target", Tag.String(String("Alex"))), ("amount", Tag.String(String("-1")))])
+    run("/baltop (console)", GLOBAL, "baltop", "console", [])
+    run("/balance Alex (console)", GLOBAL, "balance", "console", [("name", Tag.String(String("Alex")))])
+    run("/paytoggle (player)", GLOBAL, "paytoggle", "player", [])
+    // Selling. Steve holds 3 and 2 diamonds, 64 dirt and 10 iron ingots.
+    put_slot(0, item_stack("minecraft:diamond", 3))
+    put_slot(1, item_stack("minecraft:dirt", 64))
+    put_slot(2, item_stack("minecraft:diamond", 2))
+    put_slot(5, item_stack("minecraft:iron_ingot", 10))
+    run("/worth diamond (player)", REGION, "worth", "player", [("item", arg("Diamond"))])
+    run("/worth dirt (player)", REGION, "worth", "player", [("item", arg("minecraft:dirt"))])
+    run("/worth (player)", REGION, "worth", "player", [])
+    run("/setworth dirt 0.05 (console)", GLOBAL, "setworth", "console", [("item", arg("dirt")), ("price", arg("0.05"))])
+    run("/setworth nope 1 (console)", GLOBAL, "setworth", "console", [("item", arg("nope")), ("price", arg("1"))])
+    run("/setworth dirt cheap (console)", GLOBAL, "setworth", "console", [("item", arg("dirt")), ("price", arg("cheap"))])
+    run("/sell hand (player)", REGION, "sell", "player", [("what", arg("hand"))])
+    run("/sell stone (player)", REGION, "sell", "player", [("what", arg("stone"))])
+    run("/sell emerald (player)", REGION, "sell", "player", [("what", arg("emerald"))])
+    run("/sell diamond 4 (player)", REGION, "sell", "player", [("what", arg("diamond")), ("amount", Tag.Int(4))])
+    delivered("Sale of 4 diamonds (global)", match on_sale(GlobalCtx { token: GLOBAL }, Sale { uuid: String("1-1"), cents: 40000 }) {
+        ok => none,
+        err(e) => some(e),
+    })
+    run("/worth after selling (player)", REGION, "worth", "player", [])
+    run("/sell all (player)", REGION, "sell", "player", [("what", arg("all"))])
+    run("/sell all again (player)", REGION, "sell", "player", [("what", arg("all"))])
+    run("/balance after selling (player)", GLOBAL, "balance", "player", [])
+    run("/setworth dirt reset (console)", GLOBAL, "setworth", "console", [("item", arg("dirt")), ("price", arg("reset"))])
+    run("/setworth dirt reset again (console)", GLOBAL, "setworth", "console", [("item", arg("dirt")), ("price", arg("reset"))])
+    // Mail, ignoring and messages.
+    run("/mail send Alex (player)", GLOBAL, "mail", "player", [("action", Tag.String(String("send"))), ("rest", Tag.String(String("Alex see you at spawn")))])
+    run("/mail (player)", GLOBAL, "mail", "player", [])
+    run("/mail clear 3 (player)", GLOBAL, "mail", "player", [("action", Tag.String(String("clear"))), ("rest", Tag.String(String("3")))])
+    run("/ignore Alex (player)", GLOBAL, "ignore", "player", [("target", Tag.String(String("Alex")))])
+    run("/ignore Steve (player)", GLOBAL, "ignore", "player", [("target", Tag.String(String("Steve")))])
+    run("/msgtoggle (player)", GLOBAL, "msgtoggle", "player", [])
+    run("/helpop (player)", GLOBAL, "helpop", "player", [("text", Tag.String(String("someone is griefing")))])
+    // Moderation.
+    run("/mute Steve 10m spam (console)", GLOBAL, "mute", "console", [("target", Tag.String(String("Steve"))), ("time", Tag.String(String("10m"))), ("reason", Tag.String(String("spam")))])
+    preprocess("/msg Alex while muted", "msg Alex hi")
+    run("/r while muted (player)", REGION, "r", "player", [("text", Tag.String(String("hi")))])
+    run("/unmute Steve (console)", GLOBAL, "unmute", "console", [("target", Tag.String(String("Steve")))])
+    run("/mute Alex rude words (console)", GLOBAL, "mute", "console", [("target", Tag.String(String("Alex"))), ("time", Tag.String(String("rude"))), ("reason", Tag.String(String("words")))])
+    run("/tempban Alex 1d griefing (console)", GLOBAL, "tempban", "console", [("target", Tag.String(String("Alex"))), ("time", Tag.String(String("1d"))), ("reason", Tag.String(String("griefing")))])
+    run("/tempban Alex soon (console)", GLOBAL, "tempban", "console", [("target", Tag.String(String("Alex"))), ("time", Tag.String(String("soon")))])
+    run("/whois Alex (console)", GLOBAL, "whois", "console", [("name", Tag.String(String("Alex")))])
+    run("/kickall (player)", GLOBAL, "kickall", "player", [])
+    // Jails.
+    run("/jails with none (console)", GLOBAL, "jails", "console", [])
+    run("/setjail Cell (player)", REGION, "setjail", "player", [("name", arg("Cell"))])
+    run("/jails (console)", GLOBAL, "jails", "console", [])
+    run("/jail Steve nowhere (console)", GLOBAL, "jail", "console", [("target", arg("Steve")), ("name", arg("nowhere"))])
+    run("/jail Steve cell 10m swearing (console)", GLOBAL, "jail", "console", [("target", arg("Steve")), ("name", arg("cell")), ("time", arg("10m")), ("reason", arg("swearing"))])
+    let cell = Place { world: String("minecraft:overworld"), x: 10.5, y: 64.0, z: -20.5, yaw: 135.0f32, pitch: 0.0f32 }
+    delivered("JailSend to Steve (region)", match on_jail_send(RegionCtx { token: REGION }, JailSend { to: STEVE, cell: cell.copy(), note: String("<red>You've been jailed for 10m: swearing") }) {
+        ok => none,
+        err(e) => some(e),
+    })
+    preprocess("/spawn while jailed", "spawn")
+    preprocess("/minecraft:msg Alex while jailed", "minecraft:msg Alex psst")
+    teleport_to("player_teleport out of jail", 100.0, 64.0, 100.0)
+    teleport_to("player_teleport into jail", 10.5, 64.0, -20.5)
+    fire("player_respawn (jailed)", EVENT_PLAYER_RESPAWN)
+    run("/whois Steve (console)", GLOBAL, "whois", "console", [("name", arg("Steve"))])
+    run("/unjail Steve (console)", GLOBAL, "unjail", "console", [("target", arg("Steve"))])
+    delivered("JailFree to Steve (region)", match on_jail_free(RegionCtx { token: REGION }, JailFree { to: STEVE }) {
+        ok => none,
+        err(e) => some(e),
+    })
+    run("/unjail Steve again (console)", GLOBAL, "unjail", "console", [("target", arg("Steve"))])
+    preprocess("/spawn after jail", "spawn")
+    run("/jail Alex cell 5m (console)", GLOBAL, "jail", "console", [("target", arg("Alex")), ("name", arg("cell")), ("time", arg("5m"))])
+    run("/deljail cell (player)", REGION, "deljail", "player", [("name", arg("cell"))])
+    run("/deljail cell again (player)", REGION, "deljail", "player", [("name", arg("cell"))])
+    // Teleport requests and AFK.
+    run("/tpaall (player)", REGION, "tpaall", "player", [])
+    run("/tpacancel with none (player)", REGION, "tpacancel", "player", [])
+    run("/tpa Alex (player)", REGION, "tpa", "player", [("target", Tag.Long(i64.wrap(ALEX)))])
+    run("/tpacancel (player)", REGION, "tpacancel", "player", [])
+    run("/tptoggle (player)", REGION, "tptoggle", "player", [])
+    run("/afk brb (player)", REGION, "afk", "player", [("note", Tag.String(String("brb")))])
+    run("/suicide (player)", GLOBAL, "suicide", "player", [])
+    run("/lightning Alex (console)", GLOBAL, "lightning", "console", [("target", Tag.Long(i64.wrap(ALEX)))])
+    // Chat, plain and then formatted. Alex ignores Steve, so only Steve gets the formatted line.
+    fire_with("player_chat (vanilla format)", EVENT_PLAYER_CHAT, [("message", arg("hello"))])
+    run_as("/ignore Steve (Alex)", GLOBAL, "ignore", "player", ALEX, [("target", arg("Steve"))])
+    set_config(Config.config_default_text().replace("chat_format = \"\"", "chat_format = \"<white>%player% <gray>in %world%: %message%\""))
+    fire_with("player_chat (chat_format)", EVENT_PLAYER_CHAT, [("message", arg("hi <bold>all %player%"))])
+    set_config(Config.config_default_text())
+    // Joining, leaving and the timer. Alex's 5 minutes in jail are up by then.
+    fire("player_join (first time)", EVENT_PLAYER_JOIN)
+    fire("player_quit", EVENT_PLAYER_QUIT)
+    unsafe { test_host_advance(360000) }
+    heartbeat_once()
     run("/calcentials import foo (console)", GLOBAL, "calcentials", "console", [("action", Tag.String(String("import"))), ("source", Tag.String(String("foo")))])
     run("/calcentials import essentials (console)", GLOBAL, "calcentials", "console", [("action", Tag.String(String("import"))), ("source", Tag.String(String("essentials")))])
     // Deliver each async file result the import started, as the host would when it completes.

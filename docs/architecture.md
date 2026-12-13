@@ -17,27 +17,42 @@ The file is in sections, in this order:
 
 1. **The plugin.** `@plugin struct Calcentials` lists every part. Calcite registers the parts in this order when it loads the plugin.
 2. **Config.** `@config struct Config`. The SDK writes the default `config.toml` from this struct and its doc comments.
-3. **Stored data.** Three records that the host owns:
-   - `@save(per: Owner.Player) EssData` is saved for each player: homes, `/back` and kit cooldowns.
-   - `@session(per: Owner.Player) EssLive` is kept in memory for each online player: AFK, god mode, the `/r` target and an open teleport request.
-   - `@save(per: Owner.Global) ServerData` is saved for the server: the spawn and the warps.
+3. **Stored data.** Records that the host owns:
+   - `@save(per: Owner.Player) EssData` is saved for each player: homes, `/back`, kit cooldowns, `/tptoggle`, `/tpauto`, the last `/tpr` and where they were jailed from.
+   - `@session(per: Owner.Player) EssLive` is kept in memory for each online player: AFK, god mode, the `/r` target, teleport requests, the last teleport and a waiting teleport delay.
+   - `@save(per: Owner.Global) ServerData` is saved for the server: the spawn, the warps and the jails.
+   - `@save(per: Owner.Global) Directory` lists every player who has joined: name, UUID, first and last join, play time and where they left. `/seen`, `/whois`, `/playtime` and every command that takes an offline player's name read it.
+   - `@save(per: Owner.Global) Bank` holds balances in cents, by UUID.
+   - `@save(per: Owner.Global) Prices` holds the prices set with `/setworth`, in cents, by item ID.
+   - `@save(per: Owner.Global) Mailboxes` holds mail, by UUID.
+   - `@save(per: Owner.Global) Moderation` holds mutes, temporary bans, jailed players, ignore lists and who turned messages or payments off.
+   - `@session(per: Owner.Global) Idle` is the auto-AFK check's view of where each online player stood.
    - `@session(per: Owner.Global) ImportState` is kept for the server while an EssentialsX import runs: its step, the files left to read, and its totals. It is cleared when the import finishes.
 4. **Permissions.** One `@permission` struct for each node.
 5. **Helpers.** Small functions that the commands share.
 6. **Features.** Each feature is in its own section with its commands, messages and events.
-7. **Events.** Join, teleport, chat, damage and death.
+7. **The player directory and the timer.** The `SeenJoin` and `SeenQuit` messages, and `heartbeat`, which runs every 20 seconds.
+8. **Events.** Join, quit, respawn, commands, teleport, chat, damage and death.
 
 ## Rules the code follows
 
 **No state in the plugin.** Region threads run at the same time, so a global variable in a plugin is a data race. Calcentials keeps every value in a host-owned record. The host saves and loads these records, so a plugin reload or a server restart loses nothing.
 
+**Server-wide records change in the global phase.** The directory, the bank, prices, mail and moderation change when many players do things at once. Region threads run at the same time, so two regions that read a server record, change it and write it back would lose one change. Calcentials writes these records only in the global phase, which runs one thing at a time: the commands that change them take `GlobalCtx`, and region code sends a message to the global instance (`SeenJoin`, `SeenQuit`, `AfkSync`, and `Sale` for `/sell`). Regions only read them, for example to check a mute when a player chats or a jail when a player teleports.
+
+Jails follow the same rule. `/jail`, `/unjail` and the timer change who is jailed, in `Moderation`, in the global phase. They send `JailSend` or `JailFree` to the player's region, which teleports the player and keeps where they were jailed from in the player's own record. A player who is released while offline goes back when they next join.
+
 **Each record once.** A command reads each record it needs once. It changes the value and writes it once at most. A session record is written only if it changed.
 
 **Messages, not calls, across regions.** `/tpa` and `/r` affect a player who can be in another region. Calcentials sends a message (`TpaAsk`, `TpaGo`, `PrivateMsg`, `ReplyLink`), and Calcite delivers it in that player's region tick. `/tpaccept` for `/tpahere` uses two messages. The first goes to the region of the player who asked, to read where they stand. The second goes to the region of the player who accepted, to teleport them.
 
-**Few events, and no movement events.** Movement events fire for every player on every tick. Calcentials does not use them. AFK ends when a player chats, not when they move. The damage handler is the busiest one. For a mob, it costs one entity snapshot call. For a player, it also reads one session record.
+**Few events, and no movement events.** Movement events fire for every player on every tick. Calcentials does not use them. Auto-AFK instead compares positions from the player list every 20 seconds, in one global timer. A teleport delay checks whether the player moved once, when it ends, in a task that follows the player. The damage handler is the busiest one. For a mob, it costs one entity snapshot call. For a player, it also reads one session record. The chat handler reads the moderation record to check mutes, and the config for `chat_format`. The command, teleport and respawn handlers read the moderation record to check jails.
 
-**Config off the hot path.** Only commands and the join handler read the config. The damage, death and teleport handlers do not.
+**Chat formatting cancels and sends again.** Calcite never changes signed chat ([D45](https://github.com/ellipog/calcite/blob/main/docs/decisions.md)). With `chat_format` set, the chat handler cancels the message and sends the formatted line as a `Notify` message to each online player who doesn't ignore the sender.
+
+**The teleport handler runs late.** It used to observe. Observers can't cancel, and it cancels a jailed player's teleports away from their jail.
+
+**Config off the hot path.** Only commands, the join, quit, respawn and chat handlers and the timer read the config. The command handler reads it only for a jailed player. The damage, death and teleport handlers do not.
 
 ## The SDK
 
@@ -47,4 +62,4 @@ To see the code that the attributes generate, run `calx expand calcentials.calx`
 
 ## Tests
 
-`test/run.sh` puts `calcentials.calx` and `test/runner_main.calx` into one program. It links the program against `test/host.c`, a mock Calcite host that records each call. Then it runs commands and events, and prints what the host saw. The mock has no world, so world calls such as teleports return "unsupported". The test checks registration, config, permissions, sessions, messages and replies.
+`test/run.sh` puts `calcentials.calx` and `test/runner_main.calx` into one program. It links the program against `test/host.c`, a mock Calcite host that records each call. Then it runs commands and events, and prints what the host saw. The mock has two players, Steve and Alex, Steve's inventory, and a world that is air but for a wall of stone. It records teleports instead of doing them. Calls it doesn't have, such as `item_make`, return "unsupported". The runner calls some message handlers directly, since the mock doesn't deliver messages. The test checks registration, config, permissions, stored records, messages, replies, console commands, the economy, selling, mail, moderation, jails, `/jump`, chat formatting, join and quit, and one run of the timer.

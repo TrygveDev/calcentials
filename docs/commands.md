@@ -2,7 +2,11 @@
 
 `<angle brackets>` are required arguments and `[square brackets]` are optional. Players can run every command. The commands marked **console** can also be run from the server console.
 
-Names of homes, warps and kits are not case-sensitive. `/home Base` and `/home base` go to the same home.
+Names of homes, warps, jails, kits, items and players are not case-sensitive. `/home Base` and `/home base` go to the same home.
+
+Commands that take a player name, such as `/mail send`, `/pay`, `/seen`, `/mute` and `/jail`, work for offline players too, if they have joined the server before.
+
+Times, such as for `/mute`, `/jail` and `/tempban`, are written like `30s`, `10m`, `2h`, `1d`, `1w` or `1d12h`. A bare number is minutes.
 
 ## Homes
 
@@ -24,15 +28,21 @@ Names of homes, warps and kits are not case-sensitive. `/home Base` and `/home b
 | `/delwarp <name>` | `calcentials.setwarp` | Deletes a warp. |
 | `/warps` | `calcentials.warp` | Lists the warps. **console** |
 
-## Spawn and back
+## Spawn, back and random teleport
 
 | Command | Permission | What it does |
 | --- | --- | --- |
 | `/setspawn` | `calcentials.setspawn` | Sets the server spawn where you stand. |
 | `/spawn` | `calcentials.spawn` | Teleports you to the spawn. |
 | `/back` | `calcentials.back` | Teleports you back to where you were before your last teleport, or to where you died. |
+| `/tpr` (`/rtp`, `/wild`) | `calcentials.tpr` | Teleports you to a random place in your world, up to `tpr_radius` blocks from its middle. It skips water, lava and fire, and doesn't work in the Nether. |
+| `/jump` (`/jumpto`) | `calcentials.jump` | Teleports you onto the block you're looking at, up to `jump_max_distance` blocks away. If there's a block above it, you land higher up, where there's room to stand. |
 
 `/back` remembers teleports from Calcentials, vanilla `/tp` and other plugins. Calcentials records them in the `player_teleport` event.
+
+## Teleport delays and cooldowns
+
+`teleport_delay_seconds` makes `/home`, `/warp`, `/spawn`, `/back`, `/tpr`, `/jump` and accepted teleport requests wait before they teleport. If the player moves in that time, the teleport is cancelled. `teleport_cooldown_seconds` sets the time between a player's teleports. Both are off by default. Players with `calcentials.teleport.bypass` skip both.
 
 ## Teleport requests
 
@@ -42,16 +52,113 @@ Names of homes, warps and kits are not case-sensitive. `/home Base` and `/home b
 | `/tpahere <player>` | `calcentials.tpa` | Asks a player to teleport to you. |
 | `/tpaccept` (`/tpyes`) | `calcentials.tpa` | Accepts your open request. |
 | `/tpdeny` (`/tpno`) | `calcentials.tpa` | Turns down your open request. |
+| `/tpacancel` | `calcentials.tpa` | Takes back the last request you sent. |
+| `/tptoggle` | `calcentials.tpa` | Turns requests to you off, or back on. Players who send you one are told. |
+| `/tpauto` | `calcentials.tpa` | Accepts requests to you without asking, or stops. |
+| `/tpaall` | `calcentials.tpaall` | Asks every online player to teleport to you. |
 
-A request stays open for `tpa_timeout_seconds`. A new request replaces the old one.
+A request stays open for `tpa_timeout_seconds`. A new request replaces the old one. Requests from a player you `/ignore` never reach you.
 
-## Messaging
+## Messages and mail
 
 | Command | Permission | What it does |
 | --- | --- | --- |
 | `/r <message>` (`/reply`) | `calcentials.reply` | Replies to the last player you talked to. |
+| `/mail` | `calcentials.mail` | Reads your mail. |
+| `/mail send <player> <message>` | `calcentials.mail` | Sends a letter to a player, online or offline. They see it when they next join. |
+| `/mail clear [number]` | `calcentials.mail` | Deletes one letter, or all of them. |
+| `/mail sendall <message>` | `calcentials.mail.sendall` | Sends a letter to every player who has joined. |
+| `/ignore <player>` (`/unignore`) | `calcentials.ignore` | Stops a player's private messages, replies, mail and teleport requests reaching you, or lets them through again. |
+| `/msgtoggle` | `calcentials.msgtoggle` | Turns private messages to you off, or back on. |
+| `/helpop <message>` | `calcentials.helpop` | Sends a message to the staff online: everyone with `calcentials.helpop.receive`. **console** |
 
-Vanilla's `/msg`, `/tell` and `/w` send private messages. Calcentials watches these commands. When you message a player or a player messages you, `/r` goes to that player. Replies look like vanilla whispers.
+Vanilla's `/msg`, `/tell` and `/w` send private messages. Calcentials watches these commands. When you message a player or a player messages you, `/r` goes to that player. Replies look like vanilla whispers. Mutes, `/ignore` and `/msgtoggle` apply to vanilla's commands too.
+
+Players with `calcentials.socialspy` see every private message. Nobody has it by default.
+
+`/ignore` hides public chat only when `chat_format` is set. See [Chat](#chat).
+
+Each player's mailbox holds 50 letters.
+
+## Money
+
+| Command | Permission | What it does |
+| --- | --- | --- |
+| `/balance [player]` (`/bal`, `/money`) | `calcentials.balance` | Shows your balance. Another player's needs `calcentials.balance.others`. **console** |
+| `/pay <player> <amount>` | `calcentials.pay` | Gives a player money from your balance, such as `/pay Alex 12.50`. |
+| `/paytoggle` | `calcentials.pay` | Turns payments to you off, or back on. |
+| `/baltop` (`/balancetop`) | `calcentials.baltop` | Lists the ten richest players. **console** |
+| `/eco <give\|take\|set\|reset> <player> [amount]` | `calcentials.eco` | Changes a player's balance. `reset` sets it to `starting_balance`. **console** |
+
+Amounts have up to two decimals. New players start with `starting_balance`, and `currency_symbol` goes before amounts.
+
+## Selling
+
+| Command | Permission | What it does |
+| --- | --- | --- |
+| `/worth [item]` | `calcentials.worth` | Shows what one of an item sells for. Without an item, shows what everything in your inventory sells for. |
+| `/sell <item\|all> [amount]` | `calcentials.sell` | Sells items from your main inventory and adds the money to your balance. `all` sells everything that has a price. Without an amount, it sells every one of the item you have. |
+| `/setworth <item> <price\|reset>` | `calcentials.setworth` | Sets what one of an item sells for. It wins over the price in the config. `0` stops the item being sold, and `reset` goes back to the config's price. **console** |
+
+Items are written like `diamond` or `minecraft:diamond`. Prices come from `worth` in the [config](configuration.md), and from `/setworth`. An item with no price can't be sold. `/sell` doesn't take armour you wear or the item in your off hand.
+
+`/sell hand` and `/worth` for the item in your hand don't work yet. Calcite can't tell a plugin which item a player is holding.
+
+## Information
+
+| Command | Permission | What it does |
+| --- | --- | --- |
+| `/seen <player>` | `calcentials.seen` | Shows how long ago a player was last online, or how long they have been online. **console** |
+| `/playtime [player]` | `calcentials.playtime` | Shows how long you, or another player, have played on the server. **console** |
+| `/whois <player>` | `calcentials.whois` | Shows a player's UUID, first join, play time, last location, balance, mute and jail. **console** |
+| `/near [radius]` | `calcentials.near` | Lists the players near you, nearest first. The radius is 200 blocks unless you give one, up to 1000. |
+| `/getpos` (`/coords`, `/whereami`) | `calcentials.getpos` | Shows your coordinates and world. |
+| `/compass` | `calcentials.compass` | Shows which way you're facing. |
+| `/depth` | `calcentials.depth` | Shows how far above or below sea level you are. |
+| `/ping` | `calcentials.ping` | Shows your latency. |
+| `/motd` | `calcentials.motd` | Shows the message of the day. Players also see it when they join. |
+| `/rules` | `calcentials.rules` | Shows the server's rules. **console** |
+
+## Kits
+
+| Command | Permission | What it does |
+| --- | --- | --- |
+| `/kit <name>` | `calcentials.kit` | Gives you a kit if you have enough free slots and the kit is not on cooldown. |
+| `/kits` | `calcentials.kit` | Lists the kits. **console** |
+| `/showkit <name>` (`/kitpreview`) | `calcentials.kit` | Lists what's in a kit. **console** |
+
+With `kit_permissions` on, each kit also needs its own node, `calcentials.kits.<name>`. New players get `first_join_kit` when they first join.
+
+## AFK
+
+| Command | Permission | What it does |
+| --- | --- | --- |
+| `/afk [message]` | `calcentials.afk` | Marks you as away, or back, and tells everyone, with your message if you give one. |
+
+A player who chats or moves is back. A player who stands still for `afk_after_minutes` is marked AFK automatically, and is kicked after `afk_kick_minutes` if that is set. Players with `calcentials.afk.kickexempt` are never kicked.
+
+## Moderation
+
+| Command | Permission | What it does |
+| --- | --- | --- |
+| `/mute <player> [time] [reason]` | `calcentials.mute` | Stops a player chatting, sending private messages and sending mail, for a time or until `/unmute`. **console** |
+| `/unmute <player>` | `calcentials.mute` | Lifts a mute. **console** |
+| `/tempban <player> <time> [reason]` | `calcentials.tempban` | Bans a player with vanilla's ban list, and lifts the ban when the time runs out. Vanilla `/pardon` lifts it early. **console** |
+| `/kickall [reason]` | `calcentials.kickall` | Kicks every player but you. **console** |
+
+## Jails
+
+| Command | Permission | What it does |
+| --- | --- | --- |
+| `/setjail <name>` | `calcentials.setjail` | Sets a jail where you stand, or moves an existing one. |
+| `/deljail <name>` | `calcentials.setjail` | Deletes a jail. Players in it stay where it was. |
+| `/jails` | `calcentials.jail` | Lists the jails and how many players are jailed. **console** |
+| `/jail <player> <jail> [time] [reason]` | `calcentials.jail` | Sends a player to a jail, for a time or until `/unjail`. **console** |
+| `/unjail <player>` | `calcentials.jail` | Lets a player out of jail. **console** |
+
+A jailed player goes to the jail when they're jailed, when they join and when they respawn. They can't teleport out, and they can only use the commands in `jail_allowed_commands`. When their time is up, or they're let out, they go back to where they were when they were jailed. A player who is let out while offline goes back when they next join.
+
+Players with `calcentials.jail.exempt` can't be jailed while they're online.
 
 ## Admin
 
@@ -62,19 +169,15 @@ Vanilla's `/msg`, `/tell` and `/w` send private messages. Calcentials watches th
 | `/broadcast <message>` (`/bc`) | `calcentials.broadcast` | Sends a message to every player in `broadcast_format`. You can use markup in the message. **console** |
 | `/god` | `calcentials.god` | Turns damage off for you, or back on. It lasts until you log out. |
 | `/top` | `calcentials.top` | Teleports you to the highest block above you. |
+| `/lightning <player>` (`/smite`) | `calcentials.lightning` | Strikes a player with lightning. **console** |
+| `/suicide` | `calcentials.suicide` | Kills you. |
 | `/calcentials import essentials` | `calcentials.import` | Imports homes and warps from EssentialsX files in `plugins/calcentials/files/essentials/`, in the background. Progress goes to the server log. **console** |
 
-From the console, `/heal` and `/feed` need a player name. They run vanilla `/effect` as the console, so Calcentials must be in `trusted-plugins`.
+From the console, `/heal` and `/feed` need a player name. `/heal`, `/feed`, `/suicide`, `/lightning`, `/tempban`, `/kickall` and the auto-AFK kick run vanilla commands as the console, so Calcentials must be in `trusted-plugins`.
 
-## Everyone
+## Chat
 
-| Command | Permission | What it does |
-| --- | --- | --- |
-| `/afk` | `calcentials.afk` | Marks you as away, or back, and tells everyone. If you chat, you are back. |
-| `/motd` | `calcentials.motd` | Shows the message of the day. Players also see it when they join. |
-| `/kit <name>` | `calcentials.kit` | Gives you a kit if you have enough free slots and the kit is not on cooldown. |
-| `/kits` | `calcentials.kit` | Lists the kits. **console** |
-| `/ping` | `calcentials.ping` | Shows your latency. |
+Set `chat_format` in the [config](configuration.md) to format chat, such as `<gray>[%world%] <white>%player%<gray>: <white>%message%`. Calcite never changes a signed chat message, so Calcentials cancels each message and sends the formatted line to every player instead. Players who `/ignore` the sender don't see it. Muted players still can't chat.
 
 ## Not in Calcentials
 
@@ -83,10 +186,14 @@ Calcite or vanilla already has these commands, so Calcentials does not add them:
 | EssentialsX | Use instead |
 | --- | --- |
 | `/gmc`, `/gms`, `/gma`, `/gmsp`, `/gamemode` | Calcite's `/gmc`, `/gms`, `/gma`, `/gmsp`, or vanilla `/gamemode` |
-| `/fly`, `/speed` | Calcite's `/calcite flyspeed` |
 | `/msg`, `/tell`, `/w`, `/whisper` | Vanilla `/msg`, `/tell`, `/w` |
 | `/day`, `/night`, `/time` | Vanilla `/time set day`, `/time set night` |
-| `/sun`, `/storm`, `/weather` | Vanilla `/weather clear`, `/weather thunder` |
-| `/tp`, `/tphere`, `/tppos` | Vanilla `/tp` |
-| `/effect`, `/give`, `/kill`, `/clear` | Vanilla commands with the same names |
-| `/tps` | Calcite's `/tps` and `/mspt` |
+| `/sun`, `/storm`, `/weather`, `/thunder` | Vanilla `/weather clear`, `/weather thunder` |
+| `/tp`, `/tphere`, `/tpall`, `/tppos`, `/tpo` | Vanilla `/tp` |
+| `/give`, `/item`, `/kill`, `/clear`, `/clearinventory`, `/enchant`, `/exp` | Vanilla `/give`, `/kill`, `/clear`, `/enchant`, `/xp` |
+| `/ban`, `/banip`, `/unban`, `/kick`, `/list`, `/me` | Vanilla commands with the same names, and `/pardon` |
+| `/spawnmob`, `/potion` | Vanilla `/summon` and `/effect` |
+| `/speed` | Calcite's `/calcite flyspeed` |
+| `/tps`, `/gc`, `/lag` | Calcite's `/tps` and `/mspt` |
+
+Some EssentialsX commands can't be built on Calcite's plugin API yet. [Coming from EssentialsX](migrating-from-essentialsx.md#not-ported-yet) lists them and why.
