@@ -4,7 +4,7 @@
 // Homes, warps, spawn, /back, teleport requests with delays and cooldowns, random teleport, /jump,
 // /r, mail, ignoring, an economy with /sell and /worth, mutes, temporary bans and jails, chat
 // formatting, AFK with auto-AFK, kits, /seen, /whois and other information commands, heal and feed,
-// broadcasts, god mode, the MOTD and the rules. Commands Calcite or vanilla already has (game mode
+// /fly, /speed, broadcasts, god mode, the MOTD and the rules. Commands Calcite or vanilla already has (game mode
 // shortcuts, /msg, /tell, /time, /weather, /tp, /give, /ban, /kick) are left to them.
 //
 // How it stays cheap, following Calcite's rules for plugins:
@@ -24,8 +24,8 @@
 module calcentials
 
 import calcite.{
-    AbiError, BlockPos, Entity, GlobalCtx, HEIGHTMAP_MOTION_BLOCKING, Inventory, Location, Player, PlayerInfo,
-    REGISTRY_ITEM, RegionCtx, Uuid, Vec3, World,
+    AbiError, BlockPos, Entity, GAME_MODE_CREATIVE, GAME_MODE_SPECTATOR, GlobalCtx, HEIGHTMAP_MOTION_BLOCKING, Inventory,
+    Location, Player, PlayerInfo, REGISTRY_ITEM, RegionCtx, Uuid, Vec3, World,
 }
 import calcite.attrs.{Access, Owner, Priority, command, config, every, message, nbt, on, permission, plugin, save, session, task}
 import calcite.kit.{
@@ -79,6 +79,8 @@ pub struct Calcentials {
     p_afk: PermAfk
     p_afk_kick_exempt: PermAfkKickExempt
     p_god: PermGod
+    p_fly: PermFly
+    p_speed: PermSpeed
     p_motd: PermMotd
     p_rules: PermRules
     p_kit: PermKit
@@ -142,6 +144,8 @@ pub struct Calcentials {
     c_broadcast: Broadcast
     c_afk: Afk
     c_god: God
+    c_fly: Fly
+    c_speed: SetSpeed
     c_motd: Motd
     c_rules: Rules
     c_kit: Kit
@@ -494,6 +498,12 @@ pub struct PermAfkKickExempt {}
 
 @permission("calcentials.god", default: Access.Op, level: 2)
 pub struct PermGod {}
+
+@permission("calcentials.fly", default: Access.Op, level: 2)
+pub struct PermFly {}
+
+@permission("calcentials.speed", default: Access.Op, level: 2)
+pub struct PermSpeed {}
 
 @permission("calcentials.motd")
 pub struct PermMotd {}
@@ -1817,7 +1827,65 @@ pub fn god(ctx: RegionCtx, src: Source) -> Text ! Text {
     var live = try EssLive.of(ctx, p)
     live.god = not live.god
     try live.put(ctx, p)
+    // Vanilla's invulnerable flag, which creative also sets, so leave it on there.
+    var a = try ctx.player_abilities(p)
+    if live.god {
+        a.flags = a.flags | ABILITY_INVULNERABLE
+    } else if not try creative_like(ctx, p) {
+        a.flags = a.flags & ~ABILITY_INVULNERABLE
+    }
+    try ctx.player_set_abilities(p, a)
     return good(if live.god { String("God mode on.") } else { String("God mode off.") })
+}
+
+// --- fly, speed ----------------------------------------------------------------------------------
+
+/// Bits of a player's abilities: harmless, flying now, and allowed to fly.
+const ABILITY_INVULNERABLE: u32 = 1
+const ABILITY_FLYING: u32 = 2
+const ABILITY_MAY_FLY: u32 = 4
+
+/// Whether `p` is in creative or spectator, where the game mode itself sets these abilities.
+fn creative_like(ctx: RegionCtx, p: Player) -> bool ! AbiError {
+    let mode = try ctx.player_game_mode(p)
+    return mode == GAME_MODE_CREATIVE or mode == GAME_MODE_SPECTATOR
+}
+
+/// `/fly`: lets you fly, or takes it away. Changing game mode resets it, as in vanilla.
+@command("fly", requires: "calcentials.fly")
+pub fn fly(ctx: RegionCtx, src: Source) -> Text ! Text {
+    let p = try me(src)
+    if try creative_like(ctx, p) {
+        fail bad(String("You can already fly in this game mode."))
+    }
+    var a = try ctx.player_abilities(p)
+    let allow = a.flags & ABILITY_MAY_FLY == 0
+    a.flags = if allow { a.flags | ABILITY_MAY_FLY } else { a.flags & ~(ABILITY_MAY_FLY | ABILITY_FLYING) }
+    try ctx.player_set_abilities(p, a)
+    return good(if allow { String("You can fly now.") } else { String("Flying off.") })
+}
+
+/// `/speed <0-10>`: sets how fast you fly while flying, or walk otherwise. 1 is vanilla's speed and
+/// 10 the fastest, as in EssentialsX.
+@command("speed", requires: "calcentials.speed")
+pub fn set_speed(ctx: RegionCtx, src: Source, speed: String) -> Text ! Text {
+    let p = try me(src)
+    let n = f64.parse(speed.trim()) ?? -1.0
+    if not (n >= 0.0 and n <= 10.0) {
+        fail bad(String("Give a speed from 0 to 10."))
+    }
+    var a = try ctx.player_abilities(p)
+    let flying = a.flags & ABILITY_FLYING != 0
+    let base = if flying { 0.05 } else { 0.1 }
+    // Below 1 slows down from vanilla's speed; above it climbs to 0.5, EssentialsX's top speed.
+    let value = f32.nearest(if n <= 1.0 { base * n } else { base + (n - 1.0) / 9.0 * (0.5 - base) })
+    if flying {
+        a.fly_speed = value
+    } else {
+        a.walk_speed = value
+    }
+    try ctx.player_set_abilities(p, a)
+    return good("{if flying { "Flying" } else { "Walking" }} speed set to <white>{speed.trim()}<green>.")
 }
 
 fn show_motd(ctx: RegionCtx, p: Player, cfg: Config) ! AbiError {

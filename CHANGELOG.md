@@ -22,11 +22,13 @@ All notable changes to Calcentials are listed here. The format follows [Keep a C
 - `/jump` (`/jumpto`), which teleports a player onto the block they're looking at, up to `jump_max_distance`
 - `/worth`, `/sell` and `/setworth`, with prices in `worth` in the config. `/sell hand` waits for Calcite to tell plugins which item a player holds.
 - `chat_format`, which formats chat by cancelling each message and sending it again. Players who `/ignore` the sender don't see it.
+- `/fly` and `/speed`, which change a player's abilities
 
 ### Changed
 
 - `starting_balance` is a number, such as `12.5`, instead of text. Change `starting_balance = "12.50"` to `starting_balance = 12.5` in `config.toml`.
 - The `player_teleport` handler runs at `Late` priority instead of `Observe`, so it can cancel a jailed player's teleports
+- `/god` also makes the player invulnerable, so it works while Calcite doesn't send damage events to plugins
 
 ## [0.1.0] - 2026-12-12
 

@@ -168,6 +168,8 @@ Players with `calcentials.jail.exempt` can't be jailed while they're online.
 | `/feed [player]` | `calcentials.feed` | Fills hunger and saturation. **console** |
 | `/broadcast <message>` (`/bc`) | `calcentials.broadcast` | Sends a message to every player in `broadcast_format`. You can use markup in the message. **console** |
 | `/god` | `calcentials.god` | Turns damage off for you, or back on. It lasts until you log out. |
+| `/fly` | `calcentials.fly` | Lets you fly, or takes it away. Changing game mode resets it, as in vanilla. |
+| `/speed <0-10>` | `calcentials.speed` | Sets your flying speed while you fly, or your walking speed otherwise. 1 is vanilla's speed and 10 the fastest. |
 | `/top` | `calcentials.top` | Teleports you to the highest block above you. |
 | `/lightning <player>` (`/smite`) | `calcentials.lightning` | Strikes a player with lightning. **console** |
 | `/suicide` | `calcentials.suicide` | Kills you. |
@@ -192,7 +194,6 @@ Calcite or vanilla already has these commands, so Calcentials does not add them:
 | `/give`, `/item`, `/kill`, `/clear`, `/clearinventory`, `/enchant`, `/exp` | Vanilla `/give`, `/kill`, `/clear`, `/enchant`, `/xp` |
 | `/ban`, `/banip`, `/unban`, `/kick`, `/list`, `/me` | Vanilla commands with the same names, and `/pardon` |
 | `/spawnmob`, `/potion` | Vanilla `/summon` and `/effect` |
-| `/speed` | Calcite's `/calcite flyspeed` |
 | `/tps`, `/gc`, `/lag` | Calcite's `/tps` and `/mspt` |
 
 Some EssentialsX commands can't be built on Calcite's plugin API yet. [Coming from EssentialsX](migrating-from-essentialsx.md#not-ported-yet) lists them and why.

@@ -1,6 +1,6 @@
 load -> 0
-commands registered: 79
-permissions registered: 55
+commands registered: 81
+permissions registered: 57
 event subscriptions: 8
 --- default config.toml ---
 # How many homes a player may set, unless they have calcentials.sethome.unlimited.
@@ -111,12 +111,33 @@ text <red>No one to reply to.
 reply 1 <red>No one to reply to.
 == /god (player) -> 0
 write 1 1 1 EssLive 189
+abilities 1 0.050 0.100
 text <green>God mode on.
 reply 0 <green>God mode on.
 == /god again (player) -> 0
 write 1 1 1 EssLive 189
+abilities 0 0.050 0.100
 text <green>God mode off.
 reply 0 <green>God mode off.
+== /fly (player) -> 0
+abilities 4 0.050 0.100
+text <green>You can fly now.
+reply 0 <green>You can fly now.
+== /speed 10 (player) -> 0
+abilities 4 0.050 0.500
+text <green>Walking speed set to <white>10<green>.
+reply 0 <green>Walking speed set to <white>10<green>.
+== /fly again (player) -> 0
+abilities 0 0.050 0.500
+text <green>Flying off.
+reply 0 <green>Flying off.
+== /speed 0.5 (player) -> 0
+abilities 0 0.050 0.050
+text <green>Walking speed set to <white>0.5<green>.
+reply 0 <green>Walking speed set to <white>0.5<green>.
+== /speed fast (player) -> 0
+text <red>Give a speed from 0 to 10.
+reply 1 <red>Give a speed from 0 to 10.
 == /afk (player) -> 0
 write 1 1 1 EssLive 189
 text <gray>* Steve is now AFK

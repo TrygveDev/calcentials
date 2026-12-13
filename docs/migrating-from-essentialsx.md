@@ -35,6 +35,8 @@ Calcentials is a port of the most-used parts of EssentialsX for Calcite. It is n
 | `essentials.broadcast` | `calcentials.broadcast` |
 | `essentials.afk` | `calcentials.afk` |
 | `essentials.god` | `calcentials.god` |
+| `essentials.fly` | `calcentials.fly` |
+| `essentials.speed`, `essentials.speed.fly`, `essentials.speed.walk` | `calcentials.speed` |
 | `essentials.motd` | `calcentials.motd` |
 | `essentials.kit` | `calcentials.kit` |
 | `essentials.kits.<name>` | `calcentials.kits.<name>`, with `kit_permissions = true` |
@@ -100,8 +102,7 @@ Can be built today:
 Needs Calcite first:
 
 - `/nick` and `/realname`: Calcite keeps signed chat as the player sent it ([D45](https://github.com/ellipog/calcite/blob/main/docs/decisions.md)), and has no call to change the name a player shows with. Chat formatting works: with `chat_format` set, Calcentials cancels each message and sends the formatted line itself, and `/ignore` then hides public chat too. A prefix placeholder needs a call to read a player's prefix.
-- `/fly` and `/speed walk`: there's no call to change a player's abilities yet ([ellipog/calcite#185](https://github.com/ellipog/calcite/pull/185)).
-- `/sell hand`, `/worth` for the held item, `/hat`, `/repair`, `/more`, `/itemname`, `/itemlore`, `/powertool`, `/condense`, `/skull`, `/book`: there's no way to read which item a player holds yet ([ellipog/calcite#184](https://github.com/ellipog/calcite/pull/184) adds the player's entity, which has it).
+- `/sell hand`, `/worth` for the held item, `/hat`, `/repair`, `/more`, `/itemname`, `/itemlore`, `/powertool`, `/condense`, `/skull`, `/book`: there's no way to read which item a player holds yet.
 - `/workbench`, `/anvil`, `/enderchest`, `/invsee`, `/disposal`: virtual menus are plugin-run containers, without vanilla's crafting or a live view of another inventory.
 - `/vanish`, `/ptime`, `/pweather`: these need per-player visibility, time and weather.
 - `/sudo`: there's no call to run a command as a player.
