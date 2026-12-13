@@ -18,7 +18,7 @@ Calcite checks a node in this order. First it asks the permission provider, if a
 | `calcentials.setwarp` | Op 2 | `/setwarp`, `/delwarp` |
 | `calcentials.spawn` | Everyone | `/spawn` |
 | `calcentials.spawn.others` | Op 2 | `/spawn <player>` |
-| `calcentials.setspawn` | Op 2 | `/setspawn` |
+| `calcentials.setspawn` | Op 2 | `/setspawn`, `/delspawn` |
 | `calcentials.back` | Everyone | `/back` |
 | `calcentials.back.others` | Op 2 | `/back <player>` |
 | `calcentials.tpself` | Everyone | `/tpself` |

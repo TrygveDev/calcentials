@@ -1,13 +1,13 @@
 // Calcentials: everyday server commands for Calcite, in the spirit of EssentialsX, as one native Calx
 // plugin in one file.
 //
-// Homes, warps, spawn, /back, teleport requests with delays and cooldowns, random teleport, /top,
-// /bottom, /jump, /r, mail, ignoring, social spy, an economy with /sell and /worth, mutes,
-// temporary bans and jails, chat formatting, AFK with auto-AFK, kits (also made in game with
-// /createkit), /seen, /whois and other information commands, heal, feed, /fly, /speed, god mode,
-// /repair, broadcasts, the MOTD, the rules, and importing homes, warps and balances from
-// EssentialsX. As in EssentialsX, staff can use most of
-// them on other players, and the console can too. Commands Calcite or vanilla already has (game
+// Homes, warps, a spawn for the server and for each world, /back, teleport requests with delays
+// and cooldowns, random teleport, /top, /bottom, /jump, /r, mail, ignoring, social spy, an economy
+// with /sell and /worth that other plugins can use as a service, mutes, temporary bans and jails,
+// chat formatting, AFK with auto-AFK, kits (also made in game with /createkit), /seen, /whois and
+// other information commands, heal, feed, /fly, /speed, god mode, /repair, broadcasts, the MOTD,
+// the rules, and importing homes, warps and balances from EssentialsX. As in EssentialsX, staff can
+// use most of them on other players, and the console can too. Commands Calcite or vanilla already has (game
 // mode shortcuts, /msg, /tell, /time, /weather, /tp, /give, /ban, /kick, /clear, /xp) are left to
 // them.
 //
@@ -31,13 +31,14 @@ module calcentials
 
 import calcite.{
     AbiError, BlockPos, Entity, GAME_MODE_CREATIVE, GAME_MODE_SPECTATOR, GlobalCtx, HEIGHTMAP_MOTION_BLOCKING, Inventory,
-    LOG_LEVEL_INFO, LOG_LEVEL_WARN, Location, Player, PlayerInfo, REGISTRY_ITEM, RegionCtx, STATUS_UNSUPPORTED, Uuid, Vec3,
-    World,
+    CALL_KIND_SERVICE, LOG_LEVEL_INFO, LOG_LEVEL_WARN, Location, Player, PlayerInfo, REGISTRY_ITEM, RegionCtx, SCOPE_GLOBAL,
+    STATUS_MISSING_CAPABILITY, STATUS_UNSUPPORTED, Uuid, Vec3, World,
 }
 import calcite.attrs.{Access, Owner, Priority, command, config, every, io, message, nbt, on, permission, plugin, save, session, task}
 import calcite.kit.{
-    Argument, Delivery, Event, FileOp, Greedy, IoResult, Nbt, Place, Source, TaskOn, Text, To, compound, field, file, from_bytes,
-    has_permission, log, nbt_str, now_millis, random_below, reply, str_field, tell, to_bytes,
+    Argument, Delivery, Event, FileOp, Greedy, IoResult, Nbt, Part, Place, Source, TaskOn, Text, TickCtx, To, compound, field,
+    file, from_bytes, has_permission, log, matches_target, nbt_str, now_millis, output, random_below, reply, str_field, tell,
+    to_bytes,
 }
 import std.math.{PI, cos, sin}
 import std.nbt.{Tag}
@@ -167,6 +168,7 @@ pub struct Calcentials {
     c_warps: Warps
     c_warpinfo: Warpinfo
     c_setspawn: Setspawn
+    c_delspawn: Delspawn
     c_spawn: Spawn
     c_back: Back
     c_tpself: Tpself
@@ -277,6 +279,9 @@ pub struct Calcentials {
     // Timers and tasks.
     t_warmup: WarmupDone
     t_heartbeat: Heartbeat
+
+    // Services for other plugins.
+    s_economy: EconomyService
 }
 
 // --- config --------------------------------------------------------------------------------------
@@ -403,7 +408,10 @@ pub struct EssLive {
 /// What Calcentials saves for the whole server.
 @save(per: Owner.Global)
 pub struct ServerData {
+    /// The server's spawn: for first joins, and for /spawn in worlds without their own.
     pub spawn: Place? = none
+    /// Worlds' own spawns, by world name, set with `/setspawn world`.
+    pub world_spawns: SortedMap<String, Place> = SortedMap<String, Place>()
     pub warps: SortedMap<String, Place> = SortedMap<String, Place>()
     pub jails: SortedMap<String, Place> = SortedMap<String, Place>()
     /// When `/calcentials import essentials` last started importing, in milliseconds, or 0.
@@ -1746,23 +1754,103 @@ pub fn warpinfo(ctx: GlobalCtx, name: String) -> Text ! Text {
 
 // --- spawn and /back -----------------------------------------------------------------------------
 
-/// `/setspawn`: sets the server's spawn where you stand.
-@command("setspawn", requires: "calcentials.setspawn")
-pub fn setspawn(ctx: RegionCtx, src: Source) -> Text ! Text {
-    let p = try me(src)
-    var server = try ServerData.of(ctx)
-    server.spawn = some(try place_of(ctx, p))
-    try server.put(ctx)
-    return good(String("Spawn set."))
+/// `world`, for `/setspawn world`: the spawn of the world you stand in, not the server's.
+pub enum SpawnScope {
+    World
 }
 
-/// `/spawn [player]`: teleports you to the spawn, or another player with
-/// calcentials.spawn.others. The console can send players too.
+impl Argument for SpawnScope {
+    const READS = "word"
+
+    fn parse_arg(raw: String) -> SpawnScope ! String {
+        if key(raw.trim()) != "world" {
+            fail "Use /setspawn for the server's spawn, or /setspawn world for this world's own."
+        }
+        return SpawnScope.World
+    }
+
+    fn suggest_arg(partial: String) -> List<String> {
+        return if String("world").starts_with(key(partial)) { [String("world")] } else { List<String>() }
+    }
+}
+
+/// The spawn for players in `world`: the world's own, else the server's.
+fn spawn_for(server: ServerData, world: String) -> Place? {
+    if let at = server.world_spawns.find(world) {
+        return some(at.copy())
+    }
+    if let at = server.spawn {
+        return some(at.copy())
+    }
+    return none
+}
+
+/// The name of the world online player `p` is in, from the player list, for the global phase.
+fn world_of(ctx: GlobalCtx, p: Player) -> String? ! AbiError {
+    for info in try ctx.server_players() {
+        if info.player == p.raw {
+            return some(try ctx.world_name(World { raw: info.world }))
+        }
+    }
+    return none
+}
+
+/// The worlds with their own spawn, as a list for people.
+fn world_spawns_line(server: ServerData) -> String {
+    var names = List<String>()
+    for (w, _) in server.world_spawns {
+        names.push(w.copy())
+    }
+    return if names.is_empty() { String("none") } else { names.join(", ") }
+}
+
+/// `/setspawn [world]`: sets the server's spawn where you stand, where new players start and where
+/// /spawn goes. `/setspawn world` sets a spawn for the world you're in only, which /spawn and
+/// `respawn_at_spawn` use in that world instead.
+@command("setspawn", requires: "calcentials.setspawn")
+pub fn setspawn(ctx: RegionCtx, src: Source, scope: SpawnScope?) -> Text ! Text {
+    let p = try me(src)
+    let here = try place_of(ctx, p)
+    var server = try ServerData.of(ctx)
+    if scope == none {
+        server.spawn = some(here)
+        try server.put(ctx)
+        return good(String("Spawn set."))
+    }
+    let w = here.world.copy()
+    server.world_spawns.insert(w.copy(), here)
+    try server.put(ctx)
+    return good("Spawn for <white>{w}<green> set. /spawn in this world comes here.")
+}
+
+/// `/delspawn [world]`: removes a world's own spawn, so /spawn there goes to the server's spawn
+/// again. Without a world, the one you're in.
+@command("delspawn", requires: "calcentials.setspawn")
+pub fn delspawn(ctx: GlobalCtx, src: Source, world: String = "") -> Text ! Text {
+    var server = try ServerData.of(ctx)
+    var w = String()
+    if not world.is_empty() {
+        let k = key(world)
+        w = if server.world_spawns.contains(k) or k.contains(":") { k } else { "minecraft:{k}" }
+    } else {
+        let p = src.player() else fail bad(String("Name a world when you run this from the console."))
+        w = (try world_of(ctx, p)) ?? String()
+    }
+    if server.world_spawns.remove(w.copy()) == none {
+        fail bad("{w} has no spawn of its own. Worlds with one: {world_spawns_line(server)}.")
+    }
+    try server.put(ctx)
+    return good("Removed <white>{w}<green>'s own spawn. /spawn there goes to the server's spawn.")
+}
+
+/// `/spawn [player]`: teleports you to the spawn of the world you're in, or the server's spawn if
+/// it has none. Another player takes calcentials.spawn.others. The console can send players too.
 @command("spawn", requires: "calcentials.spawn")
 pub fn spawn(ctx: GlobalCtx, src: Source, target: Player?) ! Text {
     let server = try ServerData.of(ctx)
-    let at = server.spawn else fail bad(String("No spawn is set. An admin can set one with /setspawn."))
     let p = try subject(ctx, src, target, PermSpawnOthers.node())
+    let world = if server.world_spawns.is_empty() { String() } else { (try world_of(ctx, p)) ?? String() }
+    let at = spawn_for(server, world) else fail bad(String("No spawn is set. An admin can set one with /setspawn."))
     try send_to(ctx, src, p, at, String("Teleporting to spawn."), String("spawn"))
 }
 
@@ -4033,6 +4121,175 @@ pub fn eco(ctx: GlobalCtx, action: String, target: String, amount: String = "0")
     return good("<white>{them.name}<green>'s balance is now <white>{money(cfg, next)}<green>.")
 }
 
+// --- the economy service -------------------------------------------------------------------------
+// Other plugins read and change balances through the service `calcentials.economy`, as Paper
+// plugins use Vault with EssentialsX: shops, jobs, votes and the like. [Economy
+// service](docs/economy-service.md) is the guide for plugin authors. A call is NBT in, NBT out.
+// Reads work from any scope. Changes only work in the caller's global phase, where the bank is
+// written, so two regions never race on it.
+
+/// The economy service's name, version and key in the load result.
+const ECONOMY_SERVICE: str = "calcentials.economy"
+const ECONOMY_VERSION: str = "1.0.0"
+const ECONOMY_KEY: str = "calcite:service:calcentials.economy"
+
+/// The most a balance can hold, in cents: a trillion of the currency, as `/eco` and `/pay` take.
+const MAX_CENTS: i64 = 100000000000000
+
+/// The economy service. It's written out here, not made with `@export_service`, so that a Calcite
+/// that can't export services yet, or a server that didn't grant `messaging`, loads Calcentials
+/// without it instead of failing the load.
+pub struct EconomyService {}
+
+impl Part for EconomyService {
+    fn part_target(ctx: GlobalCtx, targets: mut LinkedMap<String, u64>) ! AbiError {
+        match ctx.service_export(String(ECONOMY_SERVICE), String(ECONOMY_VERSION)) {
+            ok(service) => targets.insert(String(ECONOMY_KEY), service.raw),
+            err(e) => {
+                let why = if e.code == STATUS_UNSUPPORTED {
+                    "this Calcite can't share services between plugins yet"
+                } else if e.code == STATUS_MISSING_CAPABILITY {
+                    "Calcentials wasn't granted the messaging capability"
+                } else {
+                    fail e
+                }
+                try log(ctx, LOG_LEVEL_INFO, "Other plugins can't use the economy: {why}.")
+            },
+        }
+    }
+
+    fn part_call(token: u64, kind: u32, target: u64, data: List<u8>) -> i32? {
+        if kind != CALL_KIND_SERVICE or not matches_target(token, String(ECONOMY_KEY), target) or data.len() < 4 {
+            return none
+        }
+        // The first 4 bytes are the function, which is always 0: the operation is in the input.
+        let global = ((token >> 56) & 15) == u64(SCOPE_GLOBAL)
+        let answer = if global {
+            match economy_answer(GlobalCtx { token: token }, true, data[4..]) {
+                ok(tag) => tag,
+                err(fault) => return some(fault.code),
+            }
+        } else {
+            match economy_answer(RegionCtx { token: token }, false, data[4..]) {
+                ok(tag) => tag,
+                err(fault) => return some(fault.code),
+            }
+        }
+        return match output(GlobalCtx { token: token }, to_bytes(answer)) {
+            ok => some(0),
+            err(fault) => some(fault.code),
+        }
+    }
+}
+
+/// An economy answer that failed, with why: a code from the guide.
+fn eco_error(code: str) -> Tag {
+    var m = LinkedMap<String, Tag>()
+    m.insert(String("ok"), Tag.Byte(0))
+    m.insert(String("error"), Tag.String(String(code)))
+    return Tag.Compound(m)
+}
+
+/// An economy answer that worked, with a balance in cents, and more fields if `extra` has them.
+fn eco_ok(cents: i64, extra: LinkedMap<String, Tag>) -> Tag {
+    var m = LinkedMap<String, Tag>()
+    m.insert(String("ok"), Tag.Byte(1))
+    m.insert(String("balance"), Tag.Long(cents))
+    for (k, v) in extra {
+        m.insert(k.copy(), v.copy())
+    }
+    return Tag.Compound(m)
+}
+
+/// The account key for a UUID in the input's field `name`, written as usual, such as
+/// `069a79f4-44e9-4726-a5be-fca90e38aaf5`, or `none`.
+fn eco_account(m: LinkedMap<String, Tag>, name: str) -> String? {
+    let text = match str_field(m, [name]) {
+        ok(v) => v,
+        err(_) => none,
+    }
+    let t = text else return none
+    let u = StdUuid.parse(t.trim()) else return none
+    return some(uuid_key(Uuid { most: u.high, least: u.low }))
+}
+
+/// The input's `amount` in cents, if it's between 0 and `MAX_CENTS`.
+fn eco_amount(m: LinkedMap<String, Tag>) -> i64? {
+    let v = match field<i64>(m, ["amount"]) {
+        ok(a) => a,
+        err(_) => none,
+    }
+    let a = v else return none
+    return if a < 0 or a > MAX_CENTS { none } else { some(a) }
+}
+
+/// Answers one call: `op` and its fields in, `ok` with a `balance` or `error` out.
+fn economy_answer<C: TickCtx>(ctx: C, global: bool, request: List<u8>) -> Tag ! AbiError {
+    let m = match compound(try from_bytes(request)) {
+        ok(c) => c,
+        err(_) => return eco_error("bad_input"),
+    }
+    let op = match str_field(m, ["op"]) {
+        ok(v) => key(v ?? String()),
+        err(_) => String(),
+    }
+    let cfg = try Config.get(ctx)
+    if op == "format" {
+        let cents = eco_amount(m) else return eco_error("bad_amount")
+        var out = LinkedMap<String, Tag>()
+        out.insert(String("ok"), Tag.Byte(1))
+        out.insert(String("text"), Tag.String(money(cfg, cents)))
+        out.insert(String("symbol"), Tag.String(cfg.currency_symbol.copy()))
+        return Tag.Compound(out)
+    }
+    if op != "balance" and op != "has" and op != "deposit" and op != "withdraw" and op != "transfer" {
+        return eco_error("unknown_op")
+    }
+    let account = eco_account(m, "player") else return eco_error("bad_player")
+    var bank = try Bank.of(ctx)
+    let have = balance_of(cfg, bank, account.copy())
+    if op == "balance" {
+        return eco_ok(have, LinkedMap<String, Tag>())
+    }
+    let cents = eco_amount(m) else return eco_error("bad_amount")
+    if op == "has" {
+        var extra = LinkedMap<String, Tag>()
+        extra.insert(String("has"), Tag.Byte(if have >= cents { 1 } else { 0 }))
+        return eco_ok(have, extra)
+    }
+    if not global {
+        return eco_error("global_only")
+    }
+    if op == "deposit" {
+        if have + cents > MAX_CENTS {
+            return eco_error("too_much")
+        }
+        bank.accounts.insert(account, have + cents)
+        try bank.put(ctx)
+        return eco_ok(have + cents, LinkedMap<String, Tag>())
+    }
+    if have < cents {
+        return eco_error("insufficient_funds")
+    }
+    if op == "withdraw" {
+        bank.accounts.insert(account, have - cents)
+        try bank.put(ctx)
+        return eco_ok(have - cents, LinkedMap<String, Tag>())
+    }
+    let to = eco_account(m, "to") else return eco_error("bad_player")
+    if to == account {
+        return eco_ok(have, LinkedMap<String, Tag>())
+    }
+    let theirs = balance_of(cfg, bank, to.copy())
+    if theirs + cents > MAX_CENTS {
+        return eco_error("too_much")
+    }
+    bank.accounts.insert(account, have - cents)
+    bank.accounts.insert(to, theirs + cents)
+    try bank.put(ctx)
+    return eco_ok(have - cents, LinkedMap<String, Tag>())
+}
+
 // --- selling ---------------------------------------------------------------------------------------
 // Prices come from `worth` in the config, and from /setworth, which writes `Prices` in the global
 // phase. /sell takes the items from the player's main inventory in their region, then sends the
@@ -4953,8 +5210,10 @@ pub fn on_respawn(ctx: RegionCtx, e: Event) ! AbiError {
     if not cfg.respawn_at_spawn {
         return
     }
+    // The spawn of the world they died in, if it has its own.
     let server = try ServerData.of(ctx)
-    let at = server.spawn else return
+    let world = if server.world_spawns.is_empty() { String() } else { (try place_of(ctx, p)).world }
+    let at = spawn_for(server, world) else return
     try respawn_at(ctx, at)
 }
 

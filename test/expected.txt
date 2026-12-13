@@ -1,5 +1,5 @@
 load -> 0
-commands registered: 109
+commands registered: 110
 permissions registered: 89
 event subscriptions: 8
 --- default config.toml ---
@@ -349,7 +349,7 @@ reply 1 <red>Nobody has to be online for that.
 text <red>No spawn is set. An admin can set one with /setspawn.
 reply 1 <red>No spawn is set. An admin can set one with /setspawn.
 == /setspawn (player) -> 0
-write 0 0 0 ServerData 173
+write 0 0 0 ServerData 189
 text <green>Spawn set.
 reply 0 <green>Spawn set.
 == /spawn Alex (console) -> 0
@@ -366,6 +366,40 @@ teleport 1 10.50 64.00 -20.50
 write 1 1 1 EssLive 189
 text <green>Teleporting to spawn.
 send 1 <green>Teleporting to spawn.
+== /setspawn world (Alex) -> 0
+write 0 0 0 ServerData 300
+text <green>Spawn for <white>minecraft:overworld<green> set. /spawn in this world comes here.
+reply 0 <green>Spawn for <white>minecraft:overworld<green> set. /spawn in this world comes here.
+== /setspawn bogus (player) -> 0
+text Use /setspawn for the server's spawn, or /setspawn world for this world's own.
+reply 1 Use /setspawn for the server's spawn, or /setspawn world for this world's own.
+== /spawn with a world spawn (player) -> 0
+message 1 1713307614 175 0
+== /spawn with a world spawn: message 1713307614 -> 0
+teleport 1 30.50 64.00 -20.50
+write 1 1 1 EssLive 189
+text <green>Teleporting to spawn.
+send 1 <green>Teleporting to spawn.
+== /delspawn the_nether (console) -> 0
+text <red>minecraft:the_nether has no spawn of its own. Worlds with one: minecraft:overworld.
+reply 1 <red>minecraft:the_nether has no spawn of its own. Worlds with one: minecraft:overworld.
+== /delspawn (console, no world) -> 0
+text <red>Name a world when you run this from the console.
+reply 1 <red>Name a world when you run this from the console.
+== /delspawn (player) -> 0
+write 0 0 0 ServerData 189
+text <green>Removed <white>minecraft:overworld<green>'s own spawn. /spawn there goes to the server's spawn.
+reply 0 <green>Removed <white>minecraft:overworld<green>'s own spawn. /spawn there goes to the server's spawn.
+== /delspawn again (player) -> 0
+text <red>minecraft:overworld has no spawn of its own. Worlds with one: none.
+reply 1 <red>minecraft:overworld has no spawn of its own. Worlds with one: none.
+== /spawn after /delspawn (player) -> 0
+message 1 1713307614 175 0
+== /spawn after /delspawn: message 1713307614 -> 0
+teleport 1 10.50 64.00 -20.50
+write 1 1 1 EssLive 189
+text <green>Teleporting to spawn.
+send 1 <green>Teleporting to spawn.
 == /back Alex (player) -> 0
 check calcentials.back.others
 message 1 1713307614 175 0
@@ -375,7 +409,7 @@ message 1 1073477479 62 0
 text <red>Alex has nowhere to go back to.
 send 1 <red>Alex has nowhere to go back to.
 == /setwarp hub (player) -> 0
-write 0 0 0 ServerData 268
+write 0 0 0 ServerData 284
 text <green>Warp <white>hub<green> set.
 reply 0 <green>Warp <white>hub<green> set.
 == /warp (player) -> 0
@@ -399,7 +433,7 @@ reply 0 <gold>Warp <white>hub<gold> is at <white>10, 64, -21<gold> in <white>min
 check calcentials.warps.hub
 message 1 1713307614 200 0
 == /delwarp hub (player) -> 0
-write 0 0 0 ServerData 173
+write 0 0 0 ServerData 189
 text <green>Warp <white>hub<green> deleted.
 reply 0 <green>Warp <white>hub<green> deleted.
 == /tptoggle Alex off (console) -> 0
@@ -509,11 +543,11 @@ reply 0 <green>Down you go.
 text <red>No player called Alex has been here.
 reply 1 <red>No player called Alex has been here.
 == /settpr center (player) -> 0
-write 0 0 0 ServerData 240
+write 0 0 0 ServerData 256
 text <green>/tpr now sends players around <white>10, -21<green>.
 reply 0 <green>/tpr now sends players around <white>10, -21<green>.
 == /settpr maxrange 100 (player) -> 0
-write 0 0 0 ServerData 240
+write 0 0 0 ServerData 256
 text <green>/tpr now sends players at most <white>100<green> blocks away.
 reply 0 <green>/tpr now sends players at most <white>100<green> blocks away.
 == /settpr minrange (player) -> 0
@@ -591,6 +625,41 @@ write 0 0 0 Moderation 103
 message 1 1073477479 45 0
 text <green>Payments on for <white>Steve<green>.
 reply 0 <green>Payments on for <white>Steve<green>.
+== economy balance Steve (region) -> 0
+output 26
+answer ok=1 balance=1450
+== economy has Steve 1000 (region) -> 0
+output 33
+answer ok=1 balance=1450 has=1
+== economy deposit from a region -> 0
+output 29
+answer ok=0 error=global_only
+== economy deposit Steve 2.50 (global) -> 0
+write 0 0 0 Bank 64
+output 26
+answer ok=1 balance=1700
+== economy withdraw Steve too much (global) -> 0
+output 36
+answer ok=0 error=insufficient_funds
+== economy transfer Steve to Alex 1.00 (global) -> 0
+write 0 0 0 Bank 64
+output 26
+answer ok=1 balance=1600
+== economy balance Alex (global) -> 0
+output 26
+answer ok=1 balance=650
+== economy format 1234.56 -> 0
+output 37
+answer ok=1 text=$1234.56 symbol=$
+== economy negative amount -> 0
+output 28
+answer ok=0 error=bad_amount
+== economy bad player -> 0
+output 28
+answer ok=0 error=bad_player
+== economy unknown op -> 0
+output 28
+answer ok=0 error=unknown_op
 == /worth diamond (player) -> 0
 text <white>diamond<gold> is worth <white>$100.00<gold> each.
 reply 0 <white>diamond<gold> is worth <white>$100.00<gold> each.
@@ -700,8 +769,8 @@ reply 1 <red>No kit called tools. Try /kits.
 text <red>The starter kit is in config.toml. Take its lines out there.
 reply 1 <red>The starter kit is in config.toml. Take its lines out there.
 == /balance after selling (player) -> 0
-text <gold>Balance: <white>$414.50
-reply 0 <gold>Balance: <white>$414.50
+text <gold>Balance: <white>$416.00
+reply 0 <gold>Balance: <white>$416.00
 == /setworth dirt reset (console) -> 0
 write 0 0 0 Prices 33
 text <green><white>dirt<green> sells for its price in the config again.
@@ -809,12 +878,12 @@ by_name Alex
 text <gold>Whois <white>Alex
 <gold>UUID: <white>2-2
 <gold>Online at: <white>30, 64, -21 <gray>(ping 7 ms, game mode 0)
-<gold>Balance: <white>$5.50
+<gold>Balance: <white>$6.50
 <gold>Muted: <white>yes: rude words
 reply 0 <gold>Whois <white>Alex
 <gold>UUID: <white>2-2
 <gold>Online at: <white>30, 64, -21 <gray>(ping 7 ms, game mode 0)
-<gold>Balance: <white>$5.50
+<gold>Balance: <white>$6.50
 <gold>Muted: <white>yes: rude words
 == /kickall (player) -> 0
 console kick Alex Everyone was kicked.
@@ -824,7 +893,7 @@ reply 0 <green>Kicked <white>1<green> player.
 text <gray>No jails yet. Set one with /setjail.
 reply 0 <gray>No jails yet. Set one with /setjail.
 == /setjail Cell (player) -> 0
-write 0 0 0 ServerData 336
+write 0 0 0 ServerData 352
 text <green>Jail <white>cell<green> set.
 reply 0 <green>Jail <white>cell<green> set.
 == /jails (console) -> 0
@@ -870,12 +939,12 @@ by_name Steve
 text <gold>Whois <white>Steve
 <gold>UUID: <white>1-1
 <gold>Online at: <white>10, 64, -21 <gray>(ping 42 ms, game mode 0)
-<gold>Balance: <white>$414.50
+<gold>Balance: <white>$416.00
 <gold>Jailed: <white>in cell for 10m: swearing
 reply 0 <gold>Whois <white>Steve
 <gold>UUID: <white>1-1
 <gold>Online at: <white>10, 64, -21 <gray>(ping 42 ms, game mode 0)
-<gold>Balance: <white>$414.50
+<gold>Balance: <white>$416.00
 <gold>Jailed: <white>in cell for 10m: swearing
 == /unjail Steve (console) -> 0
 by_name Steve
@@ -901,7 +970,7 @@ message 1 992135692 150 0
 text <green>Jailed <white>Alex<green> in <white>cell<green> for 5m.
 reply 0 <green>Jailed <white>Alex<green> in <white>cell<green> for 5m.
 == /deljail cell (player) -> 0
-write 0 0 0 ServerData 240
+write 0 0 0 ServerData 256
 text <green>Jail <white>cell<green> deleted.
 reply 0 <green>Jail <white>cell<green> deleted.
 == /deljail cell again (player) -> 0
@@ -982,13 +1051,13 @@ async_file 4 essentials/warps
 write 0 0 1 EssImport 128
 == import: file result -> 0
 async_result 2
-write 0 0 0 ServerData 240
+write 0 0 0 ServerData 256
 log 2 EssentialsX import started. Player files: 2. Warp files: 2. Each player gets their homes when they're next online.
 async_file 0 essentials/warps/spawn_hub.yml
 write 0 0 1 EssImport 267
 == import: file result -> 0
 async_result 3
-write 0 0 0 ServerData 339
+write 0 0 0 ServerData 355
 async_file 0 essentials/warps/broken.yml
 write 0 0 1 EssImport 246
 == import: file result -> 0

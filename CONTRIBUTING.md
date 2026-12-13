@@ -37,7 +37,8 @@ On Windows, run the `sh` commands in Git Bash.
 1. Create a branch from `main`.
 2. Make the change in `calcentials.calx`. Keep the plugin in that one file. That is the point of the project, and CI checks it.
 3. Follow the rules in [Architecture](docs/architecture.md#rules-the-code-follows):
-   - Keep no state in the plugin. Store values in `EssData`, `EssLive` or `ServerData`.
+   - Keep no state in the plugin. Store values in host-owned records: `EssData` or `EssLive` for a player, and `ServerData` or another server record for the server.
+   - Change a server-wide record that players change, such as `Bank` or `Moderation`, only in the global phase. Region code sends a message to the global instance instead.
    - Read each record once and write it once at most in each command or event.
    - To affect a player in another region, send a `@message` to their region. Do not call into it.
    - Do not subscribe to movement events.

@@ -40,7 +40,8 @@ With `warp_permissions` on, each warp also needs its own node, `calcentials.warp
 
 | Command | Permission | What it does |
 | --- | --- | --- |
-| `/setspawn` | `calcentials.setspawn` | Sets the server spawn where you stand. |
+| `/setspawn [world]` | `calcentials.setspawn` | Sets the server spawn where you stand. With `world`, sets the spawn of the world you're in instead. |
+| `/delspawn [world]` | `calcentials.setspawn` | Removes a world's own spawn, so `/spawn` there goes to the server spawn again. Without a name, it's the world you're in. **console** |
 | `/spawn [player]` | `calcentials.spawn` | Teleports you to the spawn, or another player with `calcentials.spawn.others`. **console** |
 | `/back [player]` | `calcentials.back` | Teleports you back to where you were before your last teleport, or to where you died. Another player needs `calcentials.back.others`. **console** |
 | `/tpself` | `calcentials.tpself` | Teleports you to where you were when you ran the command. Like any teleport, it updates `/back`. |
@@ -50,6 +51,8 @@ With `warp_permissions` on, each warp also needs its own node, `calcentials.warp
 | `/jump` (`/jumpto`) | `calcentials.jump` | Teleports you onto the block you're looking at, up to `jump_max_distance` blocks away. If there's a block above it, you land higher up, where there's room to stand. |
 | `/top` | `calcentials.top` | Teleports you to the highest block above you. |
 | `/bottom` | `calcentials.bottom` | Teleports you to the lowest place you can stand below you. |
+
+`/spawn` goes to the spawn of the world the player is in, if that world has one, and to the server spawn otherwise. So does respawning with `respawn_at_spawn`, for the world the player died in. New players and players let out of jail go to the server spawn. `/delspawn` takes a world's name, such as `the_nether` or `minecraft:the_nether`, and if that world has no spawn of its own it lists the worlds that do.
 
 Without `/settpr`, `/tpr` sends players up to `tpr_radius` blocks from the middle of the world. Like EssentialsX, it picks a random direction and a random distance.
 
@@ -110,6 +113,8 @@ Each player's mailbox holds 50 letters.
 | `/eco <give\|take\|set\|reset> <player> [amount]` | `calcentials.eco` | Changes a player's balance. `reset` sets it to `starting_balance`. **console** |
 
 Amounts have up to two decimals. New players start with `starting_balance`, and `currency_symbol` goes before amounts.
+
+Other plugins, such as shops, jobs and vote rewards, can read and change balances through Calcentials's economy service. [Economy service](economy-service.md) is the guide for plugin authors.
 
 ## Selling
 

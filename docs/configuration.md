@@ -16,7 +16,7 @@ Messages use Calcite's markup: colours such as `<green>` and `<gold>`, and style
 | `max_fly_speed` | `0.8` | How fast `/flyspeed 10` flies, from `0.2` to `1`, as in EssentialsX, where `1` is the fastest the game allows. `calcentials.speed.bypass` always gets `1`. |
 | `max_walk_speed` | `0.8` | How fast `/walkspeed 10` walks, from `0.2` to `1`, as with `max_fly_speed`. |
 | `spawn_on_first_join` | `true` | Whether new players go to the spawn when they first join. This only works if a spawn is set. |
-| `respawn_at_spawn` | `false` | Whether players respawn at the spawn instead of at their bed, respawn anchor or the world spawn. This only works if a spawn is set. |
+| `respawn_at_spawn` | `false` | Whether players respawn at the spawn instead of at their bed, respawn anchor or the world spawn. A player who died in a world with its own spawn, from `/setspawn world`, respawns there. This only works if a spawn is set. |
 | `motd` | two lines | The message of the day, one string for each line. Players see it on join and with `/motd`. |
 | `rules` | three lines | The rules, one string for each line, shown with `/rules`. |
 | `join_message` | `""` | What everyone sees when a player joins. `""` keeps vanilla's message. |
@@ -85,7 +85,7 @@ chat_format = "<gray>[%world%] <white>%player%<gray>: <white>%message%"
 Calcite stores Calcentials's data. The server operator does not need to set anything up.
 
 - **For each player:** homes, the `/back` location, kit cooldowns, whether they joined before, `/tptoggle`, `/tpauto`, when they last used `/tpr` and where they were when they were jailed.
-- **For the server:** the spawn, the warps and the jails; a directory of every player who has joined, with their first and last join, play time and where they left; balances; prices from `/setworth`; mail; and mutes, temporary bans, jailed players, ignore lists and who turned messages or payments off.
+- **For the server:** the spawn, each world's own spawn, the warps and the jails; a directory of every player who has joined, with their first and last join, play time and where they left; balances; prices from `/setworth`; mail; and mutes, temporary bans, jailed players, ignore lists and who turned messages or payments off.
 - **For each online player, until they leave:** AFK, god mode, the `/r` target, teleport requests, the last teleport and a waiting teleport delay.
 
 Places are stored with the world's name, so they stay valid after a restart. Players are stored by UUID, so a player who changes their name keeps their balance, mail and history.
