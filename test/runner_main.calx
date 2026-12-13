@@ -3,7 +3,7 @@
 // `calcite_v1_on_call`, printing what the host saw.
 
 import calcite.{
-    CALL_KIND_ASYNC, CALL_KIND_COMMAND, CALL_KIND_EVENT, CALL_KIND_MESSAGE, CALL_KIND_TASK, EVENT_COMMAND_PREPROCESS, EVENT_PLAYER_CHAT,
+    CALL_KIND_ASYNC, CALL_KIND_COMMAND, CALL_KIND_MESSAGE, CALL_KIND_TASK, EVENT_COMMAND_PREPROCESS, EVENT_PLAYER_CHAT,
     EVENT_PLAYER_JOIN, EVENT_PLAYER_QUIT, EVENT_PLAYER_RESPAWN, EVENT_PLAYER_TELEPORT,
 }
 import calcite.kit.{Configured}
@@ -257,6 +257,23 @@ fn run_task_out(label: str) {
     }
     println("== {label}: {runs} runs, the last -> {status}")
     print(last)
+}
+
+/// Registers the walking handler's subscription as Calcentials does when it loads, with the config
+/// the host has now.
+fn subscribe_moves(label: str) {
+    var events = Map<u32, u32>()
+    let status = match MoveWatch.part_subscribe(GlobalCtx { token: LOAD }, mut events) {
+        ok => String("ok"),
+        err(e) => String(e.name()),
+    }
+    println("== {label} -> {status}")
+    print(notes())
+}
+
+/// Fires player_move_block for Steve walking one block east.
+fn walk(label: str) {
+    fire_with(label, EVENT_PLAYER_MOVE_BLOCK, [("from", Tag.IntArray([10, 64, -21])), ("to", Tag.IntArray([11, 64, -21])), ("cause", Tag.Int(0))])
 }
 
 fn main() {
@@ -665,4 +682,20 @@ fn main() {
     run_task("tpr_landing (after the join)")
     unsafe { test_host_tops(0) }
     unsafe { test_host_follow(0) }
+    // Walking. Calcentials listens only with cancel_afk_on_move on. Then an AFK player is back, and a
+    // teleport delay is cancelled, as soon as they walk into another block.
+    subscribe_moves("player_move_block subscription (off)")
+    set_config(Config.config_default_text().replace("cancel_afk_on_move = false", "cancel_afk_on_move = true").replace("teleport_delay_seconds = 0", "teleport_delay_seconds = 3"))
+    subscribe_moves("player_move_block subscription (on)")
+    unsafe { test_host_keep_messages(1) }
+    run("/afk (before walking) (player)", GLOBAL, "afk", "player", [])
+    settle("/afk before walking")
+    walk("player_move_block (AFK)")
+    settle("back from AFK")
+    walk("player_move_block (not AFK)")
+    unsafe { test_host_keep_messages(0) }
+    run("/home home (with a delay) (player)", REGION, "home", "player", [("name", arg("home"))])
+    walk("player_move_block (waiting to teleport)")
+    run_task("warmup_done (after walking)")
+    set_config(Config.config_default_text())
 }

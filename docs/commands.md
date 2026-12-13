@@ -166,7 +166,7 @@ With `kit_permissions` on, each kit also needs its own node, `calcentials.kits.<
 | --- | --- | --- |
 | `/afk [player] [message]` | `calcentials.afk` | Marks you as away, or back, and tells everyone, with your message if you give one. With `calcentials.afk.others`, a first word that names an online player marks them instead. **console** |
 
-A player who chats or moves is back. A player who stands still for `afk_after_minutes` is marked AFK automatically, and is kicked after `afk_kick_minutes` if that is set. Players with `calcentials.afk.kickexempt` are never kicked.
+A player who chats or moves is back: at the next check, up to 20 seconds later, or as soon as they walk into another block with `cancel_afk_on_move` on. A player who stands still for `afk_after_minutes` is marked AFK automatically, and is kicked after `afk_kick_minutes` if that is set. Players with `calcentials.afk.kickexempt` are never kicked.
 
 ## Moderation
 
