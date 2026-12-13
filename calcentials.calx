@@ -13,7 +13,7 @@
 //
 // How it stays cheap, following Calcite's rules for plugins:
 // - Region code keeps no state (D42). Everything lives in host-owned records: one saved record per
-//   player (`EssData`), one in-memory record per online player (`EssLive`) and a few records for the
+//   player (`EssData`), two session records (`EssLive`, `Language`) and a few records for the
 //   server (`ServerData`, `Directory`, `Bank`, `Prices`, `MadeKits`, `Mailboxes`, `Moderation` and
 //   `Idle`). A command reads each record it needs once and writes it at most once.
 // - Server-wide records that many players change (the directory, the bank, prices, mail and
@@ -869,7 +869,7 @@ enum Lang {
 
 impl Lang {
     fn parse(code: String) -> Lang? {
-        let tag = code.trim().to_lower_root().replace("-", "_")
+        let tag = code.trim().to_lower_root().replace("-", "_").replace(".", "_").replace("@", "_")
         let base = if let i = tag.find("_") { tag[..i].copy() } else { tag }
         if base == "en" { return some(Lang.En) }
         if base == "zh" { return some(Lang.Zh) }
@@ -1306,10 +1306,9 @@ fn switched(list: List<String>, item: String, state: i32) -> (List<String>, bool
 /// Who a command is for: `target`, or the player who ran it. Naming someone else takes the
 /// `.others` node `others`, and the console has to name someone.
 fn subject(ctx: GlobalCtx, src: Source, target: Player?, others: str) -> Player ! Text {
-    let loc = language(ctx, asker_of(src))
     let asker = src.player()
     let t = target else {
-        let p = asker else fail bad(loc.text(
+        let p = asker else fail bad(server_lang(ctx).text(
             "Name a player when you run this from the console.",
             "在控制台执行时，请指定玩家。",
             "コンソールから実行する場合はプレイヤーを指定してください。",
@@ -1320,7 +1319,7 @@ fn subject(ctx: GlobalCtx, src: Source, target: Player?, others: str) -> Player 
     }
     if let p = asker {
         if p.raw != t.raw and not (try has_permission(ctx, p, String(others))) {
-            fail bad(loc.text(
+            fail bad(language(ctx, p.raw).text(
                 "You can only do that to yourself.",
                 "你只能对自己使用此命令。",
                 "このコマンドは自分にしか使えません。",
@@ -1426,8 +1425,7 @@ pub struct Warmup {
 
 /// Sends a player to `to`: at once, or after the configured delay if they stand still. Fails if
 /// their cooldown hasn't run out. calcentials.teleport.bypass skips both.
-fn go(ctx: RegionCtx, p: Player, to: Place, note: String) -> Text ! Text {
-    let loc = language(ctx, p.raw)
+fn go(loc: Lang, ctx: RegionCtx, p: Player, to: Place, note: String) -> Text ! Text {
     let cfg = try Config.get(ctx)
     var live = try EssLive.of(ctx, p)
     let now = try now_millis(ctx)
@@ -1553,7 +1551,7 @@ fn on_travel(ctx: RegionCtx, m: Travel) ! AbiError {
         }
     }
     if m.by == m.who {
-        let line = match go(ctx, p, to, m.note.copy()) {
+        let line = match go(loc, ctx, p, to, m.note.copy()) {
             ok(t) => t,
             err(t) => t,
         }
@@ -1600,8 +1598,7 @@ fn split_home(raw: String) -> (String, String) {
 
 /// The other player `whose` names, or none for `p`'s own homes. Naming someone else takes the node
 /// `others`, and them online.
-fn home_owner(ctx: RegionCtx, p: Player, whose: String, others: str) -> Player? ! Text {
-    let loc = language(ctx, p.raw)
+fn home_owner(loc: Lang, ctx: RegionCtx, p: Player, whose: String, others: str) -> Player? ! Text {
     if whose.is_empty() {
         return none
     }
@@ -1707,11 +1704,11 @@ fn edit_home(loc: Lang, ctx: RegionCtx, owner: Player, op: i32, k: String, new_k
             let limit = usize.try_from(cfg.max_homes) ?? 0
             if data.homes.len() >= limit and not (try PermUnlimitedHomes.check(ctx, owner)) {
                 fail bad(match loc {
-                    Lang.En => "You can only have {cfg.max_homes} homes. Delete one with /delhome.",
+                    Lang.En => "You can only have {cfg.max_homes} {if cfg.max_homes == 1 { "home" } else { "homes" }}. Delete one with /delhome.",
                     Lang.Zh => "最多只能设置 {cfg.max_homes} 个家。请先用 /delhome 删除一个。",
                     Lang.Ja => "ホームは{cfg.max_homes}か所までです。/delhome でどれか1つを削除してください。",
-                    Lang.Es => "Puedes tener hasta {cfg.max_homes} casas. Borra una con /delhome.",
-                    Lang.Pt => "O limite é de {cfg.max_homes} casas. Exclua uma com /delhome.",
+                    Lang.Es => "Puedes tener hasta {cfg.max_homes} {if cfg.max_homes == 1 { "casa" } else { "casas" }}. Borra una con /delhome.",
+                    Lang.Pt => "O limite é de {cfg.max_homes} {if cfg.max_homes == 1 { "casa" } else { "casas" }}. Exclua uma com /delhome.",
                 })
             }
         }
@@ -1825,7 +1822,7 @@ pub fn sethome(ctx: RegionCtx, src: Source, name: String = "home") ! Text {
     let (whose, named) = split_home(name)
     let k = if named.is_empty() { String("home") } else { named }
     let at = try place_of(ctx, p)
-    if let o = (try home_owner(ctx, p, whose, PermSetHomeOthers.node())) {
+    if let o = (try home_owner(loc, ctx, p, whose, PermSetHomeOthers.node())) {
         try ask_home(ctx, o, p, HOME_SET, k, String(), at)
         return
     }
@@ -1840,7 +1837,7 @@ pub fn home(ctx: RegionCtx, src: Source, name: String = "") ! Text {
     let loc = language(ctx, asker_of(src))
     let p = try me(ctx, src)
     let (whose, k) = split_home(name)
-    if let o = (try home_owner(ctx, p, whose, PermHomeOthers.node())) {
+    if let o = (try home_owner(loc, ctx, p, whose, PermHomeOthers.node())) {
         try ask_home(ctx, o, p, HOME_GO, k, String(), Place())
         return
     }
@@ -1849,7 +1846,7 @@ pub fn home(ctx: RegionCtx, src: Source, name: String = "") ! Text {
         try reply(ctx, Text.parse(said.copy()), said.starts_with("<red>"))
         return
     }
-    try reply(ctx, try go(ctx, p, place, match loc {
+    try reply(ctx, try go(loc, ctx, p, place, match loc {
         Lang.En => "Teleporting to <white>{said}<green>.",
         Lang.Zh => "正在传送到 <white>{said}<green>。",
         Lang.Ja => "<white>{said}<green> にテレポートします。",
@@ -1864,7 +1861,7 @@ pub fn delhome(ctx: RegionCtx, src: Source, name: String) ! Text {
     let loc = language(ctx, asker_of(src))
     let p = try me(ctx, src)
     let (whose, k) = split_home(name)
-    if let o = (try home_owner(ctx, p, whose, PermDelHomeOthers.node())) {
+    if let o = (try home_owner(loc, ctx, p, whose, PermDelHomeOthers.node())) {
         try ask_home(ctx, o, p, HOME_DELETE, k, String(), Place())
         return
     }
@@ -1889,7 +1886,7 @@ pub fn renamehome(ctx: RegionCtx, src: Source, name: String, new_name: String) !
             "Escolha outro nome para a casa, sem dois-pontos.",
         ))
     }
-    if let o = (try home_owner(ctx, p, whose, PermSetHomeOthers.node())) {
+    if let o = (try home_owner(loc, ctx, p, whose, PermSetHomeOthers.node())) {
         try ask_home(ctx, o, p, HOME_RENAME, k, new_k, Place())
         return
     }
@@ -1902,7 +1899,7 @@ pub fn renamehome(ctx: RegionCtx, src: Source, name: String, new_name: String) !
 pub fn homes(ctx: RegionCtx, src: Source, player: String = "") ! Text {
     let loc = language(ctx, asker_of(src))
     let p = try me(ctx, src)
-    if let o = (try home_owner(ctx, p, player, PermHomeOthers.node())) {
+    if let o = (try home_owner(loc, ctx, p, player, PermHomeOthers.node())) {
         try ask_home(ctx, o, p, HOME_LIST, String(), String(), Place())
         return
     }
@@ -1972,11 +1969,11 @@ fn warps_line(ctx: GlobalCtx, src: Source) -> Text ! Text {
 /// calcentials.warp.others. Without a name, it lists the warps. The console can send players too.
 @command("warp", requires: "calcentials.warp")
 pub fn warp(ctx: GlobalCtx, src: Source, name: String = "", target: Player? = none) ! Text {
-    let loc = language(ctx, asker_of(src))
     if name.is_empty() {
         try reply(ctx, try warps_line(ctx, src), false)
         return
     }
+    let loc = language(ctx, asker_of(src))
     let cfg = try Config.get(ctx)
     let server = try ServerData.of(ctx)
     let k = key(name)
@@ -1997,7 +1994,8 @@ pub fn warp(ctx: GlobalCtx, src: Source, name: String = "", target: Player? = no
         })
     }
     let p = try subject(ctx, src, target, PermWarpOthers.node())
-    try send_to(ctx, src, p, at, match language(ctx, p.raw) {
+    let recipient = if p.raw == asker_of(src) { loc } else { language(ctx, p.raw) }
+    try send_to(ctx, src, p, at, match recipient {
         Lang.En => "Warping to <white>{k}<green>.",
         Lang.Zh => "正在传送到 <white>{k}<green>。",
         Lang.Ja => "<white>{k}<green> にワープします。",
@@ -2207,7 +2205,8 @@ pub fn spawn(ctx: GlobalCtx, src: Source, target: Player?) ! Text {
         "No hay punto de aparición. Un administrador puede fijarlo con /setspawn.",
         "O spawn ainda não foi definido. Um administrador pode usar /setspawn para defini-lo.",
     ))
-    try send_to(ctx, src, p, at, language(ctx, p.raw).text(
+    let recipient = if p.raw == asker_of(src) { loc } else { language(ctx, p.raw) }
+    try send_to(ctx, src, p, at, recipient.text(
         "Teleporting to spawn.",
         "正在传送到出生点。",
         "スポーン地点にテレポートします。",
@@ -2222,7 +2221,8 @@ pub fn spawn(ctx: GlobalCtx, src: Source, target: Player?) ! Text {
 pub fn back(ctx: GlobalCtx, src: Source, target: Player?) ! Text {
     let loc = language(ctx, asker_of(src))
     let p = try subject(ctx, src, target, PermBackOthers.node())
-    let m = Travel { who: p.raw, by: asker_of(src), back: true, note: language(ctx, p.raw).text(
+    let recipient = if p.raw == asker_of(src) { loc } else { language(ctx, p.raw) }
+    let m = Travel { who: p.raw, by: asker_of(src), back: true, note: recipient.text(
         "Going back.",
         "正在返回上一个位置。",
         "元の場所に戻ります。",
@@ -2238,7 +2238,7 @@ pub fn tpself(ctx: RegionCtx, src: Source) -> Text ! Text {
     let loc = language(ctx, asker_of(src))
     let p = try me(ctx, src)
     let here = try place_of(ctx, p)
-    return try go(ctx, p, here, loc.text(
+    return try go(loc, ctx, p, here, loc.text(
         "You have arrived at your point of departure.",
         "你已抵达出发地。",
         "出発地点に到着しました。",
@@ -2287,7 +2287,7 @@ fn on_tpa_ask(ctx: RegionCtx, m: TpaAsk) ! AbiError {
             Lang.Es => "<green>{target_name} ha aceptado tu solicitud.",
             Lang.Pt => "<green>{target_name} aceitou seu pedido.",
         })
-        let line = try accept(ctx, target, m.from, m.from_name.copy(), m.here)
+        let line = try accept(loc, ctx, target, m.from, m.from_name.copy(), m.here)
         try tell(ctx, target, good(line))
         return
     }
@@ -2298,9 +2298,9 @@ fn on_tpa_ask(ctx: RegionCtx, m: TpaAsk) ! AbiError {
     live.tpa_until = m.until
     try live.put(ctx, target)
     let what = if m.here {
-        loc.text("wants you to teleport to them", "希望你传送到对方身边", "があなたを呼んでいます", "quiere que te teletransportes a su ubicación", "quer que você vá até lá")
+        loc.text("wants you to teleport to them", "邀请你传送过去", "があなたを呼んでいます", "quiere que te teletransportes a su ubicación", "quer que você se teleporte até lá")
     } else {
-        loc.text("wants to teleport to you", "想传送到你身边", "があなたのところにテレポートしたいようです", "quiere teletransportarse a tu ubicación", "quer se teleportar até você")
+        loc.text("wants to teleport to you", "想传送到你身边", "があなたのところへのテレポートを申請しています", "quiere teletransportarse a tu ubicación", "quer se teleportar até você")
     }
     try tell(ctx, target, Text.parse(match loc {
         Lang.En => "<gold>{m.from_name} <yellow>{what}. <green>/tpaccept <yellow>or <red>/tpdeny",
@@ -2359,8 +2359,7 @@ fn on_tpa_cancel(ctx: RegionCtx, m: TpaCancel) ! AbiError {
 }
 
 /// Carries out an accepted request from `from` to `p`, and returns what to tell `p`.
-fn accept(ctx: RegionCtx, p: Player, from: u64, from_name: String, here: bool) -> String ! AbiError {
-    let loc = language(ctx, p.raw)
+fn accept(loc: Lang, ctx: RegionCtx, p: Player, from: u64, from_name: String, here: bool) -> String ! AbiError {
     if here {
         // They asked us over: send us to where they are.
         try TpaPull { host: from, guest: p.raw }.send(ctx, to_player(Player { raw: from }), now_only())
@@ -2477,7 +2476,7 @@ pub fn tpaccept(ctx: RegionCtx, src: Source) -> Text ! Text {
     let here = live.tpa_here
     live.tpa_from = 0
     try live.put(ctx, p)
-    return good(try accept(ctx, p, from, name, here))
+    return good(try accept(loc, ctx, p, from, name, here))
 }
 
 /// `/tpdeny`: turns down your open teleport request.
@@ -2617,7 +2616,7 @@ pub fn tpr(ctx: RegionCtx, src: Source) -> Text ! Text {
         data.tpr_used = now
         try data.put(ctx, p)
         let to = Place { world: world_name, x: f64(x) + 0.5, y: f64(y), z: f64(z) + 0.5, yaw: here.yaw, pitch: here.pitch }
-        return try go(ctx, p, to, match loc {
+        return try go(loc, ctx, p, to, match loc {
             Lang.En => "Teleporting to <white>{x}, {z}<green>.",
             Lang.Zh => "正在传送到 <white>{x}, {z}<green>。",
             Lang.Ja => "<white>{x}, {z}<green> にテレポートします。",
@@ -2715,8 +2714,8 @@ pub fn settpr(ctx: RegionCtx, src: Source, setting: TprSetting, blocks: i32 = -1
                 Lang.En => "/tpr now sends players at {if min { "least" } else { "most" }} <white>{blocks}<green> blocks away.",
                 Lang.Zh => "已将 /tpr 的{if min { "最小" } else { "最大" }}距离设为 <white>{blocks}<green> 格。",
                 Lang.Ja => "/tpr の{if min { "最短" } else { "最長" }}距離を <white>{blocks}<green> ブロックに設定しました。",
-                Lang.Es => "Distancia {if min { "mínima" } else { "máxima" }} de /tpr: <white>{blocks}<green> bloques.",
-                Lang.Pt => "Distância {if min { "mínima" } else { "máxima" }} do /tpr: <white>{blocks}<green> blocos.",
+                Lang.Es => "Distancia {if min { "mínima" } else { "máxima" }} de /tpr: <white>{blocks}<green> {if blocks == 1 { "bloque" } else { "bloques" }}.",
+                Lang.Pt => "Distância {if min { "mínima" } else { "máxima" }} do /tpr: <white>{blocks}<green> {if blocks == 1 { "bloco" } else { "blocos" }}.",
             }
         },
     }
@@ -2754,7 +2753,7 @@ pub fn tpoffline(ctx: RegionCtx, src: Source, name: String) -> Text ! Text {
         Lang.Es => "No se sabe dónde se desconectó {e.name}.",
         Lang.Pt => "Não há registro de onde {e.name} saiu.",
     })
-    return try go(ctx, p, at, match loc {
+    return try go(loc, ctx, p, at, match loc {
         Lang.En => "Teleporting to where <white>{e.name}<green> left.",
         Lang.Zh => "正在传送到 <white>{e.name}<green> 下线的位置。",
         Lang.Ja => "<white>{e.name}<green> がログアウトした場所にテレポートします。",
@@ -2795,8 +2794,7 @@ fn is_whisper(word: String) -> bool {
 
 /// Why `p` can't send `target` a private message, or "" if they can. "-" means drop it quietly:
 /// the target ignores them.
-fn whisper_block(ctx: RegionCtx, mods: Moderation, p: Player, target: Player) -> String ! AbiError {
-    let loc = language(ctx, p.raw)
+fn whisper_block(loc: Lang, ctx: RegionCtx, mods: Moderation, p: Player, target: Player) -> String ! AbiError {
     let mine = uuid_key(try ctx.player_uuid(p))
     if let why = muted(loc, mods, mine.copy(), try now_millis(ctx)) {
         return match loc {
@@ -2895,7 +2893,7 @@ pub fn on_command(ctx: RegionCtx, e: Event) ! AbiError {
     if target.raw == p.raw {
         return
     }
-    let why = try whisper_block(ctx, mods, p, target)
+    let why = try whisper_block(language(ctx, p.raw), ctx, mods, p, target)
     if not why.is_empty() {
         try Event.cancel(ctx, true)
         if why != "-" {
@@ -2962,7 +2960,7 @@ pub fn reply_to(ctx: RegionCtx, src: Source, text: Greedy) -> Text ! Text {
     let name = try ctx.player_name(p)
     let other = try ctx.player_name(target)
     let mods = try Moderation.of(ctx)
-    let why = try whisper_block(ctx, mods, p, target)
+    let why = try whisper_block(loc, ctx, mods, p, target)
     if not why.is_empty() and why != "-" {
         fail bad(why)
     }
@@ -3304,21 +3302,36 @@ fn setting_line(loc: Lang, setting: Setting, enabled: bool, speed: String, name:
         Setting.FlySpeed => loc.text("Flying speed", "飞行速度", "飛行速度", "Velocidad de vuelo", "Velocidade de voo"),
         Setting.WalkSpeed => loc.text("Walking speed", "行走速度", "歩行速度", "Velocidad al caminar", "Velocidade ao andar"),
     }
-    let state = if not speed.is_empty() { "<white>{speed}<green>" } else if enabled {
-        loc.text("on", "已开启", "オン", "sí", "sim")
-    } else {
-        loc.text("off", "已关闭", "オフ", "no", "não")
-    }
     let owner = if name.is_empty() { String() } else { "<white>{name}<green>" }
-    return match loc {
-        Lang.En => {
-            let value = if speed.is_empty() { state.copy() } else { "set to {state}" }
-            if owner.is_empty() { "{label} {value}." } else { "{label} {value} for {owner}." }
+    let value = "<white>{speed}<green>"
+    let line = match loc {
+        Lang.En => if speed.is_empty() { "{label} {if enabled { "on" } else { "off" }}" } else { "{label} set to {value}" },
+        Lang.Zh => if speed.is_empty() { "{label}：{if enabled { "已开启" } else { "已关闭" }}" } else { "{label}：{value}" },
+        Lang.Ja => if speed.is_empty() { "{label}：{if enabled { "オン" } else { "オフ" }}" } else { "{label}：{value}" },
+        Lang.Es => match setting {
+            Setting.Messages => "{label} {if enabled { "activados" } else { "desactivados" }}",
+            Setting.Requests => "{label} {if enabled { "activadas" } else { "desactivadas" }}",
+            Setting.God => "{label} {if enabled { "activado" } else { "desactivado" }}",
+            Setting.Flight => "{label} {if enabled { "activado" } else { "desactivado" }}",
+            Setting.FlySpeed => "{label}: {value}",
+            Setting.WalkSpeed => "{label}: {value}",
+            _ => "{label} {if enabled { "activada" } else { "desactivada" }}",
         },
-        Lang.Zh => if owner.is_empty() { "{label}：{state}" } else { "{owner} 的{label}：{state}" },
-        Lang.Ja => if owner.is_empty() { "{label}：{state}" } else { "{owner} の{label}：{state}" },
-        Lang.Es => if owner.is_empty() { "{label}: {state}." } else { "{owner} - {label}: {state}." },
-        Lang.Pt => if owner.is_empty() { "{label}: {state}." } else { "{owner} - {label}: {state}." },
+        Lang.Pt => match setting {
+            Setting.Messages => "{label} {if enabled { "ativadas" } else { "desativadas" }}",
+            Setting.Requests => "{label} {if enabled { "ativados" } else { "desativados" }}",
+            Setting.AutoAccept => "{label} {if enabled { "ativada" } else { "desativada" }}",
+            Setting.FlySpeed => "{label}: {value}",
+            Setting.WalkSpeed => "{label}: {value}",
+            _ => "{label} {if enabled { "ativado" } else { "desativado" }}",
+        },
+    }
+    return match loc {
+        Lang.En => if owner.is_empty() { "{line}." } else { "{line} for {owner}." },
+        Lang.Zh => if owner.is_empty() { line } else { "{owner} 的{line}" },
+        Lang.Ja => if owner.is_empty() { line } else { "{owner} の{line}" },
+        Lang.Es => if owner.is_empty() { "{line}." } else { "{owner}: {line}." },
+        Lang.Pt => if owner.is_empty() { "{line}." } else { "{owner}: {line}." },
     }
 }
 
@@ -3471,12 +3484,76 @@ pub fn lightning(ctx: GlobalCtx, src: Source, target: Player) -> Text ! Text {
 
 // --- broadcasts, AFK -----------------------------------------------------------------------------
 
+enum Notice {
+    Broadcast(String)
+    Welcome(String)
+    Away(String, String)
+    Back(String)
+}
+
+impl Notice {
+    fn line(self, loc: Lang) -> String {
+        return match self {
+            Notice.Broadcast(body) => {
+                let label = loc.text("Broadcast", "公告", "お知らせ", "Aviso", "Aviso")
+                "<dark_red>[<red>{label}<dark_red>] <white>{body}"
+            },
+            Notice.Welcome(name) => match loc {
+                Lang.En => "<light_purple>Welcome <white>{name}<light_purple> to the server!",
+                Lang.Zh => "<light_purple>欢迎 <white>{name}<light_purple> 加入服务器！",
+                Lang.Ja => "<white>{name}<light_purple> さん、サーバーへようこそ！",
+                Lang.Es => "<light_purple>¡Damos la bienvenida a <white>{name}<light_purple> al servidor!",
+                Lang.Pt => "<light_purple>Boas-vindas ao servidor, <white>{name}<light_purple>!",
+            },
+            Notice.Away(name, why) => match loc {
+                Lang.En => "<gray>* {name} is now AFK{why}",
+                Lang.Zh => "<gray>* {name} 暂时离开了{why}",
+                Lang.Ja => "<gray>* {name} が離席しました{why}",
+                Lang.Es => "<gray>* {name} está ausente{why}",
+                Lang.Pt => "<gray>* {name} está ausente{why}",
+            },
+            Notice.Back(name) => match loc {
+                Lang.En => "<gray>* {name} is no longer AFK.",
+                Lang.Zh => "<gray>* {name} 回来了。",
+                Lang.Ja => "<gray>* {name} が戻りました。",
+                Lang.Es => "<gray>* {name} ha vuelto.",
+                Lang.Pt => "<gray>* {name} voltou.",
+            },
+        }
+    }
+}
+
+/// A single host broadcast is enough unless the audience speaks different languages.
+fn audience<C: TickCtx>(ctx: C, online: List<PlayerInfo>) -> List<Lang> {
+    var langs = List<Lang>()
+    var mixed = false
+    for info in online {
+        let loc = language(ctx, info.player)
+        if not langs.is_empty() and loc != langs[0] { mixed = true }
+        langs.push(loc)
+    }
+    if not mixed and not langs.is_empty() { langs.truncate(1) }
+    return langs
+}
+
 /// `/broadcast <message>`: sends a message to everyone. Markup in it is kept.
 @command("broadcast", requires: "calcentials.broadcast", aliases: "bc,bcast")
 pub fn broadcast(ctx: GlobalCtx, text: Greedy) ! Text {
     let cfg = try Config.get(ctx)
-    let line = cfg.broadcast_format.replace("%message%", text.text)
-    try shout(ctx, line, String())
+    if cfg.broadcast_format != Config().broadcast_format {
+        try shout(ctx, cfg.broadcast_format.replace("%message%", text.text), String())
+        return
+    }
+    let online = try ctx.server_players()
+    let langs = audience(ctx, online)
+    let notice = Notice.Broadcast(text.text.copy())
+    if langs.len() == 1 {
+        try shout(ctx, notice.line(langs[0]), String())
+        return
+    }
+    for i in 0..online.len() {
+        try notify(ctx, online[i].player, notice.line(langs[i]))
+    }
 }
 
 /// `/broadcastworld [world] <message>`: sends a message to everyone in one world: the one the
@@ -3513,11 +3590,13 @@ pub fn broadcastworld(ctx: GlobalCtx, src: Source, text: Greedy) -> Text ! Text 
             }
         }
     }
-    let line = cfg.broadcast_format.replace("%message%", said)
+    let custom = cfg.broadcast_format != Config().broadcast_format
+    let notice = Notice.Broadcast(said.copy())
     var n = 0
     for info in players_now {
         if info.world == world {
-            try notify(ctx, info.player, line.copy())
+            let line = if custom { cfg.broadcast_format.replace("%message%", said) } else { notice.line(language(ctx, info.player)) }
+            try notify(ctx, info.player, line)
             n += 1
         }
     }
@@ -3564,6 +3643,18 @@ fn announce(ctx: RegionCtx, markup: own String) ! AbiError {
     }
 }
 
+fn announce_notice(ctx: RegionCtx, notice: Notice) ! AbiError {
+    let online = try ctx.server_players()
+    let langs = audience(ctx, online)
+    if langs.len() == 1 {
+        try announce(ctx, notice.line(langs[0]))
+        return
+    }
+    for i in 0..online.len() {
+        try notify_from(ctx, online[i].player, notice.line(langs[i]))
+    }
+}
+
 /// Marks `p` away or back, tells everyone, and tells the auto-AFK check.
 fn set_afk(ctx: RegionCtx, p: Player, away: bool, note: String) ! AbiError {
     var live = try EssLive.of(ctx, p)
@@ -3575,9 +3666,9 @@ fn set_afk(ctx: RegionCtx, p: Player, away: bool, note: String) ! AbiError {
     let name = try ctx.player_name(p)
     if away {
         let why = if note.is_empty() { String("") } else { ": {plain(note)}" }
-        try announce(ctx, "<gray>* {name} is now AFK{why}")
+        try announce_notice(ctx, Notice.Away(name.copy(), why))
     } else {
-        try announce(ctx, "<gray>* {name} is no longer AFK.")
+        try announce_notice(ctx, Notice.Back(name.copy()))
     }
     try AfkSync { player: p.raw, uuid: uuid_key(try ctx.player_uuid(p)), afk: away }.send(ctx, To.Global, now_only())
 }
@@ -3850,7 +3941,7 @@ fn motd_lines(loc: Lang, cfg: Config, name: String) -> String {
         return match loc {
             Lang.En => "<gold>Welcome, <yellow>{name}<gold>!\n<gray>Try <white>/spawn<gray>, <white>/sethome<gray> and <white>/tpa<gray>.",
             Lang.Zh => "<gold>欢迎你，<yellow>{name}<gold>！\n<gray>试试 <white>/spawn<gray>、<white>/sethome<gray> 和 <white>/tpa<gray>。",
-            Lang.Ja => "<yellow>{name}<gold> さん、ようこそ！\n<gray><white>/spawn<gray>、<white>/sethome<gray>、<white>/tpa<gray> を試してみましょう。",
+            Lang.Ja => "<yellow>{name}<gold> さん、ようこそ！\n<white>/spawn<gray>、<white>/sethome<gray>、<white>/tpa<gray> を試してみましょう。",
             Lang.Es => "<gold>¡Hola, <yellow>{name}<gold>!\n<gray>Prueba <white>/spawn<gray>, <white>/sethome<gray> y <white>/tpa<gray>.",
             Lang.Pt => "<gold>Boas-vindas, <yellow>{name}<gold>!\n<gray>Experimente <white>/spawn<gray>, <white>/sethome<gray> e <white>/tpa<gray>.",
         }
@@ -4587,8 +4678,8 @@ pub fn jump(ctx: RegionCtx, src: Source) -> Text ! Text {
         Lang.En => "There's no block within {i64.saturate(reach)} blocks of where you're looking.",
         Lang.Zh => "你看向的方向 {i64.saturate(reach)} 格内没有方块。",
         Lang.Ja => "視線の先、{i64.saturate(reach)}ブロック以内にブロックがありません。",
-        Lang.Es => "No hay bloques a la vista en los próximos {i64.saturate(reach)} bloques.",
-        Lang.Pt => "Não há blocos a até {i64.saturate(reach)} blocos na direção em que você está olhando.",
+        Lang.Es => "No hay ningún bloque a tu alcance. Distancia máxima: {i64.saturate(reach)} m.",
+        Lang.Pt => "Não há nenhum bloco ao seu alcance. Distância máxima: {i64.saturate(reach)} m.",
     })
     // Land on top of it, climbing past anything above so there's room to stand.
     var y = block.y + 1
@@ -4596,7 +4687,7 @@ pub fn jump(ctx: RegionCtx, src: Source) -> Text ! Text {
         if (try air_at(ctx, world, BlockPos { x: block.x, y: y, z: block.z })) and (try air_at(ctx, world, BlockPos { x: block.x, y: y + 1, z: block.z })) {
             let world_name = try ctx.world_name(world)
             let to = Place { world: world_name, x: f64(block.x) + 0.5, y: f64(y), z: f64(block.z) + 0.5, yaw: here.yaw, pitch: here.pitch }
-            return try go(ctx, p, to, match loc {
+            return try go(loc, ctx, p, to, match loc {
                 Lang.En => "Jumping to <white>{block.x}, {y}, {block.z}<green>.",
                 Lang.Zh => "正在跳转到 <white>{block.x}, {y}, {block.z}<green>。",
                 Lang.Ja => "<white>{block.x}, {y}, {block.z}<green> にジャンプします。",
@@ -4631,7 +4722,7 @@ pub fn ping(ctx: RegionCtx, src: Source) -> Text ! Text {
             })
         }
     }
-    return Text.parse(String("<gold>Pong!"))
+    return Text.parse(loc.text("<gold>Pong!", "<gold>连接正常！", "<gold>応答あり！", "<gold>¡Pong!", "<gold>Pong!"))
 }
 
 /// Whether a player by that name is online.
@@ -4846,8 +4937,8 @@ pub fn near(ctx: RegionCtx, src: Source, radius: i32 = 200) -> Text ! Text {
             Lang.En => "<gray>No one within {i64.saturate(r)} blocks.",
             Lang.Zh => "<gray>{i64.saturate(r)} 格内没有其他玩家。",
             Lang.Ja => "<gray>{i64.saturate(r)}ブロック以内に他のプレイヤーはいません。",
-            Lang.Es => "<gray>No hay nadie en un radio de {i64.saturate(r)} bloques.",
-            Lang.Pt => "<gray>Não há ninguém em um raio de {i64.saturate(r)} blocos.",
+            Lang.Es => "<gray>No hay nadie en un radio de {i64.saturate(r)} m.",
+            Lang.Pt => "<gray>Não há ninguém em um raio de {i64.saturate(r)} m.",
         })
     }
     found.sort_by(|a, b| a.0.total_cmp(b.0))
@@ -5517,7 +5608,7 @@ pub fn baltop(ctx: GlobalCtx, src: Source) -> Text ! Text {
             "<gray>还没有玩家拥有余额。",
             "<gray>まだ誰もお金を持っていません。",
             "<gray>Aún no hay jugadores con dinero.",
-            "<gray>Ainda ninguém tem dinheiro.",
+            "<gray>Ninguém tem dinheiro ainda.",
         ))
     }
     let names = try names_by_uuid(ctx)
@@ -5612,14 +5703,27 @@ impl Part for EconomyService {
         match ctx.service_export(String(ECONOMY_SERVICE), String(ECONOMY_VERSION)) {
             ok(service) => targets.insert(String(ECONOMY_KEY), service.raw),
             err(e) => {
-                let why = if e.code == STATUS_UNSUPPORTED {
-                    "this Calcite can't share services between plugins yet"
+                let loc = server_lang(ctx)
+                let line = if e.code == STATUS_UNSUPPORTED {
+                    loc.text(
+                        "Other plugins can't use the economy: this Calcite can't share services between plugins yet.",
+                        "其他插件无法使用经济系统：此版本的 Calcite 尚不支持插件间共享服务。",
+                        "このバージョンの Calcite はサービスの共有に対応していないため、他のプラグインから経済機能を利用できません。",
+                        "Otros plugins no pueden usar la economía: esta versión de Calcite aún no permite compartir servicios.",
+                        "Outros plugins não podem usar a economia: esta versão do Calcite ainda não permite compartilhar serviços.",
+                    )
                 } else if e.code == STATUS_MISSING_CAPABILITY {
-                    "Calcentials wasn't granted the messaging capability"
+                    loc.text(
+                        "Other plugins can't use the economy: Calcentials wasn't granted the messaging capability.",
+                        "其他插件无法使用经济系统：Calcentials 缺少 messaging 权限。",
+                        "Calcentials に messaging 権限がないため、他のプラグインから経済機能を利用できません。",
+                        "Otros plugins no pueden usar la economía: Calcentials no tiene el permiso messaging.",
+                        "Outros plugins não podem usar a economia: o Calcentials não tem a permissão messaging.",
+                    )
                 } else {
                     fail e
                 }
-                try log(ctx, LOG_LEVEL_INFO, "Other plugins can't use the economy: {why}.")
+                try log(ctx, LOG_LEVEL_INFO, line)
             },
         }
     }
@@ -6336,15 +6440,28 @@ fn on_ess_warps(ctx: GlobalCtx, r: IoResult) ! AbiError {
 /// read when they're next online.
 fn ess_start(ctx: GlobalCtx, job: mut EssImport, found: List<String>) ! AbiError {
     job.listing = false
+    let loc = server_lang(ctx)
     if job.players == 0 and found.is_empty() {
-        try log(ctx, LOG_LEVEL_WARN, String("EssentialsX import found no files. Copy EssentialsX's userdata and warps folders to plugins/calcentials/files/essentials/ and run it again."))
+        try log(ctx, LOG_LEVEL_WARN, loc.text(
+            "EssentialsX import found no files. Copy EssentialsX's userdata and warps folders to plugins/calcentials/files/essentials/ and run it again.",
+            "找不到可导入的文件。请将 EssentialsX 的 userdata 和 warps 文件夹复制到 plugins/calcentials/files/essentials/ 后重试。",
+            "インポートするファイルがありません。EssentialsX の userdata と warps を plugins/calcentials/files/essentials/ にコピーして再実行してください。",
+            "No se han encontrado archivos. Copia las carpetas userdata y warps de EssentialsX en plugins/calcentials/files/essentials/ y vuelve a intentarlo.",
+            "Nenhum arquivo encontrado. Copie as pastas userdata e warps do EssentialsX para plugins/calcentials/files/essentials/ e tente de novo.",
+        ))
         try ess_next(ctx, mut job)
         return
     }
     var server = try ServerData.of(ctx)
     server.ess_import = try now_millis(ctx)
     try server.put(ctx)
-    try log(ctx, LOG_LEVEL_INFO, "EssentialsX import started. Player files: {job.players}. Warp files: {found.len()}. Each player gets their homes when they're next online.")
+    try log(ctx, LOG_LEVEL_INFO, match loc {
+        Lang.En => "EssentialsX import started. Player files: {job.players}. Warp files: {found.len()}. Each player gets their homes when they're next online.",
+        Lang.Zh => "开始导入 EssentialsX 数据。玩家文件：{job.players}，传送点文件：{found.len()}。玩家上线时将恢复各自的家。",
+        Lang.Ja => "EssentialsX のインポートを開始しました。プレイヤーファイル：{job.players}件、ワープ地点ファイル：{found.len()}件。ホームはログイン時に復元されます。",
+        Lang.Es => "Importación de EssentialsX iniciada. Archivos de jugadores: {job.players}. Archivos de teletransporte: {found.len()}. Cada jugador recuperará sus casas al conectarse.",
+        Lang.Pt => "Importação do EssentialsX iniciada. Arquivos de jogadores: {job.players}. Arquivos de warps: {found.len()}. Cada jogador receberá suas casas ao entrar.",
+    })
     job.report = true
     for w in found {
         ess_queue(mut job, w.copy())
@@ -6410,7 +6527,7 @@ fn ess_next(ctx: GlobalCtx, job: mut EssImport) ! AbiError {
             try job.put(ctx)
             return
         }
-        let what = "{job.current}: it got no answer"
+        let what = "{job.current}: {server_lang(ctx).text("it got no answer", "无响应", "応答なし", "sin respuesta", "sem resposta")}"
         try ess_skip(ctx, mut job, what)
         job.current = String()
     }
@@ -6431,7 +6548,13 @@ fn ess_next(ctx: GlobalCtx, job: mut EssImport) ! AbiError {
         return
     }
     if job.report {
-        try log(ctx, LOG_LEVEL_INFO, "EssentialsX import is done with the warps and the players online now. Warps: {job.warps}. Skipped: {job.skipped}.")
+        try log(ctx, LOG_LEVEL_INFO, match server_lang(ctx) {
+            Lang.En => "EssentialsX import is done with the warps and the players online now. Warps: {job.warps}. Skipped: {job.skipped}.",
+            Lang.Zh => "已从 EssentialsX 导入传送点和在线玩家的数据。传送点：{job.warps}，跳过：{job.skipped}。",
+            Lang.Ja => "EssentialsX からワープ地点とオンラインプレイヤーのデータをインポートしました。ワープ地点：{job.warps}件、スキップ：{job.skipped}件。",
+            Lang.Es => "Se han importado los puntos de teletransporte y los datos de los jugadores en línea de EssentialsX. Puntos: {job.warps}. Entradas omitidas: {job.skipped}.",
+            Lang.Pt => "Importação dos warps e dos jogadores online do EssentialsX concluída. Warps: {job.warps}. Registros ignorados: {job.skipped}.",
+        })
     }
     try EssImport.clear(ctx)
 }
@@ -6439,7 +6562,13 @@ fn ess_next(ctx: GlobalCtx, job: mut EssImport) ! AbiError {
 /// Logs something the import couldn't bring over.
 fn ess_skip(ctx: GlobalCtx, job: mut EssImport, what: String) ! AbiError {
     job.skipped += 1
-    try log(ctx, LOG_LEVEL_WARN, "EssentialsX import skipped {what}.")
+    try log(ctx, LOG_LEVEL_WARN, match server_lang(ctx) {
+        Lang.En => "EssentialsX import skipped {what}.",
+        Lang.Zh => "导入 EssentialsX 数据时跳过了 {what}。",
+        Lang.Ja => "EssentialsX のインポートで次の項目をスキップしました：{what}。",
+        Lang.Es => "Se ha omitido una entrada al importar de EssentialsX: {what}.",
+        Lang.Pt => "Registro ignorado na importação do EssentialsX: {what}.",
+    })
 }
 
 /// The `.yml` files a folder listing found, as `<folder>/<file>`.
@@ -6470,20 +6599,23 @@ fn ess_warp(ctx: GlobalCtx, job: mut EssImport, text: String) ! AbiError {
     if server.warps.contains(name) {
         return
     }
+    let cfg = try Config.get(ctx)
+    let loc = Lang.parse(cfg.language) ?? Lang.En
+    let kind = loc.text("warp", "传送点", "ワープ地点", "punto de teletransporte", "warp")
     let doc = match yaml_parse(text) {
         ok(d) => d,
         err(_) => {
-            try ess_skip(ctx, mut job, "warp {name}: it isn't YAML")
+            try ess_skip(ctx, mut job, "{kind} {name}: {invalid_yaml(loc)}")
             return
         },
     }
-    match ess_place(ctx, (try Config.get(ctx)).import_worlds, doc) {
+    match ess_place(loc, ctx, cfg.import_worlds, doc) {
         ok(at) => {
             server.warps.insert(name, at)
             try server.put(ctx)
             job.warps += 1
         },
-        err(why) => try ess_skip(ctx, mut job, "warp {name}: {why}"),
+        err(why) => try ess_skip(ctx, mut job, "{kind} {name}: {why}"),
     }
 }
 
@@ -6515,7 +6647,7 @@ fn ess_player(ctx: GlobalCtx, job: mut EssImport, r: IoResult) ! AbiError {
         let doc = match yaml_parse(r.text() ?? String()) {
             ok(d) => d,
             err(_) => {
-                let what = "{job.current}: it isn't YAML"
+                let what = "{job.current}: {invalid_yaml(server_lang(ctx))}"
                 try ess_skip(ctx, mut job, what)
                 Yaml.Null
             },
@@ -6534,17 +6666,24 @@ fn ess_player(ctx: GlobalCtx, job: mut EssImport, r: IoResult) ! AbiError {
             }
         }
         let found = if let v = root.find(Yaml.Str(String("homes"))) { yaml_map(v.copy()) } else { LinkedMap<Yaml, Yaml>() }
-        let worlds = (try Config.get(ctx)).import_worlds
+        let cfg = try Config.get(ctx)
+        let loc = Lang.parse(cfg.language) ?? Lang.En
         for (name_tag, at_tag) in found {
             let name = match name_tag {
                 Yaml.Str(s) => key(s),
                 Yaml.Int(n) => "{n}",
                 _ => continue,
             }
-            match ess_place(ctx, worlds.copy(), at_tag) {
+            match ess_place(loc, ctx, cfg.import_worlds, at_tag) {
                 ok(at) => m.homes.insert(name, at),
                 err(why) => {
-                    let what = "home {name} in {job.current}: {why}"
+                    let what = match loc {
+                        Lang.En => "home {name} in {job.current}: {why}",
+                        Lang.Zh => "{job.current} 中的家 {name}：{why}",
+                        Lang.Ja => "{job.current} のホーム {name}：{why}",
+                        Lang.Es => "casa {name} en {job.current}: {why}",
+                        Lang.Pt => "casa {name} em {job.current}: {why}",
+                    }
                     try ess_skip(ctx, mut job, what)
                 },
             }
@@ -6612,7 +6751,13 @@ fn on_ess_homes(ctx: RegionCtx, m: EssHomes) ! AbiError {
             Lang.Es => if added == 1 { String("Has recuperado tu casa del servidor anterior.") } else { "Has recuperado {added} casas del servidor anterior." },
             Lang.Pt => if added == 1 { String("Sua casa do servidor anterior foi importada.") } else { "Suas {added} casas do servidor anterior foram importadas." },
         }
-        try log(ctx, LOG_LEVEL_INFO, "EssentialsX import gave {name} homes: {added}.")
+        try log(ctx, LOG_LEVEL_INFO, match server_lang(ctx) {
+            Lang.En => "EssentialsX import gave {name} homes: {added}.",
+            Lang.Zh => "已从 EssentialsX 导入 {name} 的 {added} 个家。",
+            Lang.Ja => "EssentialsX から {name} のホームを{added}か所インポートしました。",
+            Lang.Es => "Casas de {name} importadas de EssentialsX: {added}.",
+            Lang.Pt => "Casas de {name} importadas do EssentialsX: {added}.",
+        })
         try tell(ctx, p, good(match loc {
             Lang.En => "{line} See /homes.",
             Lang.Zh => "{line}用 /homes 查看。",
@@ -6622,8 +6767,15 @@ fn on_ess_homes(ctx: RegionCtx, m: EssHomes) ! AbiError {
         }))
     }
     if m.balance >= 0 {
-        let amount = money(try Config.get(ctx), m.balance)
-        try log(ctx, LOG_LEVEL_INFO, "EssentialsX import gave {name} their balance: {amount}.")
+        let cfg = try Config.get(ctx)
+        let amount = money(cfg, m.balance)
+        try log(ctx, LOG_LEVEL_INFO, match Lang.parse(cfg.language) ?? Lang.En {
+            Lang.En => "EssentialsX import gave {name} their balance: {amount}.",
+            Lang.Zh => "已从 EssentialsX 导入 {name} 的余额：{amount}。",
+            Lang.Ja => "EssentialsX から {name} の残高をインポートしました：{amount}。",
+            Lang.Es => "Saldo de {name} importado de EssentialsX: {amount}.",
+            Lang.Pt => "Saldo de {name} importado do EssentialsX: {amount}.",
+        })
         try tell(ctx, p, good(match loc {
             Lang.En => "Your balance from the old server is here: <white>{amount}<green>.",
             Lang.Zh => "已从原服务器导入你的余额：<white>{amount}<green>。",
@@ -6634,19 +6786,24 @@ fn on_ess_homes(ctx: RegionCtx, m: EssHomes) ! AbiError {
     }
     if new_here and not m.known {
         let jailed = (try Moderation.of(ctx)).jailed.contains(uuid_key(try ctx.player_uuid(p)))
-        try welcome(ctx, p, try Config.get(ctx), name, not jailed)
+        try welcome(loc, ctx, p, try Config.get(ctx), name, not jailed)
     }
+}
+
+fn invalid_yaml(loc: Lang) -> String {
+    return loc.text("it isn't YAML", "YAML 格式无效", "YAML 形式が無効です", "formato YAML no válido", "formato YAML inválido")
 }
 
 /// The place an EssentialsX location is at, in the world `import_worlds` maps it to, or why it can't
 /// be imported. EssentialsX 2.19 and later keep the world's UUID in `world` and its name in
 /// `world-name`; older files have the name in `world`.
-fn ess_place(ctx: GlobalCtx, worlds: List<String>, tag: Yaml) -> Place ! String {
+fn ess_place(loc: Lang, ctx: GlobalCtx, worlds: List<String>, tag: Yaml) -> Place ! String {
     let m = yaml_map(tag)
-    let old = yaml_text(m, "world-name") ?? yaml_text(m, "world") else fail "it has no world"
-    let x = yaml_num(m, "x") else fail "it has no position"
-    let y = yaml_num(m, "y") else fail "it has no position"
-    let z = yaml_num(m, "z") else fail "it has no position"
+    let old = yaml_text(m, "world-name") ?? yaml_text(m, "world") else fail loc.text("it has no world", "未指定世界", "ワールドが未指定です", "falta el mundo", "falta o mundo")
+    let missing = loc.text("it has no position", "缺少坐标", "座標がありません", "faltan las coordenadas", "faltam as coordenadas")
+    let x = yaml_num(m, "x") else fail missing
+    let y = yaml_num(m, "y") else fail missing
+    let z = yaml_num(m, "z") else fail missing
     var world = old.copy()
     for line in worlds {
         if let (from, to) = line.split_once("=") {
@@ -6657,7 +6814,13 @@ fn ess_place(ctx: GlobalCtx, worlds: List<String>, tag: Yaml) -> Place ! String 
     }
     match ctx.world_by_name(world.copy()) {
         ok(_) => {},
-        err(_) => fail "world {old} isn't on this server, so map it in import_worlds",
+        err(_) => fail match loc {
+            Lang.En => "world {old} isn't on this server, so map it in import_worlds",
+            Lang.Zh => "此服务器上没有世界 {old}，请在 import_worlds 中设置映射",
+            Lang.Ja => "このサーバーにはワールド {old} がありません。import_worlds で対応先を指定してください",
+            Lang.Es => "el mundo {old} no existe en este servidor. Indica su equivalente en import_worlds",
+            Lang.Pt => "o mundo {old} não existe neste servidor. Defina o mundo correspondente em import_worlds",
+        },
     }
     let yaw = yaml_num(m, "yaw") ?? 0.0
     let pitch = yaml_num(m, "pitch") ?? 0.0
@@ -6720,7 +6883,7 @@ pub fn on_join(ctx: RegionCtx, e: Event) ! AbiError {
     if let items = box.boxes.find(uuid) {
         if not items.is_empty() {
             try tell(ctx, p, Text.parse(match loc {
-                Lang.En => "<gold>You have <white>{items.len()}<gold> letters. Read them with /mail read.",
+                Lang.En => if items.len() == 1 { String("<gold>You have <white>1<gold> letter. Read it with /mail read.") } else { "<gold>You have <white>{items.len()}<gold> letters. Read them with /mail read." },
                 Lang.Zh => "<gold>你有 <white>{items.len()}<gold> 封邮件。用 /mail read 查看。",
                 Lang.Ja => "<gold>メールが<white>{items.len()}<gold>通あります。/mail read で読めます。",
                 Lang.Es => "<gold>Mensajes en tu buzón: <white>{items.len()}<gold>. Usa /mail read para leerlos.",
@@ -6771,14 +6934,15 @@ pub fn on_join(ctx: RegionCtx, e: Event) ! AbiError {
         )))
     }
     if first {
-        try welcome(ctx, p, cfg, name, not jailed)
+        try welcome(loc, ctx, p, cfg, name, not jailed)
     }
 }
 
 /// A new player's welcome, the spawn (if `to_spawn`) and the first-join kit.
-fn welcome(ctx: RegionCtx, p: Player, cfg: Config, name: String, to_spawn: bool) ! AbiError {
-    let loc = language(ctx, p.raw)
-    if not cfg.first_join_message.is_empty() {
+fn welcome(loc: Lang, ctx: RegionCtx, p: Player, cfg: Config, name: String, to_spawn: bool) ! AbiError {
+    if cfg.first_join_message == Config().first_join_message {
+        try announce_notice(ctx, Notice.Welcome(name.copy()))
+    } else if not cfg.first_join_message.is_empty() {
         try announce(ctx, fill(cfg.first_join_message, name))
     }
     if cfg.spawn_on_first_join and to_spawn {
@@ -6795,11 +6959,11 @@ fn welcome(ctx: RegionCtx, p: Player, cfg: Config, name: String, to_spawn: bool)
                 ok(room) => {
                     if not room {
                         try tell(ctx, p, bad(match loc {
-                            Lang.En => "You need {need} free inventory slots for the {k} kit.",
+                            Lang.En => "You need {need} free inventory {if need == 1 { "slot" } else { "slots" }} for the {k} kit.",
                             Lang.Zh => "领取礼包 {k} 需要背包中有 {need} 个空位。",
                             Lang.Ja => "キット {k} を受け取るにはインベントリに{need}枠の空きが必要です。",
-                            Lang.Es => "Para recibir el kit {k} necesitas {need} huecos libres en el inventario.",
-                            Lang.Pt => "Você precisa de {need} espaços livres no inventário para receber o kit {k}.",
+                            Lang.Es => "Para recibir el kit {k} necesitas {need} {if need == 1 { "hueco libre" } else { "huecos libres" }} en el inventario.",
+                            Lang.Pt => "Você precisa de {need} {if need == 1 { "espaço livre" } else { "espaços livres" }} no inventário para receber o kit {k}.",
                         }))
                     }
                 },

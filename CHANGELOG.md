@@ -6,6 +6,7 @@ All notable changes to Calcentials are listed here. The format follows [Keep a C
 
 ### Added
 
+- Calcentials now supports English, Simplified Chinese, Japanese, Spanish and Brazilian Portuguese. It uses each player's client language when available and the `language` setting otherwise.
 - `/calcentials import essentials` imports warps from EssentialsX, and each player's homes when they're next online, with `import_worlds` for world names ([#8](https://github.com/TrygveDev/calcentials/issues/8))
 - Teleport delays and cooldowns for `/home`, `/warp`, `/spawn`, `/back`, `/tpr` and teleport requests, with `calcentials.teleport.bypass` ([#7](https://github.com/TrygveDev/calcentials/issues/7))
 - `/tpself` teleports you to your current location without having to look up your coordinates
