@@ -104,7 +104,7 @@ The Calcite SDK is in [`vendor/calcite-sdk`](vendor/), pinned to a Calcite commi
 
 ## Contributing
 
-Contributions are welcome: bug reports, ports of more EssentialsX features, docs and tests. Read [CONTRIBUTING.md](CONTRIBUTING.md) to get started. Good first issues have the [`good first issue`](https://github.com/TrygveDev/calcentials/labels/good%20first%20issue) label.
+Contributions are welcome: bug reports, ports of more EssentialsX features, docs and tests. Read [CONTRIBUTING.md](CONTRIBUTING.md) to get started.
 
 This project follows a [Code of Conduct](CODE_OF_CONDUCT.md). To report a security issue, see [SECURITY.md](SECURITY.md).
 

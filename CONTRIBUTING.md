@@ -8,7 +8,6 @@ Thanks for helping. You can help with bug reports, features, docs and tests. You
 - **Port an EssentialsX feature.** [Coming from EssentialsX](docs/migrating-from-essentialsx.md#not-ported-yet) lists the features that are not ported yet. Comment on the issue, or open one, before you start, so that two people do not do the same work.
 - **Improve the docs.** If something was unclear to you, it is probably unclear to others.
 - **Improve the images.** The banner, logo and social preview are drawn by code in `assets/src/render.html`. [Brand](docs/brand.md) explains how to change them.
-- **Pick a good first issue.** These have the [`good first issue`](https://github.com/TrygveDev/calcentials/labels/good%20first%20issue) label.
 
 ## Set up
 
