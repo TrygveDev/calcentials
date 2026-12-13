@@ -2,13 +2,15 @@
 // Loads the plugin against the mock host in host.c and drives commands through
 // `calcite_v1_on_call`, printing what the host saw.
 
-import calcite.{CALL_KIND_COMMAND, CALL_KIND_EVENT, EVENT_COMMAND_PREPROCESS}
+import calcite.{CALL_KIND_ASYNC, CALL_KIND_COMMAND, CALL_KIND_EVENT, EVENT_COMMAND_PREPROCESS}
 import calcite.kit.{Configured, to_bytes}
 import std.nbt.{Tag}
 
 extern "C" fn test_host_bind()
 extern "C" fn test_host_input(p: *const u8, n: usize)
 extern "C" fn test_host_notes(out: *u8, cap: usize) -> usize
+extern "C" fn test_host_pending_ops() -> usize
+extern "C" fn test_host_next_op() -> u64
 
 const REGION: u64 = 0x0100000000000001
 const GLOBAL: u64 = 0x0200000000000001
@@ -85,4 +87,42 @@ fn main() {
     run("/kit starter (player)", REGION, "kit", "player", [("name", Tag.String(String("Starter")))])
     run("/kit nope (player)", REGION, "kit", "player", [("name", Tag.String(String("nope")))])
     run("/sethome (player)", REGION, "sethome", "player", [])
+    run("/calcentials import foo (console)", GLOBAL, "calcentials", "console", [("action", Tag.String(String("import"))), ("source", Tag.String(String("foo")))])
+    run("/calcentials import essentials (console)", GLOBAL, "calcentials", "console", [("action", Tag.String(String("import"))), ("source", Tag.String(String("essentials")))])
+    // Deliver each async file result the import started, as the host would when it completes.
+    var steps: i32 = 0
+    while steps < 12 and unsafe { test_host_pending_ops() } > 0 {
+        let op = unsafe { test_host_next_op() }
+        var op_bytes = List<u8>()
+        for i in 0..8 {
+            op_bytes.push(u8.wrap(op >> u64.wrap(i * 8)))
+        }
+        unsafe { test_host_input(op_bytes.as_ptr(), op_bytes.len()) }
+        let status = calcite_v1_on_call(GLOBAL, CALL_KIND_ASYNC, u64(OnImportIo.callback()), u32.wrap(u64(op_bytes.len())))
+        println("== import step {steps} -> {status}")
+        print(notes())
+        steps += 1
+    }
+    println("--- essentials import parsing ---")
+    let cfg = Config()
+    let ess_user = String("money: 250.0\nhomes:\n  home:\n    world: world\n    x: 10.5\n    y: 64.0\n    z: -20.25\n    yaw: 90.0\n    pitch: 15.0\n  Mine:\n    world: world_nether\n    x: 1\n    y: 2\n    z: 3\nlastlogin: 1730000000000\n")
+    let found_homes = ess_homes(ess_user)
+    println("homes: {found_homes.len()}")
+    for (hname, hplace) in found_homes {
+        println("home {hname}: {import_world(cfg.import_worlds.copy(), hplace.world.copy())} {hplace.x} {hplace.y} {hplace.z} {hplace.yaw} {hplace.pitch}")
+    }
+    let ess_w = ess_warp(String("world: world_the_end\nx: 100.0\ny: 65.5\nz: -100.0\nyaw: 0.0\npitch: 0.0\n"))
+    match ess_w {
+        some(w) => println("warp: {import_world(cfg.import_worlds.copy(), w.world.copy())} {w.x} {w.y} {w.z}"),
+        none => println("warp: none"),
+    }
+    println("no-world homes: {ess_homes(String("homes:\n  bad:\n    x: 1.0\n")).len()}")
+    match ess_uuid(String("069a79f4-44e9-4726-a5be-fca90e38aaf5.yml")) {
+        some(u) => println("uuid: {u.most} {u.least}"),
+        none => println("uuid: none"),
+    }
+    match ess_uuid(String("not-a-uuid.yml")) {
+        some(u) => println("bad uuid parsed: {u.most}"),
+        none => println("bad uuid: none"),
+    }
 }

@@ -21,6 +21,7 @@ The file is in sections, in this order:
    - `@save(per: Owner.Player) EssData` is saved for each player: homes, `/back` and kit cooldowns.
    - `@session(per: Owner.Player) EssLive` is kept in memory for each online player: AFK, god mode, the `/r` target and an open teleport request.
    - `@save(per: Owner.Global) ServerData` is saved for the server: the spawn and the warps.
+   - `@session(per: Owner.Global) ImportState` is kept for the server while an EssentialsX import runs: its step, the files left to read, and its totals. It is cleared when the import finishes.
 4. **Permissions.** One `@permission` struct for each node.
 5. **Helpers.** Small functions that the commands share.
 6. **Features.** Each feature is in its own section with its commands, messages and events.

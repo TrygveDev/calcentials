@@ -1,6 +1,6 @@
 load -> 0
-commands registered: 30
-permissions registered: 19
+commands registered: 31
+permissions registered: 20
 event subscriptions: 6
 --- default config.toml ---
 # How many homes a player may set, unless they have calcentials.sethome.unlimited.
@@ -26,6 +26,12 @@ kits = [
 ]
 # Seconds before a player can take the same kit again. 0 means no limit.
 kit_cooldown_seconds = 86400
+# EssentialsX world names and the Calcite worlds they import into, one `old=new` per line.
+import_worlds = [
+    "world=minecraft:overworld",
+    "world_nether=minecraft:the_nether",
+    "world_the_end=minecraft:the_end",
+]
 --- manifest ---
 id = "calcentials"
 name = "Calcentials"
@@ -93,3 +99,54 @@ reply 1 <red>No kit called nope. Try /kits.
 == /sethome (player) -> 0
 text the server refused it (unsupported)
 reply 1 the server refused it (unsupported)
+== /calcentials import foo (console) -> 0
+text <red>Use /calcentials import essentials.
+reply 1 <red>Use /calcentials import essentials.
+== /calcentials import essentials (console) -> 0
+has_capability 7
+write 0 0 1 ImportState 123
+async_file 4 essentials/userdata
+text <green>Importing EssentialsX homes and warps. It runs in the background; progress goes to the server log.
+reply 0 <green>Importing EssentialsX homes and warps. It runs in the background; progress goes to the server log.
+== import step 0 -> 0
+async_result 1
+async_file 0 essentials/userdata/069a79f4-44e9-4726-a5be-fca90e38aaf5.yml
+write 0 0 1 ImportState 205
+== import step 1 -> 0
+async_result 2
+by_uuid
+world_by_name minecraft:overworld
+world_by_name minecraft:the_nether
+world_by_name custom_world
+log 3 EssentialsX import: home lost is in world custom_world, which is not loaded here; skipped. Map it with import_worlds if it has another name.
+write 1 1 0 EssData 256
+async_file 0 essentials/userdata/11111111-2222-3333-4444-555555555555.yml
+write 0 0 1 ImportState 163
+== import step 2 -> 0
+async_result 3
+by_uuid
+log 3 EssentialsX import: the player in 11111111-2222-3333-4444-555555555555.yml has not joined this server yet; 1 homes skipped.
+async_file 4 essentials/warps
+write 0 0 1 ImportState 123
+== import step 3 -> 0
+async_result 4
+async_file 0 essentials/warps/broken.yml
+write 0 0 1 ImportState 144
+== import step 4 -> 0
+async_result 5
+log 3 EssentialsX import: essentials/warps/broken.yml is not a warp location; skipped.
+async_file 0 essentials/warps/spawn.yml
+write 0 0 1 ImportState 132
+== import step 5 -> 0
+async_result 6
+world_by_name minecraft:overworld
+write 0 0 0 ServerData 130
+log 2 EssentialsX import finished: 2 homes for 1 players, 1 warps. Skipped 3.
+--- essentials import parsing ---
+homes: 2
+home home: minecraft:overworld 10.5 64.0 -20.25 90.0 15.0
+home mine: minecraft:the_nether 1.0 2.0 3.0 0.0 0.0
+warp: minecraft:the_end 100.0 65.5 -100.0
+no-world homes: 0
+uuid: 475826800676128550 11943261064851401461
+bad uuid: none

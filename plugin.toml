@@ -4,5 +4,6 @@ version = "0.1.0"
 api_version = "1.0"
 main = "calcentials.calx"
 # commands and events for what players run and do, persistence for homes, warps and kit cooldowns,
-# world_write to teleport players and fill kits, and console for /heal and /feed.
-capabilities = ["commands", "events", "persistence", "world_write", "console"]
+# world_write to teleport players and fill kits, console for /heal and /feed, and files to read
+# EssentialsX userdata and warps during a one-time import.
+capabilities = ["commands", "events", "persistence", "world_write", "console", "files"]

@@ -26,7 +26,7 @@ The name is Calcite and Essentials put together. It is one native [Calx](https:/
 | **Teleport requests** | `/tpa`, `/tpahere`, `/tpaccept`, `/tpdeny`, with a timeout |
 | **Reply** | `/r` answers the last player you talked to with vanilla `/msg`, `/tell` or `/w` |
 | **Kits** | `/kit`, `/kits`, set in the config, with a cooldown |
-| **Admin** | `/heal`, `/feed`, `/broadcast`, `/god`, `/top` |
+| **Admin** | `/heal`, `/feed`, `/broadcast`, `/god`, `/top`, plus `/calcentials import essentials` for homes and warps from a Paper server |
 | **Social** | `/afk`, `/motd`, `/ping`, a message of the day and a first-join welcome |
 
 Calcentials does not copy commands that Calcite or vanilla already has. Use Calcite's `/gmc`, `/gms`, `/gma`, `/gmsp` and `/calcite flyspeed`. Use vanilla's `/msg`, `/tell`, `/w`, `/time`, `/weather`, `/tp` and `/effect`.

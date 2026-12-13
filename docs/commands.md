@@ -62,6 +62,7 @@ Vanilla's `/msg`, `/tell` and `/w` send private messages. Calcentials watches th
 | `/broadcast <message>` (`/bc`) | `calcentials.broadcast` | Sends a message to every player in `broadcast_format`. You can use markup in the message. **console** |
 | `/god` | `calcentials.god` | Turns damage off for you, or back on. It lasts until you log out. |
 | `/top` | `calcentials.top` | Teleports you to the highest block above you. |
+| `/calcentials import essentials` | `calcentials.import` | Imports homes and warps from EssentialsX files in `plugins/calcentials/files/essentials/`, in the background. Progress goes to the server log. **console** |
 
 From the console, `/heal` and `/feed` need a player name. They run vanilla `/effect` as the console, so Calcentials must be in `trusted-plugins`.
 

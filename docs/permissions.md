@@ -25,6 +25,7 @@ Calcite checks a node in this order. First it asks the permission provider, if a
 | `calcentials.kit` | Everyone | `/kit`, `/kits` |
 | `calcentials.top` | Op 2 | `/top` |
 | `calcentials.ping` | Everyone | `/ping` |
+| `calcentials.import` | Op 2 | `/calcentials import essentials` |
 
 ## Notes
 

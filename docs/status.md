@@ -23,5 +23,5 @@ This table changes as Calcite adds these features. To help, see Calcite's [plugi
 
 - `calx check --plugin` passes, so the plugin meets the safe-only rules for plugins
 - `calx fmt --check` passes
-- The smoke test passes against the mock host. It covers registration (26 commands and 4 aliases, 18 permissions, 6 events), the default config, sessions, `/r` linking from vanilla `/msg`, console commands and broadcasts.
+- The smoke test passes against the mock host. It covers registration (27 commands and 4 aliases, 20 permissions, 6 events), the default config, sessions, `/r` linking from vanilla `/msg`, console commands and broadcasts, and a full EssentialsX import (folder listing, per-file reads, world mapping, `EssData` and `ServerData` writes, skips) against canned files in the mock host.
 - Release builds pass on Linux x64, Linux Arm64 and Windows x64 in CI. macOS builds do not link yet (see [#4](https://github.com/TrygveDev/calcentials/issues/4)).

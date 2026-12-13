@@ -4,6 +4,10 @@ All notable changes to Calcentials are listed here. The format follows [Keep a C
 
 ## [Unreleased]
 
+### Added
+
+- Import homes and warps from EssentialsX with `/calcentials import essentials`, mapping world names with the `import_worlds` config option. Needs the `files` capability
+
 ## [0.1.0] - 2026-12-12
 
 ### Added

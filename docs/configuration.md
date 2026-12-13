@@ -14,6 +14,7 @@ Messages use Calcite's markup: colours such as `<green>` and `<gold>`, and style
 | `first_join_message` | `<light_purple>Welcome <white>%player%<light_purple> to the server!` | Sent to everyone when a player joins for the first time. Set it to `""` to turn it off. |
 | `kits` | a starter kit | The kits, one item on each line: `kit item count`. |
 | `kit_cooldown_seconds` | `86400` | How long a player waits before taking the same kit again. `0` means no wait. |
+| `import_worlds` | Paper defaults | EssentialsX world names and the Calcite worlds they import into, one `old=new` per line, for `/calcentials import essentials`. |
 
 ## Kits
 
@@ -41,3 +42,18 @@ Calcite stores Calcentials's data. The server operator does not need to set anyt
 - **For each online player, until they leave:** AFK, god mode, the `/r` target and an open teleport request.
 
 Places are stored with the world's name, so they stay valid after a restart.
+
+## Importing from EssentialsX
+
+`import_worlds` maps the world names in EssentialsX homes and warps to this server's worlds, one mapping per line:
+
+```toml
+import_worlds = [
+    "world=minecraft:overworld",
+    "world_nether=minecraft:the_nether",
+    "world_the_end=minecraft:the_end",
+    "plots=minecraft:overworld",
+]
+```
+
+A world with no mapping keeps its EssentialsX name. [Importing homes and warps](migrating-from-essentialsx.md#importing-homes-and-warps) has the full steps.
