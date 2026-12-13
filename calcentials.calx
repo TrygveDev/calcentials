@@ -30,9 +30,10 @@
 module calcentials
 
 import calcite.{
-    AbiError, BlockPos, Entity, GAME_MODE_CREATIVE, GAME_MODE_SPECTATOR, GlobalCtx, HEIGHTMAP_MOTION_BLOCKING, Inventory,
-    CALL_KIND_SERVICE, LOG_LEVEL_INFO, LOG_LEVEL_WARN, Location, Player, PlayerInfo, REGISTRY_ITEM, RegionCtx, SCOPE_GLOBAL,
-    STATUS_MISSING_CAPABILITY, STATUS_OUT_OF_REGION, STATUS_UNSUPPORTED, Uuid, Vec3, World,
+    AbiError, BlockPos, CALL_KIND_EVENT, CALL_KIND_SERVICE, EVENT_PLAYER_MOVE_BLOCK, Entity, GAME_MODE_CREATIVE,
+    GAME_MODE_SPECTATOR, GlobalCtx, HEIGHTMAP_MOTION_BLOCKING, Inventory, LOG_LEVEL_INFO, LOG_LEVEL_WARN, Location,
+    PRIORITY_OBSERVE, Player, PlayerInfo, REGISTRY_ITEM, RegionCtx, SCOPE_GLOBAL, STATUS_BAD_LAYOUT, STATUS_MISSING_CAPABILITY,
+    STATUS_OUT_OF_REGION, STATUS_UNSUPPORTED, Uuid, Vec3, World,
 }
 import calcite.attrs.{Access, Owner, Priority, command, config, every, io, message, nbt, on, permission, plugin, save, session, task}
 import calcite.kit.{
@@ -250,6 +251,7 @@ pub struct Calcentials {
     e_chat: OnChat
     e_damage: OnDamage
     e_death: OnDeath
+    e_move: MoveWatch
 
     // Messages between regions and the global instance.
     m_notify: Notify
@@ -335,6 +337,11 @@ pub struct Config {
     pub afk_after_minutes: i32 = 5
     /// Minutes a player can stand still before they're kicked. 0 never kicks. Needs auto-AFK on.
     pub afk_kick_minutes: i32 = 0
+    /// Bring an AFK player back as soon as they walk into another block, as EssentialsX's
+    /// cancel-afk-on-move, instead of at the next check, up to 20 seconds later. Moving then also
+    /// cancels a teleport delay at once. While it's on, Calcite does extra work for every block
+    /// every player walks across. Takes effect when Calcentials loads.
+    pub cancel_afk_on_move: bool = false
     /// Kits, one item per line: `kit item count`.
     pub kits: List<String> = ["starter minecraft:stone_sword 1", "starter minecraft:stone_pickaxe 1", "starter minecraft:bread 16"]
     /// Seconds before a player can take the same kit again. 0 means no limit.
@@ -1005,9 +1012,31 @@ fn place_of(ctx: RegionCtx, p: Player) -> Place ! AbiError {
     return try to_place(ctx, try ctx.player_location(p))
 }
 
-/// Teleports a player in this region. The `player_teleport` handler records /back.
+/// Teleports a player in this region, and remembers where they were for /back.
 fn teleport(ctx: RegionCtx, p: Player, to: Place) ! AbiError {
-    try ctx.player_teleport(p, try to_location(ctx, to))
+    try teleport_at(ctx, p, try to_location(ctx, to))
+}
+
+/// Teleports a player in this region to a location, and remembers where they were for /back. The
+/// `player_teleport` handler does that for every teleport, but Calcite's live server doesn't send
+/// that event to plugins yet, so Calcentials's own teleports set /back themselves.
+fn teleport_at(ctx: RegionCtx, p: Player, to: Location) ! AbiError {
+    let from = try place_of(ctx, p)
+    try ctx.player_teleport(p, to)
+    try remember_back(ctx, p, from)
+}
+
+/// Sets a player's /back to `at`, unless it's there already, as after a teleport that both a
+/// command and the `player_teleport` handler saw.
+fn remember_back(ctx: RegionCtx, p: Player, at: own Place) ! AbiError {
+    var data = try EssData.of(ctx, p)
+    if let b = data.back {
+        if b.world == at.world and b.x == at.x and b.y == at.y and b.z == at.z {
+            return
+        }
+    }
+    data.back = some(at)
+    try data.put(ctx, p)
 }
 
 /// The names in a map, joined for a list.
@@ -1471,6 +1500,17 @@ fn go(loc: Lang, ctx: RegionCtx, p: Player, to: Place, note: String) -> Text ! T
     })
 }
 
+/// Why a teleport delay ended without the teleport.
+fn moved_text(loc: Lang) -> String {
+    return loc.text(
+        "Teleport cancelled because you moved.",
+        "你移动了，传送已取消。",
+        "移動したため、テレポートをキャンセルしました。",
+        "Te has movido. Teletransporte cancelado.",
+        "Você se moveu. Teleporte cancelado.",
+    )
+}
+
 /// The end of a teleport delay: teleports the player if they stood still and nothing replaced it.
 @task
 pub fn warmup_done(ctx: RegionCtx, captures: List<u8>) ! AbiError {
@@ -1494,13 +1534,7 @@ pub fn warmup_done(ctx: RegionCtx, captures: List<u8>) ! AbiError {
     let dz = here.z - job.z
     if dx * dx + dy * dy + dz * dz > 0.25 {
         try live.put(ctx, p)
-        try tell(ctx, p, bad(loc.text(
-            "Teleport cancelled because you moved.",
-            "你移动了，传送已取消。",
-            "移動したため、テレポートをキャンセルしました。",
-            "Te has movido. Teletransporte cancelado.",
-            "Você se moveu. Teleporte cancelado.",
-        )))
+        try tell(ctx, p, bad(moved_text(loc)))
         return
     }
     try teleport(ctx, p, job.to.copy())
@@ -2727,7 +2761,7 @@ fn tpr_hop(ctx: RegionCtx, p: Player, to: Place) ! AbiError {
     var live = try EssLive.of(ctx, p)
     live.tpr_hop = try now_millis(ctx)
     try live.put(ctx, p)
-    try teleport(ctx, p, to)
+    try ctx.player_teleport(p, try to_location(ctx, to))
 }
 
 /// Ends a waiting /tpr that didn't land: back to where it started, with why.
@@ -4766,7 +4800,7 @@ pub fn top(ctx: RegionCtx, src: Source) -> Text ! Text {
     let bx = i32.saturate(here.x.floor())
     let bz = i32.saturate(here.z.floor())
     let y = try ctx.world_top_y(World { raw: here.world }, bx, bz, HEIGHTMAP_MOTION_BLOCKING)
-    try ctx.player_teleport(p, Location { world: here.world, x: f64(bx) + 0.5, y: f64(y), z: f64(bz) + 0.5, yaw: here.yaw, pitch: here.pitch })
+    try teleport_at(ctx, p, Location { world: here.world, x: f64(bx) + 0.5, y: f64(y), z: f64(bz) + 0.5, yaw: here.yaw, pitch: here.pitch })
     return good(loc.text("Up you go.", "已到达顶部。", "一番上に移動しました。", "Ya estás arriba.", "Você chegou ao topo."))
 }
 
@@ -4820,7 +4854,7 @@ pub fn bottom(ctx: RegionCtx, src: Source) -> Text ! Text {
                     "Não dá para descer mais aqui.",
                 ))
             }
-            try ctx.player_teleport(p, Location { world: here.world, x: f64(bx) + 0.5, y: f64(y - 1), z: f64(bz) + 0.5, yaw: here.yaw, pitch: here.pitch })
+            try teleport_at(ctx, p, Location { world: here.world, x: f64(bx) + 0.5, y: f64(y - 1), z: f64(bz) + 0.5, yaw: here.yaw, pitch: here.pitch })
             return good(loc.text("Down you go.", "已到达下方。", "下に移動しました。", "Ya estás abajo.", "Você desceu."))
         }
         ground = feet
@@ -7279,9 +7313,7 @@ pub fn on_teleport(ctx: RegionCtx, e: Event) ! AbiError {
             return
         }
     }
-    var data = try EssData.of(ctx, p)
-    data.back = some(try place_of(ctx, p))
-    try data.put(ctx, p)
+    try remember_back(ctx, p, try place_of(ctx, p))
 }
 
 /// A chat event's message, or "" without one.
@@ -7357,4 +7389,52 @@ pub fn on_death(ctx: RegionCtx, e: Event) ! AbiError {
     var data = try EssData.of(ctx, p)
     data.back = some(try place_of(ctx, p))
     try data.put(ctx, p)
+}
+
+/// Walking into another block, which Calcentials listens for only with `cancel_afk_on_move` on. It's
+/// written out here, not made with `@on`, so that it subscribes only then: while any plugin
+/// listens, Calcite does extra work for every block every player walks across.
+pub struct MoveWatch {}
+
+impl Part for MoveWatch {
+    fn part_subscribe(ctx: GlobalCtx, events: mut Map<u32, u32>) ! AbiError {
+        if not (try Config.get(ctx)).cancel_afk_on_move {
+            return
+        }
+        let registered = events.get(EVENT_PLAYER_MOVE_BLOCK) ?? 0
+        let bit = 1u32 << PRIORITY_OBSERVE
+        if registered & bit == 0 {
+            _ = try ctx.event_subscribe(EVENT_PLAYER_MOVE_BLOCK, PRIORITY_OBSERVE)
+            events.insert(EVENT_PLAYER_MOVE_BLOCK, registered | bit)
+        }
+    }
+
+    fn part_call(token: u64, kind: u32, target: u64, data: List<u8>) -> i32? {
+        let event = u64(EVENT_PLAYER_MOVE_BLOCK)
+        if kind != CALL_KIND_EVENT or (target != event and target != (event | ((u64(PRIORITY_OBSERVE) + 1) << 32))) {
+            return none
+        }
+        let e = match Event.read(EVENT_PLAYER_MOVE_BLOCK, data) {
+            ok(v) => v,
+            err(_) => return some(STATUS_BAD_LAYOUT),
+        }
+        return match on_move(RegionCtx { token: token }, e) {
+            ok => some(0),
+            err(fault) => some(fault.code),
+        }
+    }
+}
+
+/// A player walked into another block: an AFK player is back, and a teleport delay is cancelled.
+fn on_move(ctx: RegionCtx, e: Event) ! AbiError {
+    let p = e.player("player") else return
+    var live = try EssLive.of(ctx, p)
+    if live.warmup != 0 {
+        live.warmup = 0
+        try live.put(ctx, p)
+        try tell(ctx, p, bad(moved_text(language(ctx, p.raw))))
+    }
+    if live.afk {
+        try set_afk(ctx, p, false, String())
+    }
 }

@@ -40,9 +40,12 @@ All notable changes to Calcentials are listed here. The format follows [Keep a C
 - `/calcentials import essentials` imports each player's balance with their homes, once
 - An economy service, `calcentials.economy`, so other plugins can read balances and make deposits, withdrawals and transfers, as Vault does on Paper. [Economy service](docs/economy-service.md) is the guide. Calcentials now asks for the `messaging` capability, and loads without the service where Calcite can't share services yet.
 - A spawn for each world: `/setspawn world` sets the spawn of the world you stand in, and `/delspawn [world]` removes it. `/spawn` and `respawn_at_spawn` use a world's own spawn where it has one.
+- `cancel_afk_on_move`, as in EssentialsX: an AFK player is back as soon as they walk into another block, and moving cancels a teleport delay at once. It's off by default, because Calcite does extra work for every step while a plugin listens for walking.
 
 ### Changed
 
+- Calcentials builds against Calcite main from 2026-12-14, which has world names and player languages on a live server ([ellipog/calcite#207](https://github.com/ellipog/calcite/pull/207)), so homes, warps, the spawns, `/tpa` and sending players to jail work there
+- Calcentials's own teleports set `/back` themselves, so `/back` works on a live server, where Calcite doesn't send `player_teleport` to plugins yet. `/top` and `/bottom` now set `/back` too.
 - `starting_balance` is a number, such as `12.5`, instead of text. Change `starting_balance = "12.50"` to `starting_balance = 12.5` in `config.toml`.
 - The `player_teleport` handler runs at `Late` priority instead of `Observe`, so it can cancel a jailed player's teleports
 - `/god` also makes the player invulnerable, so it works while Calcite doesn't send damage events to plugins
