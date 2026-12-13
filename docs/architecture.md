@@ -27,7 +27,7 @@ The file is in sections, in this order:
    - `@save(per: Owner.Global) Mailboxes` holds mail, by UUID.
    - `@save(per: Owner.Global) Moderation` holds mutes, temporary bans, jailed players, ignore lists and who turned messages or payments off.
    - `@session(per: Owner.Global) Idle` is the auto-AFK check's view of where each online player stood.
-   - `@session(per: Owner.Global) ImportState` is kept for the server while an EssentialsX import runs: its step, the files left to read, and its totals. It is cleared when the import finishes.
+   - `@session(per: Owner.Global) EssImport` holds a running EssentialsX import: the files left to read and its totals. It's cleared when the import ends.
 4. **Permissions.** One `@permission` struct for each node.
 5. **Helpers.** Small functions that the commands share.
 6. **Features.** Each feature is in its own section with its commands, messages and events.

@@ -6,7 +6,7 @@ All notable changes to Calcentials are listed here. The format follows [Keep a C
 
 ### Added
 
-- Import homes and warps from EssentialsX with `/calcentials import essentials`, mapping world names with the `import_worlds` config option. Needs the `files` capability
+- `/calcentials import essentials` imports homes and warps from EssentialsX, with `import_worlds` for world names ([#8](https://github.com/TrygveDev/calcentials/issues/8))
 - Teleport delays and cooldowns for `/home`, `/warp`, `/spawn`, `/back`, `/tpr` and teleport requests, with `calcentials.teleport.bypass` ([#7](https://github.com/TrygveDev/calcentials/issues/7))
 - `/tpr` (`/rtp`, `/wild`), a random teleport with its own cooldown
 - `/tpacancel`, `/tptoggle`, `/tpauto` and `/tpaall`

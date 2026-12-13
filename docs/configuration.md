@@ -32,7 +32,7 @@ Messages use Calcite's markup: colours such as `<green>` and `<gold>`, and style
 | `jail_allowed_commands` | `msg`, `tell`, `w`, `r`, `reply`, `mail`, `rules`, `helpop` | The commands a jailed player can still use, without the slash. |
 | `jump_max_distance` | `120` | How far `/jump` looks for a block, in blocks. |
 | `chat_format` | `""` | The chat format. `%player%` is the player's name, `%world%` the world and `%message%` the message. `""` keeps vanilla's chat. |
-| `import_worlds` | Paper defaults | EssentialsX world names and the Calcite worlds they import into, one `old=new` per line, for `/calcentials import essentials`. |
+| `import_worlds` | Paper's three worlds | For `/calcentials import essentials`: each EssentialsX world name and the world it is on this server, one `old=new` per line. |
 
 ## Kits
 
@@ -98,4 +98,4 @@ import_worlds = [
 ]
 ```
 
-A world with no mapping keeps its EssentialsX name. [Importing homes and warps](migrating-from-essentialsx.md#importing-homes-and-warps) has the full steps.
+A world with no mapping keeps its name. [Importing homes and warps](migrating-from-essentialsx.md#importing-homes-and-warps) has the steps.

@@ -61,7 +61,7 @@ Calcite checks a node in this order. First it asks the permission provider, if a
 | `calcentials.worth` | Everyone | `/worth` |
 | `calcentials.sell` | Everyone | `/sell` |
 | `calcentials.setworth` | Op 3 | `/setworth` |
-| `calcentials.import` | Op 2 | `/calcentials import essentials` |
+| `calcentials.import` | Op 3 | `/calcentials import essentials` |
 
 ## Notes
 

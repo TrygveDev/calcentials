@@ -13,6 +13,7 @@ extern "C" fn test_host_input(p: *const u8, n: usize)
 extern "C" fn test_host_notes(out: *u8, cap: usize) -> usize
 extern "C" fn test_host_pending_ops() -> usize
 extern "C" fn test_host_next_op() -> u64
+extern "C" fn test_host_op_callback(handle: u64) -> u32
 extern "C" fn test_host_config(p: *const u8, n: usize)
 extern "C" fn test_host_slot(slot: u32, p: *const u8, n: usize)
 extern "C" fn test_host_advance(ms: i64)
@@ -273,42 +274,26 @@ fn main() {
     fire("player_quit", EVENT_PLAYER_QUIT)
     unsafe { test_host_advance(360000) }
     heartbeat_once()
-    run("/calcentials import foo (console)", GLOBAL, "calcentials", "console", [("action", Tag.String(String("import"))), ("source", Tag.String(String("foo")))])
-    run("/calcentials import essentials (console)", GLOBAL, "calcentials", "console", [("action", Tag.String(String("import"))), ("source", Tag.String(String("essentials")))])
-    // Deliver each async file result the import started, as the host would when it completes.
-    var steps: i32 = 0
-    while steps < 12 and unsafe { test_host_pending_ops() } > 0 {
+    run("/calcentials import essentials (console)", GLOBAL, "calcentials", "console", [("action", Tag.String(String("import essentials")))])
+    run("/calcentials import essentials again (console)", GLOBAL, "calcentials", "console", [("action", Tag.String(String("Import Essentials")))])
+    // Each file operation the import starts completes, as the host would report it.
+    var step: i32 = 0
+    while step < 12 and unsafe { test_host_pending_ops() } > 0 {
         let op = unsafe { test_host_next_op() }
+        let callback = unsafe { test_host_op_callback(op) }
         var op_bytes = List<u8>()
         for i in 0..8 {
             op_bytes.push(u8.wrap(op >> u64.wrap(i * 8)))
         }
         unsafe { test_host_input(op_bytes.as_ptr(), op_bytes.len()) }
-        let status = calcite_v1_on_call(GLOBAL, CALL_KIND_ASYNC, u64(OnImportIo.callback()), u32.wrap(u64(op_bytes.len())))
-        println("== import step {steps} -> {status}")
+        let status = calcite_v1_on_call(GLOBAL, CALL_KIND_ASYNC, u64(callback), u32.wrap(u64(op_bytes.len())))
+        println("== import step {step} -> {status}")
         print(notes())
-        steps += 1
+        step += 1
     }
-    println("--- essentials import parsing ---")
-    let cfg = Config()
-    let ess_user = String("money: 250.0\nhomes:\n  home:\n    world: world\n    x: 10.5\n    y: 64.0\n    z: -20.25\n    yaw: 90.0\n    pitch: 15.0\n  Mine:\n    world: world_nether\n    x: 1\n    y: 2\n    z: 3\nlastlogin: 1730000000000\n")
-    let found_homes = ess_homes(ess_user)
-    println("homes: {found_homes.len()}")
-    for (hname, hplace) in found_homes {
-        println("home {hname}: {import_world(cfg.import_worlds.copy(), hplace.world.copy())} {hplace.x} {hplace.y} {hplace.z} {hplace.yaw} {hplace.pitch}")
-    }
-    let ess_w = ess_warp(String("world: world_the_end\nx: 100.0\ny: 65.5\nz: -100.0\nyaw: 0.0\npitch: 0.0\n"))
-    match ess_w {
-        some(w) => println("warp: {import_world(cfg.import_worlds.copy(), w.world.copy())} {w.x} {w.y} {w.z}"),
-        none => println("warp: none"),
-    }
-    println("no-world homes: {ess_homes(String("homes:\n  bad:\n    x: 1.0\n")).len()}")
-    match ess_uuid(String("069a79f4-44e9-4726-a5be-fca90e38aaf5.yml")) {
-        some(u) => println("uuid: {u.most} {u.least}"),
-        none => println("uuid: none"),
-    }
-    match ess_uuid(String("not-a-uuid.yml")) {
-        some(u) => println("bad uuid parsed: {u.most}"),
-        none => println("bad uuid: none"),
-    }
+    // What it imported: Steve's new homes and the warp. His own `home` stays where he set it.
+    run("/homes after the import (player)", REGION, "homes", "player", [])
+    run("/home farm after the import (player)", REGION, "home", "player", [("name", Tag.String(String("farm")))])
+    run("/home mine after the import (player)", REGION, "home", "player", [("name", Tag.String(String("mine")))])
+    run("/warp spawn_hub after the import (player)", REGION, "warp", "player", [("name", Tag.String(String("spawn_hub")))])
 }

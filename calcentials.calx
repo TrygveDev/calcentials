@@ -24,12 +24,12 @@
 module calcentials
 
 import calcite.{
-    AbiError, BlockPos, CAP_FILES, Entity, GlobalCtx, HEIGHTMAP_MOTION_BLOCKING, Inventory, LOG_LEVEL_ERROR,
-    LOG_LEVEL_INFO, LOG_LEVEL_WARN, Location, Player, PlayerInfo, REGISTRY_ITEM, RegionCtx, Uuid, Vec3, World,
+    AbiError, BlockPos, Entity, GlobalCtx, HEIGHTMAP_MOTION_BLOCKING, Inventory, LOG_LEVEL_INFO, LOG_LEVEL_WARN,
+    Location, Player, PlayerInfo, REGISTRY_ITEM, RegionCtx, Uuid, Vec3, World,
 }
 import calcite.attrs.{Access, Owner, Priority, command, config, every, io, message, nbt, on, permission, plugin, save, session, task}
 import calcite.kit.{
-    Delivery, Event, FileOp, Greedy, IoResult, Nbt, Place, Source, TaskOn, Text, To, compound, field, file, from_bytes,
+    Argument, Delivery, Event, FileOp, Greedy, IoResult, Nbt, Place, Source, TaskOn, Text, To, compound, field, file, from_bytes,
     has_permission, log, nbt_str, now_millis, random_below, str_field, tell, to_bytes,
 }
 import std.math.{PI, cos, sin}
@@ -47,7 +47,7 @@ pub struct Calcentials {
     player_data: EssData
     live: EssLive
     server_data: ServerData
-    import_state: ImportState
+    import_run: EssImport
     directory: Directory
     bank: Bank
     prices: Prices
@@ -87,7 +87,6 @@ pub struct Calcentials {
     p_kit: PermKit
     p_top: PermTop
     p_ping: PermPing
-    p_import: PermImport
     p_seen: PermSeen
     p_whois: PermWhois
     p_playtime: PermPlaytime
@@ -112,6 +111,7 @@ pub struct Calcentials {
     p_worth: PermWorth
     p_sell: PermSell
     p_setworth: PermSetworth
+    p_import: PermImport
 
     // Commands.
     c_sethome: Sethome
@@ -153,7 +153,6 @@ pub struct Calcentials {
     c_showkit: Showkit
     c_top: Top
     c_ping: Ping
-    c_calcentials: CalcentialsCmd
     c_seen: Seen
     c_whois: Whois
     c_playtime: Playtime
@@ -179,6 +178,7 @@ pub struct Calcentials {
     c_worth: Worth
     c_sell: Sell
     c_setworth: Setworth
+    c_calcentials: CalcentialsCmd
 
     // Events.
     e_join: OnJoin
@@ -199,8 +199,6 @@ pub struct Calcentials {
     m_private: PrivateMsg
     m_reply_link: ReplyLink
 
-    // Async import steps.
-    io_import: OnImportIo
     m_afk_set: AfkSet
     m_afk_sync: AfkSync
     m_seen_join: SeenJoin
@@ -208,6 +206,11 @@ pub struct Calcentials {
     m_jail_send: JailSend
     m_jail_free: JailFree
     m_sale: Sale
+
+    // File reads for the EssentialsX import.
+    io_ess_users: OnEssUsers
+    io_ess_warps: OnEssWarps
+    io_ess_file: OnEssFile
 
     // Timers and tasks.
     t_warmup: WarmupDone
@@ -424,20 +427,25 @@ pub struct Idle {
     pub marks: SortedMap<String, IdleMark> = SortedMap<String, IdleMark>()
 }
 
-/// Where a running EssentialsX import has got to, held between its file steps.
+/// A running EssentialsX import, kept between its file reads and cleared when it ends.
 @session(per: Owner.Global)
-pub struct ImportState {
-    /// The step: `list_users`, then `read_users` for each file, `list_warps`, then `read_warps` for
-    /// each file. Empty when no import is running.
-    pub stage: String = ""
-    /// The file being read in the current step.
+pub struct EssImport {
+    /// When its last step ran, in milliseconds. 0 when no import is running.
+    pub step_at: i64 = 0
+    /// The files still to read under `essentials/`, one per line.
+    pub files: String = ""
+    /// The file being read now.
     pub current: String = ""
-    /// The file names still to read in the current step's folder.
-    pub pending: List<String> = List<String>()
+    /// Homes imported.
     pub homes: i32 = 0
+    /// Players who got homes.
     pub players: i32 = 0
+    /// Warps imported.
     pub warps: i32 = 0
+    /// Homes, warps and files that couldn't be imported.
     pub skipped: i32 = 0
+    /// Player files with homes for players who haven't been on this server yet.
+    pub unseen: i32 = 0
 }
 
 // --- permissions ---------------------------------------------------------------------------------
@@ -536,8 +544,6 @@ pub struct PermTop {}
 @permission("calcentials.ping")
 pub struct PermPing {}
 
-@permission("calcentials.import", default: Access.Op, level: 2)
-pub struct PermImport {}
 @permission("calcentials.seen")
 pub struct PermSeen {}
 
@@ -609,6 +615,9 @@ pub struct PermSell {}
 
 @permission("calcentials.setworth", default: Access.Op, level: 3)
 pub struct PermSetworth {}
+
+@permission("calcentials.import", default: Access.Op, level: 3)
+pub struct PermImport {}
 
 // --- helpers -------------------------------------------------------------------------------------
 
@@ -2990,328 +2999,284 @@ fn expire(ctx: GlobalCtx, now: i64) ! AbiError {
 }
 
 // --- import from EssentialsX ---------------------------------------------------------------------
-// A one-time import for servers moving from Paper. Copy EssentialsX's `userdata` and `warps` folders
-// to `plugins/calcentials/files/essentials/`, then run `/calcentials import essentials`. Files are
-// read off the tick with the `files` capability, one at a time; ImportState carries the run between
-// callbacks, since a command cannot keep state of its own. Each step reads and writes each record
-// once, like every other handler here.
+// `/calcentials import essentials` brings homes and warps over from a Paper server once. The
+// operator copies EssentialsX's `userdata` and `warps` folders to
+// `plugins/calcentials/files/essentials/`. Files are read off the tick, one at a time: each read's
+// handler imports that file and starts the next, and `EssImport` carries the run between them.
 
-/// The Calcite world an EssentialsX world name maps to in `import_worlds`, or the name itself.
-fn import_world(lines: List<String>, world: String) -> String {
-    let w = world.trim()
-    for line in lines {
-        let parts = line.split("=")
-        if parts.len() == 2 and parts[0].trim() == w {
-            return parts[1].trim()
+/// An import has stalled when no step has run for this long, and `/calcentials` may start another.
+const IMPORT_STALL_MS: i64 = 60000
+
+/// What `/calcentials` does. Importing from EssentialsX is all there is so far.
+pub enum CalcentialsAction {
+    ImportEssentials
+}
+
+impl Argument for CalcentialsAction {
+    const READS = "greedy"
+
+    fn parse_arg(raw: String) -> CalcentialsAction ! String {
+        if key(raw.trim()) != "import essentials" {
+            fail "Use /calcentials import essentials."
+        }
+        return CalcentialsAction.ImportEssentials
+    }
+
+    fn suggest_arg(partial: String) -> List<String> {
+        let all = String("import essentials")
+        return if all.starts_with(key(partial)) { [all] } else { List<String>() }
+    }
+}
+
+/// `/calcentials import essentials`: imports EssentialsX homes and warps in the background.
+@command("calcentials", requires: "calcentials.import")
+pub fn calcentials_cmd(ctx: GlobalCtx, action: CalcentialsAction) -> Text ! Text {
+    return match action {
+        CalcentialsAction.ImportEssentials => try import_essentials(ctx),
+    }
+}
+
+/// Starts an EssentialsX import, unless one is running.
+fn import_essentials(ctx: GlobalCtx) -> Text ! Text {
+    let now = try now_millis(ctx)
+    if now - (try EssImport.of(ctx)).step_at < IMPORT_STALL_MS {
+        fail bad(String("An import is already running. The server log shows how it's going."))
+    }
+    match file(ctx, FileOp.List, String("essentials/userdata"), [], OnEssUsers.callback()) {
+        ok(_) => {},
+        err(e) => fail bad("Calcentials can't read its files ({e.name()}). It needs the files capability."),
+    }
+    var job = EssImport()
+    job.step_at = now
+    try job.put(ctx)
+    return good(String("Importing EssentialsX homes and warps. The server log shows how it goes."))
+}
+
+/// Queues the player files the `userdata` listing found, then lists the warps.
+@io
+fn on_ess_users(ctx: GlobalCtx, r: IoResult) ! AbiError {
+    var job = try EssImport.of(ctx)
+    if job.step_at == 0 {
+        return
+    }
+    job.files = ess_listed(r, "userdata")
+    match file(ctx, FileOp.List, String("essentials/warps"), [], OnEssWarps.callback()) {
+        ok(_) => {
+            job.step_at = try now_millis(ctx)
+            try job.put(ctx)
+        },
+        err(_) => try ess_next(ctx, mut job),
+    }
+}
+
+/// Queues the warp files the `warps` listing found, then starts reading.
+@io
+fn on_ess_warps(ctx: GlobalCtx, r: IoResult) ! AbiError {
+    var job = try EssImport.of(ctx)
+    if job.step_at == 0 {
+        return
+    }
+    job.files.push_str(ess_listed(r, "warps"))
+    if job.files.is_empty() {
+        try log(ctx, LOG_LEVEL_WARN, String("EssentialsX import found no files. Copy EssentialsX's userdata and warps folders to plugins/calcentials/files/essentials/ and run it again."))
+        try EssImport.clear(ctx)
+        return
+    }
+    try ess_next(ctx, mut job)
+}
+
+/// Imports the file just read, then reads the next. A file that fails is skipped, not the import.
+@io
+fn on_ess_file(ctx: GlobalCtx, r: IoResult) ! AbiError {
+    var job = try EssImport.of(ctx)
+    if job.step_at == 0 {
+        return
+    }
+    let failed: String? = if r.ok {
+        match ess_import(ctx, mut job, r.text() ?? String()) {
+            ok => none,
+            err(e) => some(String(e.name())),
+        }
+    } else {
+        some(r.error.copy())
+    }
+    if let why = failed {
+        job.skipped += 1
+        try log(ctx, LOG_LEVEL_WARN, "EssentialsX import skipped {job.current}: {why}.")
+    }
+    try ess_next(ctx, mut job)
+}
+
+/// Starts reading the next queued file, or logs the totals and ends the import when none is left.
+fn ess_next(ctx: GlobalCtx, job: mut EssImport) ! AbiError {
+    while not job.files.is_empty() {
+        let (path, rest) = if let (p, r) = job.files.split_once("\n") { (p, r) } else { (job.files.copy(), String()) }
+        job.files = rest
+        job.current = path
+        match file(ctx, FileOp.Read, "essentials/{job.current}", [], OnEssFile.callback()) {
+            ok(_) => {
+                job.step_at = try now_millis(ctx)
+                try job.put(ctx)
+                return
+            },
+            err(e) => {
+                job.skipped += 1
+                try log(ctx, LOG_LEVEL_WARN, "EssentialsX import skipped {job.current}: {e.name()}.")
+            },
         }
     }
-    return w
+    try log(ctx, LOG_LEVEL_INFO, "EssentialsX import done. Homes: {job.homes} (players: {job.players}). Warps: {job.warps}. Skipped: {job.skipped}.")
+    if job.unseen > 0 {
+        try log(ctx, LOG_LEVEL_INFO, "Players with homes who haven't been on this server yet: {job.unseen}. Run the import again after they join to bring their homes over.")
+    }
+    try EssImport.clear(ctx)
 }
 
-/// Whether `world` is loaded on this server, remembering the worlds that are in `known`.
-fn world_loaded(ctx: GlobalCtx, world: String, known: mut List<String>) -> bool {
-    if known.contains(world.copy()) {
-        return true
-    }
-    let loaded = match ctx.world_by_name(world.copy()) {
-        ok(_) => true,
-        err(_) => false,
-    }
-    if loaded {
-        known.push(world.copy())
-    }
-    return loaded
-}
-
-/// The text at `key_name` in a YAML mapping, or `none`.
-fn yaml_text(m: LinkedMap<Yaml, Yaml>, key_name: str) -> String? {
-    let v = m.find(Yaml.Str(String(key_name))) else return none
-    return match v {
-        Yaml.Str(s) => some(s.copy()),
-        _ => none,
-    }
-}
-
-/// The number at `key_name` in a YAML mapping, or `none`.
-fn yaml_num(m: LinkedMap<Yaml, Yaml>, key_name: str) -> f64? {
-    let v = m.find(Yaml.Str(String(key_name))) else return none
-    return match v {
-        Yaml.Float(f) => some(f),
-        Yaml.Int(n) => some(f64.nearest(n)),
-        _ => none,
-    }
-}
-
-/// A place from an EssentialsX location mapping (`world`, `x`, `y`, `z`, plus `yaw` and `pitch`),
-/// or `none` where it has no world or coordinate.
-fn ess_place(m: LinkedMap<Yaml, Yaml>) -> Place? {
-    let world = yaml_text(m.copy(), "world") else return none
-    let x = yaml_num(m.copy(), "x") else return none
-    let y = yaml_num(m.copy(), "y") else return none
-    let z = yaml_num(m.copy(), "z") else return none
-    let yaw = yaml_num(m.copy(), "yaw") ?? 0.0
-    let pitch = yaml_num(m.copy(), "pitch") ?? 0.0
-    return some(Place { world: world, x: x, y: y, z: z, yaw: f32.nearest(yaw), pitch: f32.nearest(pitch) })
-}
-
-/// The homes in an EssentialsX `userdata/<uuid>.yml`: each name lowercased, as homes are stored, and
-/// its place. A file that is not YAML, or has no `homes`, has none.
-fn ess_homes(text: String) -> List<(String, Place)> {
-    var out = List<(String, Place)>()
-    let doc = match yaml_parse(text) {
-        ok(d) => d,
-        err(_) => return out,
-    }
-    let root = match doc {
-        Yaml.Map(m) => m,
-        _ => return out,
-    }
-    let found = root.find(Yaml.Str(String("homes"))) else return out
-    let found_homes = match found {
-        Yaml.Map(m) => m.copy(),
-        _ => return out,
-    }
-    for (name_tag, place_tag) in found_homes {
-        if let Yaml.Map(at) = place_tag {
-            if let place = ess_place(at) {
-                var name = String()
-                var named = true
-                match name_tag {
-                    Yaml.Str(s) => name = s.copy(),
-                    Yaml.Int(n) => name = "{n}",
-                    _ => named = false,
-                }
-                if named {
-                    out.push((key(name), place))
-                }
+/// The `.yml` files a folder listing found, as `<folder>/<file>` lines.
+fn ess_listed(r: IoResult, folder: str) -> String {
+    var out = String()
+    if r.ok {
+        for line in (r.text() ?? String()).split("\n") {
+            let name = line.trim()
+            if name.ends_with(".yml") {
+                out.push_str("{folder}/{name}\n")
             }
         }
     }
     return out
 }
 
-/// The place in an EssentialsX `warps/<name>.yml`, whose top level is the location itself.
-fn ess_warp(text: String) -> Place? {
+/// Imports one file, `userdata/<uuid>.yml` or `warps/<name>.yml`, counting what it does in `job`.
+/// Homes and warps already here keep their place, so running the import again changes nothing else.
+fn ess_import(ctx: GlobalCtx, job: mut EssImport, text: String) ! AbiError {
     let doc = match yaml_parse(text) {
         ok(d) => d,
-        err(_) => return none,
+        err(_) => {
+            job.skipped += 1
+            try log(ctx, LOG_LEVEL_WARN, "EssentialsX import skipped {job.current}: it isn't YAML.")
+            return
+        },
+    }
+    let worlds = (try Config.get(ctx)).import_worlds
+    let file_name = if let (_, f) = job.current.split_once("/") { f } else { job.current.copy() }
+    let stem = if file_name.ends_with(".yml") { file_name[0..file_name.len() - 4].copy() } else { file_name.copy() }
+    if job.current.starts_with("warps/") {
+        // The file name is the warp's name made safe, lowercase, so it can be typed after /warp.
+        var server = try ServerData.of(ctx)
+        if server.warps.contains(key(stem)) {
+            return
+        }
+        match ess_place(ctx, worlds, doc) {
+            ok(at) => {
+                server.warps.insert(key(stem), at)
+                try server.put(ctx)
+                job.warps += 1
+            },
+            err(why) => {
+                job.skipped += 1
+                try log(ctx, LOG_LEVEL_WARN, "EssentialsX import skipped warp {stem}: {why}.")
+            },
+        }
+        return
     }
     let root = match doc {
         Yaml.Map(m) => m,
-        _ => return none,
+        _ => return,
     }
-    return ess_place(root)
-}
-
-/// A file name without its `.yml`.
-fn ess_stem(fname: String) -> String {
-    let f = fname.trim()
-    if f.ends_with(".yml") {
-        return f[0..f.len() - 4].copy()
+    let v = root.find(Yaml.Str(String("homes"))) else return
+    let found = match v {
+        Yaml.Map(m) => m.copy(),
+        _ => return,
     }
-    return f
-}
-
-/// The player UUID an EssentialsX userdata file is named for.
-fn ess_uuid(fname: String) -> Uuid? {
-    let u = StdUuid.parse(ess_stem(fname)) else return none
-    return some(Uuid { most: u.high, least: u.low })
-}
-
-/// `/calcentials import essentials`: imports EssentialsX homes and warps in the background, logging
-/// as it goes. `@command` takes one word of name, so `import` and `essentials` are its arguments.
-@command("calcentials", requires: "calcentials.import")
-pub fn calcentials_cmd(ctx: GlobalCtx, action: String, source: String) -> Text ! Text {
-    if key(action) != "import" or key(source) != "essentials" {
-        fail bad(String("Use /calcentials import essentials."))
-    }
-    let granted = match ctx.has_capability(CAP_FILES) {
-        ok(g) => g,
-        err(e) => fail bad("The server refused to say whether the files capability is granted ({e.name()})."),
-    }
-    if not granted {
-        fail bad(String("Calcentials does not have the files capability. Add \"files\" to its capabilities."))
-    }
-    var state = try ImportState.of(ctx)
-    if not state.stage.is_empty() {
-        fail bad(String("An EssentialsX import is already running."))
-    }
-    state.stage = String("list_users")
-    try state.put(ctx)
-    match file(ctx, FileOp.List, String("essentials/userdata"), [], OnImportIo.callback()) {
-        ok(_) => {},
-        err(e) => {
-            _ = match ImportState.clear(ctx) {
-                ok => true,
-                err(_) => false,
-            }
-            fail bad("Could not list essentials/userdata ({e.name()}).")
-        },
-    }
-    return good(String("Importing EssentialsX homes and warps. It runs in the background; progress goes to the server log."))
-}
-
-/// Ends an import: logs the totals and drops the running state.
-fn import_finish(ctx: GlobalCtx, n_homes: i32, n_players: i32, n_warps: i32, skipped: i32) ! AbiError {
-    try log(ctx, LOG_LEVEL_INFO, "EssentialsX import finished: {n_homes} homes for {n_players} players, {n_warps} warps. Skipped {skipped}.")
-    match ImportState.clear(ctx) {
-        ok => {},
-        err(_) => {},
-    }
-}
-
-/// Starts the next step after the current folder's files: the next read, the warps listing, or the
-/// finish. Writes the state once, in the step that starts.
-fn import_advance(ctx: GlobalCtx, state: mut ImportState) ! AbiError {
-    if not state.pending.is_empty() {
-        let next_file = state.pending.remove(0)
-        state.current = next_file
-        let folder = if state.stage == "read_users" { "essentials/userdata" } else { "essentials/warps" }
-        match file(ctx, FileOp.Read, "{folder}/{state.current}", [], OnImportIo.callback()) {
-            ok(_) => try state.put(ctx),
-            err(e) => {
-                try log(ctx, LOG_LEVEL_ERROR, "EssentialsX import stopped: could not read {folder}/{state.current} ({e.name()}).")
-                try import_finish(ctx, state.homes, state.players, state.warps, state.skipped)
-            },
-        }
+    let u = StdUuid.parse(stem) else {
+        job.skipped += 1
+        try log(ctx, LOG_LEVEL_WARN, "EssentialsX import skipped {job.current}: it isn't named for a player's UUID.")
         return
     }
-    if state.stage == "read_users" {
-        state.stage = String("list_warps")
-        state.current = String()
-        match file(ctx, FileOp.List, String("essentials/warps"), [], OnImportIo.callback()) {
-            ok(_) => try state.put(ctx),
-            err(e) => {
-                try log(ctx, LOG_LEVEL_WARN, "EssentialsX import: no warps folder to read ({e.name()}); finishing without warps.")
-                try import_finish(ctx, state.homes, state.players, state.warps, state.skipped)
-            },
-        }
-        return
-    }
-    try import_finish(ctx, state.homes, state.players, state.warps, state.skipped)
-}
-
-/// Writes one userdata file's homes into its player's record, counting what it does in `state`.
-///
-/// A player the server has not seen yet cannot be written to, so their homes are skipped and logged:
-/// they import on a later run, after the player has joined this server once.
-fn import_homes(ctx: GlobalCtx, state: mut ImportState, found_homes: List<(String, Place)>) ! AbiError {
-    let uuid = ess_uuid(state.current.copy()) else {
-        try log(ctx, LOG_LEVEL_WARN, "EssentialsX import: {state.current} is not a player UUID file name; its homes were skipped.")
-        state.skipped += i32.wrap(u64(found_homes.len()))
-        return
-    }
-    let player = match ctx.player_by_uuid(uuid) {
+    let player = match ctx.player_by_uuid(Uuid { most: u.high, least: u.low }) {
         ok(p) => p,
         err(_) => {
-            try log(ctx, LOG_LEVEL_WARN, "EssentialsX import: the player in {state.current} has not joined this server yet; {found_homes.len()} homes skipped.")
-            state.skipped += i32.wrap(u64(found_homes.len()))
+            job.unseen += 1
             return
         },
     }
-    let cfg = try Config.get(ctx)
-    let lines = cfg.import_worlds.copy()
     var data = try EssData.of(ctx, player)
-    var known = List<String>()
     var placed: i32 = 0
-    for (name, place) in found_homes {
-        var at = place.copy()
-        at.world = import_world(lines.copy(), at.world.copy())
-        if world_loaded(ctx, at.world.copy(), mut known) {
-            data.homes.insert(name.copy(), at)
-            placed += 1
-        } else {
-            state.skipped += 1
-            try log(ctx, LOG_LEVEL_WARN, "EssentialsX import: home {name} is in world {at.world}, which is not loaded here; skipped. Map it with import_worlds if it has another name.")
+    for (name_tag, at_tag) in found {
+        let name = match name_tag {
+            Yaml.Str(s) => key(s),
+            Yaml.Int(n) => "{n}",
+            _ => continue,
+        }
+        if data.homes.contains(name) {
+            continue
+        }
+        match ess_place(ctx, worlds, at_tag) {
+            ok(at) => {
+                data.homes.insert(name, at)
+                placed += 1
+            },
+            err(why) => {
+                job.skipped += 1
+                try log(ctx, LOG_LEVEL_WARN, "EssentialsX import skipped home {name} in {job.current}: {why}.")
+            },
         }
     }
     if placed > 0 {
-        // They played on the old server, so this is not their first join here.
+        // They played on the old server, so they skip the first-join welcome here.
         data.joined_before = true
         try data.put(ctx, player)
-        state.homes += placed
-        state.players += 1
+        job.homes += placed
+        job.players += 1
     }
 }
 
-/// Each step of an EssentialsX import, as its file operations complete.
-@io
-fn on_import_io(ctx: GlobalCtx, r: IoResult) ! AbiError {
-    var state = try ImportState.of(ctx)
-    if state.stage.is_empty() {
-        return
+/// The place an EssentialsX location is at, in the world `import_worlds` maps it to, or why it can't
+/// be imported. EssentialsX 2.19 and later keep the world's UUID in `world` and its name in
+/// `world-name`; older files have the name in `world`.
+fn ess_place(ctx: GlobalCtx, worlds: List<String>, tag: Yaml) -> Place ! String {
+    let m = match tag {
+        Yaml.Map(m) => m.copy(),
+        _ => fail "it isn't a location",
     }
-    if state.stage == "list_users" or state.stage == "list_warps" {
-        if not r.ok {
-            if state.stage == "list_users" {
-                try log(ctx, LOG_LEVEL_ERROR, String("EssentialsX import stopped: essentials/userdata could not be listed under plugins/calcentials/files/. Copy EssentialsX's userdata and warps folders there, then run /calcentials import essentials again."))
-            } else {
-                try log(ctx, LOG_LEVEL_WARN, String("EssentialsX import: essentials/warps could not be listed; finishing without warps."))
-            }
-            try import_finish(ctx, state.homes, state.players, state.warps, state.skipped)
-            return
-        }
-        let text = r.text() ?? String()
-        var names = List<String>()
-        for line in text.split("\n") {
-            let name = line.trim()
-            if name.ends_with(".yml") {
-                names.push(name)
+    let old = yaml_text(m, "world-name") ?? yaml_text(m, "world") else fail "it has no world"
+    let x = yaml_num(m, "x") else fail "it has no position"
+    let y = yaml_num(m, "y") else fail "it has no position"
+    let z = yaml_num(m, "z") else fail "it has no position"
+    var world = old.copy()
+    for line in worlds {
+        if let (from, to) = line.split_once("=") {
+            if from.trim() == old {
+                world = to.trim()
             }
         }
-        names.sort()
-        state.pending = names
-        state.current = String()
-        state.stage = if state.stage == "list_users" { String("read_users") } else { String("read_warps") }
-        try import_advance(ctx, mut state)
-        return
     }
-    if state.stage == "read_users" {
-        if r.ok {
-            let text = r.text() ?? String()
-            let found_homes = ess_homes(text)
-            if not found_homes.is_empty() {
-                try import_homes(ctx, mut state, found_homes)
-            }
-        } else {
-            state.skipped += 1
-            try log(ctx, LOG_LEVEL_WARN, "EssentialsX import: could not read essentials/userdata/{state.current}; skipped.")
-        }
-        try import_advance(ctx, mut state)
-        return
+    match ctx.world_by_name(world.copy()) {
+        ok(_) => {},
+        err(_) => fail "world {old} isn't on this server, so map it in import_worlds",
     }
-    if state.stage == "read_warps" {
-        let warp_name = ess_stem(state.current.copy())
-        if r.ok {
-            let text = r.text() ?? String()
-            let found = ess_warp(text)
-            if let place = found {
-                let cfg = try Config.get(ctx)
-                var at = place
-                at.world = import_world(cfg.import_worlds.copy(), at.world.copy())
-                var known = List<String>()
-                if world_loaded(ctx, at.world.copy(), mut known) {
-                    var server = try ServerData.of(ctx)
-                    server.warps.insert(key(warp_name.copy()), at)
-                    try server.put(ctx)
-                    state.warps += 1
-                } else {
-                    state.skipped += 1
-                    try log(ctx, LOG_LEVEL_WARN, "EssentialsX import: warp {warp_name} is in world {at.world}, which is not loaded here; skipped. Map it with import_worlds if it has another name.")
-                }
-            } else {
-                state.skipped += 1
-                try log(ctx, LOG_LEVEL_WARN, "EssentialsX import: essentials/warps/{state.current} is not a warp location; skipped.")
-            }
-        } else {
-            state.skipped += 1
-            try log(ctx, LOG_LEVEL_WARN, "EssentialsX import: could not read essentials/warps/{state.current}; skipped.")
-        }
-        try import_advance(ctx, mut state)
-        return
+    let yaw = yaml_num(m, "yaw") ?? 0.0
+    let pitch = yaml_num(m, "pitch") ?? 0.0
+    return Place { world: world, x: x, y: y, z: z, yaw: f32.nearest(yaw), pitch: f32.nearest(pitch) }
+}
+
+/// The text at `name` in a YAML mapping, or `none` when it's missing or empty.
+fn yaml_text(m: LinkedMap<Yaml, Yaml>, name: str) -> String? {
+    let v = m.find(Yaml.Str(String(name))) else return none
+    return match v {
+        Yaml.Str(s) => if s.trim().is_empty() { none } else { some(s.trim()) },
+        _ => none,
     }
-    try log(ctx, LOG_LEVEL_WARN, "EssentialsX import: unknown step {state.stage}; stopping.")
-    try import_finish(ctx, state.homes, state.players, state.warps, state.skipped)
+}
+
+/// The number at `name` in a YAML mapping, or `none`.
+fn yaml_num(m: LinkedMap<Yaml, Yaml>, name: str) -> f64? {
+    let v = m.find(Yaml.Str(String(name))) else return none
+    return match v {
+        Yaml.Float(f) => some(f),
+        Yaml.Int(n) => some(f64.nearest(n)),
+        _ => none,
+    }
 }
 
 // --- events --------------------------------------------------------------------------------------

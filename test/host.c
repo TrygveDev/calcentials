@@ -117,6 +117,12 @@ static int32_t h_data_write(void* h, uint64_t ctx, uint32_t owner, uint64_t key,
     note("write %u %llu %u %.*s %zu", owner, (unsigned long long)(key & 0xffffffffull), life, (int)name_len, name, len);
     return 0;
 }
+static int32_t h_data_remove(void* h, uint64_t ctx, uint32_t owner, uint64_t key, uint32_t life, const uint8_t* name, size_t name_len) {
+    int i = find(key, life, name, name_len);
+    if (i >= 0) { rec_used[i] = 0; }
+    note("remove %llu %u %.*s", (unsigned long long)(key & 0xffffffffull), life, (int)name_len, name);
+    return 0;
+}
 static int32_t h_config_read(void* h, uint64_t ctx, uint8_t* out, size_t cap) { return give(config, config_len, out, cap); }
 static int32_t h_config_default(void* h, uint64_t ctx, const uint8_t* t, size_t n) { memcpy(config, t, n); config_len = n; note("config %zu", n); return 0; }
 static int32_t h_task(void* h, uint64_t ctx, uint32_t owner, uint64_t key, uint32_t delay, uint32_t period, uint32_t cb, const uint8_t* c, size_t cl, uint64_t* out) { note("task %u %u %u %u", owner, delay, period, cb); *out = next_handle++; return 0; }
@@ -221,18 +227,28 @@ static int32_t h_inventory_set(void* h, uint64_t ctx, uint64_t inv, uint32_t slo
 }
 
 // --- EssentialsX import fixtures ---------------------------------------------------------------
-// Canned async file results for /calcentials import essentials: two userdata files (the second for
-// a player this mock has not seen), one skipped home in an unloaded world, and two warps (one not
-// a location). Worlds minecraft:overworld, minecraft:the_nether and minecraft:the_end are loaded.
+// Canned files for /calcentials import essentials. Steve's file is in today's format (the world's
+// UUID in `world`, its name in `world-name`), with a `home` he has already set here, one home in the
+// older format (the name in `world`) and one in a world this server lacks. The second player hasn't
+// been on this server. Worlds minecraft:overworld, minecraft:the_nether and minecraft:the_end are
+// loaded.
 
 static const char ess_user_list[] =
     "069a79f4-44e9-4726-a5be-fca90e38aaf5.yml\n"
     "11111111-2222-3333-4444-555555555555.yml\n"
     "notes.txt\n";
 static const char ess_user_steve[] =
+    "money: 250.0\n"
     "homes:\n"
     "  home:\n"
-    "    world: world\n"
+    "    world: 4b4ef3f2-6a3c-4a8c-9d0e-6f1c2a1b0c9d\n"
+    "    world-name: world\n"
+    "    x: 0.5\n"
+    "    y: 70.0\n"
+    "    z: 0.5\n"
+    "  farm:\n"
+    "    world: 4b4ef3f2-6a3c-4a8c-9d0e-6f1c2a1b0c9d\n"
+    "    world-name: world\n"
     "    x: 10.5\n"
     "    y: 64.0\n"
     "    z: -20.25\n"
@@ -244,7 +260,8 @@ static const char ess_user_steve[] =
     "    y: 2\n"
     "    z: 3\n"
     "  lost:\n"
-    "    world: custom_world\n"
+    "    world: 0e2b6c1d-1111-2222-3333-444455556666\n"
+    "    world-name: custom_world\n"
     "    x: 0.0\n"
     "    y: 64.0\n"
     "    z: 0.0\n";
@@ -255,19 +272,22 @@ static const char ess_user_other[] =
     "    x: 5.0\n"
     "    y: 65.0\n"
     "    z: 5.0\n";
-static const char ess_warp_list[] = "spawn.yml\nbroken.yml\n";
+static const char ess_warp_list[] = "spawn_hub.yml\nbroken.yml\n";
 static const char ess_warp_spawn[] =
-    "world: world\n"
+    "world: 7d1c2b3a-0000-4000-8000-000000000001\n"
+    "world-name: world_the_end\n"
     "x: 100.0\n"
     "y: 65.5\n"
     "z: -100.0\n"
     "yaw: 0.0\n"
-    "pitch: 0.0\n";
-static const char ess_warp_broken[] = "x: 1.0\n";
+    "pitch: 0.0\n"
+    "name: Spawn Hub\n";
+static const char ess_warp_broken[] = "name: broken\nworld: world\n";
 
 #define OPS 24
 static struct {
     uint64_t handle;
+    uint32_t callback;
     int ok;
     uint8_t body[4096];
     size_t body_len;
@@ -284,8 +304,6 @@ static void op_give_body(int i, const char* text) {
     ops[i].body_len = n;
     ops[i].ok = 1;
 }
-
-static int32_t h_has_capability(void* h, uint64_t ctx, uint32_t cap) { note("has_capability %u", cap); return cap == CALCITE_V1_CAP_FILES ? 1 : 0; }
 
 static int32_t h_player_by_uuid(void* h, uint64_t ctx, const uint8_t* uuid, size_t n, uint64_t* out) {
     note("by_uuid");
@@ -318,6 +336,7 @@ static int32_t h_async_file(void* h, uint64_t ctx, uint32_t op, const uint8_t* p
     memcpy(pbuf, path, pn);
     pbuf[pn] = 0;
     ops[i].handle = next_op_handle++;
+    ops[i].callback = callback;
     ops[i].ok = 0;
     ops[i].body_len = 0;
     ops[i].error[0] = 0;
@@ -329,7 +348,7 @@ static int32_t h_async_file(void* h, uint64_t ctx, uint32_t op, const uint8_t* p
         op_give_body(i, ess_user_steve);
     } else if (op == CALCITE_V1_FILE_OP_READ && strcmp(pbuf, "essentials/userdata/11111111-2222-3333-4444-555555555555.yml") == 0) {
         op_give_body(i, ess_user_other);
-    } else if (op == CALCITE_V1_FILE_OP_READ && strcmp(pbuf, "essentials/warps/spawn.yml") == 0) {
+    } else if (op == CALCITE_V1_FILE_OP_READ && strcmp(pbuf, "essentials/warps/spawn_hub.yml") == 0) {
         op_give_body(i, ess_warp_spawn);
     } else if (op == CALCITE_V1_FILE_OP_READ && strcmp(pbuf, "essentials/warps/broken.yml") == 0) {
         op_give_body(i, ess_warp_broken);
@@ -355,9 +374,8 @@ static int32_t h_async_result(void* h, uint64_t ctx, uint64_t op_handle, uint8_t
     size_t at = 0;
     res[at++] = 10;
     res[at++] = 1; put_str(res, &at, "ok"); res[at++] = ops[i].ok ? 1 : 0;
-    res[at++] = 3; put_str(res, &at, "status"); put_be32(res, &at, ops[i].ok ? 200 : 404);
     res[at++] = 8; put_str(res, &at, "error"); put_str(res, &at, ops[i].error);
-    res[at++] = 7; put_str(res, &at, "body"); put_be32(res, &at, (uint32_t)ops[i].body_len);
+    res[at++] = 7; put_str(res, &at, "data"); put_be32(res, &at, (uint32_t)ops[i].body_len);
     memcpy(res + at, ops[i].body, ops[i].body_len);
     at += ops[i].body_len;
     res[at++] = 0;
@@ -384,6 +402,7 @@ void test_host_bind(void) {
     table.permission_register = h_permission_register;
     table.data_read = h_data_read;
     table.data_write = h_data_write;
+    table.data_remove = h_data_remove;
     table.config_read = h_config_read;
     table.config_write_default = h_config_default;
     table.task_schedule = h_task;
@@ -401,7 +420,6 @@ void test_host_bind(void) {
     table.event_cancelled = h_event_cancelled;
     table.event_cancel = h_event_cancel;
     table.player_online = h_online;
-    table.has_capability = h_has_capability;
     table.player_by_uuid = h_player_by_uuid;
     table.async_file = h_async_file;
     table.async_result = h_async_result;
@@ -432,3 +450,5 @@ size_t test_host_specs(uint8_t* out, size_t cap) { size_t n = specs_len < cap ? 
 size_t test_host_output(uint8_t* out, size_t cap) { size_t n = output_len < cap ? output_len : cap; memcpy(out, output, n); return n; }
 size_t test_host_pending_ops(void) { return (size_t)(ops_count - ops_done); }
 uint64_t test_host_next_op(void) { if (ops_done >= ops_count) return 0; return ops[ops_done++].handle; }
+/* The callback the plugin started operation `handle` with. */
+uint32_t test_host_op_callback(uint64_t handle) { for (int i = 0; i < ops_count; i++) { if (ops[i].handle == handle) return ops[i].callback; } return 0; }

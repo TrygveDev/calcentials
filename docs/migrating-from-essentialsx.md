@@ -18,21 +18,22 @@ Calcentials is a port of the most-used parts of EssentialsX for Calcite. It is n
 
 ## Importing homes and warps
 
-Calcentials imports EssentialsX homes (`userdata/<uuid>.yml`) and warps (`warps/<name>.yml`) in one run:
+Calcentials imports EssentialsX homes and warps with one command:
 
-1. Stop the server.
-2. Copy EssentialsX's `userdata` and `warps` folders into `plugins/calcentials/files/essentials/`, so the files are at `plugins/calcentials/files/essentials/userdata/<uuid>.yml` and `plugins/calcentials/files/essentials/warps/<name>.yml`. Calcentials can only read inside its own folder.
-3. Check that `import_worlds` in `plugins/calcentials/config.toml` maps each Paper world name to the world it has on this server (one `old=new` per line). The defaults cover Paper's `world`, `world_nether` and `world_the_end`. A name with no mapping is used as it is.
-4. Start the server and run `/calcentials import essentials` from the console, or as a player with the `calcentials.import` permission. This needs the `files` capability, which Calcentials requests in `plugin.toml`.
+1. Copy EssentialsX's `userdata` and `warps` folders into `plugins/calcentials/files/essentials/`. Calcentials can only read files inside its own folder.
+2. If your Paper worlds had names other than `world`, `world_nether` and `world_the_end`, add them to `import_worlds` in `plugins/calcentials/config.toml`, one `old=new` line each.
+3. Run `/calcentials import essentials` from the console. Players with `calcentials.import` can run it too.
 
-The import runs in the background, one file at a time, and logs what it does. Each home goes into that player's record and each warp into the server's, under the same name (name matching ignores case, as everywhere in Calcentials). Entries already there with the same name are replaced; other entries are kept, so it is safe to run the import again after fixing the config.
+The import runs in the background and logs a total when it's done. It reads files from older and newer EssentialsX versions alike.
 
-Two kinds of entry are skipped, with a warning in the log for each:
+- **Homes** go to each player under the same names. Homes a player has already set here keep their place, and imported homes don't count against `max_homes`.
+- **Warps** get the name of their EssentialsX file, which is the warp's name in lowercase with spaces and other symbols turned into `_`. A warp called `Spawn Hub` becomes `spawn_hub`. Warps already set here keep their place.
+- **Skipped entries** get a warning in the log. Usually the warning names a world this server doesn't have. Map it in `import_worlds` and run the import again.
+- **Players who haven't been on this server yet** can't get homes yet, because Calcite only knows players it has seen. The log says how many were left out. Run the import again once they've joined.
 
-- A home or warp in a world that is not loaded on this server. Add a line to `import_worlds` for it and run the import again.
-- The homes of a player who has not joined this server yet. Calcentials writes a player's homes under the player record the server knows by UUID, so that player needs to join once first. Run the import again afterwards to pick their homes up.
+Running the import again is safe. It only adds what's missing.
 
-Only homes and warps import. Money, last login, kit cooldowns and the rest of EssentialsX's userdata stay behind. A player whose homes imported counts as having joined before, so they do not get the first-join welcome or spawn teleport.
+Only homes and warps import. Money, kit cooldowns and the rest of EssentialsX's data stay behind. Players who get imported homes also skip the first-join welcome and spawn teleport.
 
 ## Permission nodes
 
