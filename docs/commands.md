@@ -174,6 +174,7 @@ Players with `calcentials.jail.exempt` can't be jailed while they're online.
 | `/top` | `calcentials.top` | Teleports you to the highest block above you. |
 | `/lightning <player>` (`/smite`) | `calcentials.lightning` | Strikes a player with lightning. **console** |
 | `/suicide` | `calcentials.suicide` | Kills you. |
+| `/calcentials import essentials` | `calcentials.import` | Imports homes and warps from EssentialsX ([how](migrating-from-essentialsx.md#importing-homes-and-warps)). **console** |
 
 From the console, `/heal` and `/feed` need a player name. `/heal`, `/feed`, `/suicide`, `/lightning`, `/tempban`, `/kickall` and the auto-AFK kick run vanilla commands as the console, so Calcentials must be in `trusted-plugins`.
 

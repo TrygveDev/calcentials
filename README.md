@@ -34,6 +34,7 @@ The name is Calcite and Essentials put together. It is one native [Calx](https:/
 | **Kits** | `/kit`, `/kits`, `/showkit`, with cooldowns, per-kit permissions and a first-join kit |
 | **AFK** | `/afk [message]`, auto-AFK when a player stands still, and an optional AFK kick |
 | **Admin** | `/heal`, `/feed`, `/broadcast`, `/god`, `/fly`, `/speed`, `/top`, `/lightning`, `/suicide` |
+| **Import** | `/calcentials import essentials` brings warps over from EssentialsX, and each player's homes when they're next online |
 | **Join and quit** | Custom join and quit messages, a first-join welcome and the message of the day |
 
 Calcentials does not copy commands that Calcite or vanilla already has. Use Calcite's `/gmc`, `/gms`, `/gma` and `/gmsp`. Use vanilla's `/msg`, `/tell`, `/w`, `/time`, `/weather`, `/tp`, `/give`, `/ban`, `/kick` and `/effect`.

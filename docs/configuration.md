@@ -32,6 +32,7 @@ Messages use Calcite's markup: colours such as `<green>` and `<gold>`, and style
 | `jail_allowed_commands` | `msg`, `tell`, `w`, `r`, `reply`, `mail`, `rules`, `helpop` | The commands a jailed player can still use, without the slash. |
 | `jump_max_distance` | `120` | How far `/jump` looks for a block, in blocks. |
 | `chat_format` | `""` | The chat format. `%player%` is the player's name, `%world%` the world and `%message%` the message. `""` keeps vanilla's chat. |
+| `import_worlds` | Paper's three worlds | For `/calcentials import essentials`: each EssentialsX world name and the world it is on this server, one `old=new` per line. |
 
 ## Kits
 
@@ -83,3 +84,18 @@ Calcite stores Calcentials's data. The server operator does not need to set anyt
 - **For each online player, until they leave:** AFK, god mode, the `/r` target, teleport requests, the last teleport and a waiting teleport delay.
 
 Places are stored with the world's name, so they stay valid after a restart. Players are stored by UUID, so a player who changes their name keeps their balance, mail and history.
+
+## Importing from EssentialsX
+
+`import_worlds` maps the world names in EssentialsX homes and warps to this server's worlds, one mapping per line:
+
+```toml
+import_worlds = [
+    "world=minecraft:overworld",
+    "world_nether=minecraft:the_nether",
+    "world_the_end=minecraft:the_end",
+    "plots=minecraft:overworld",
+]
+```
+
+A world with no mapping keeps its name. [Importing homes and warps](migrating-from-essentialsx.md#importing-homes-and-warps) has the steps.
