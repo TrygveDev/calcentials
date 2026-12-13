@@ -3,7 +3,7 @@
 // `calcite_v1_on_call`, printing what the host saw.
 
 import calcite.{
-    CALL_KIND_ASYNC, CALL_KIND_COMMAND, CALL_KIND_EVENT, CALL_KIND_TASK, EVENT_COMMAND_PREPROCESS, EVENT_PLAYER_CHAT,
+    CALL_KIND_ASYNC, CALL_KIND_COMMAND, CALL_KIND_EVENT, CALL_KIND_MESSAGE, CALL_KIND_TASK, EVENT_COMMAND_PREPROCESS, EVENT_PLAYER_CHAT,
     EVENT_PLAYER_JOIN, EVENT_PLAYER_QUIT, EVENT_PLAYER_RESPAWN, EVENT_PLAYER_TELEPORT,
 }
 import calcite.kit.{Configured}
@@ -14,6 +14,8 @@ extern "C" fn test_host_notes(out: *u8, cap: usize) -> usize
 extern "C" fn test_host_pending_ops() -> usize
 extern "C" fn test_host_next_op() -> u64
 extern "C" fn test_host_op_callback(handle: u64) -> u32
+extern "C" fn test_host_keep_messages(keep: i32)
+extern "C" fn test_host_take_message() -> u64
 extern "C" fn test_host_config(p: *const u8, n: usize)
 extern "C" fn test_host_slot(slot: u32, p: *const u8, n: usize)
 extern "C" fn test_host_advance(ms: i64)
@@ -23,6 +25,7 @@ const GLOBAL: u64 = 0x0200000000000001
 const LOAD: u64 = 0x1200000000000001
 const STEVE: u64 = 0x0100000100000001
 const ALEX: u64 = 0x0100000100000002
+const NEWBIE: u64 = 0x0100000100000003
 const OVERWORLD: u64 = 0x0300000100000001
 
 fn notes() -> String {
@@ -97,6 +100,36 @@ fn fire_with(label: str, event: u32, fields: List<(str, Tag)>) {
 /// Fires player_teleport for Steve going to a place in the overworld.
 fn teleport_to(label: str, x: f64, y: f64, z: f64) {
     fire_with(label, EVENT_PLAYER_TELEPORT, [("to", Vec3 { x: x, y: y, z: z }.to_nbt()), ("to_world", Tag.Long(i64.wrap(OVERWORLD)))])
+}
+
+/// Completes the file operations the plugin started and delivers the messages it sent, as the server
+/// would, until none are left.
+fn settle(label: str) {
+    var step: i32 = 0
+    while step < 24 {
+        let m = unsafe { test_host_take_message() }
+        if m != 0xffffffffffffffff {
+            let channel = m & 0xffffffff
+            let token = if m >> 48 == 0 { GLOBAL } else { REGION }
+            let status = calcite_v1_on_call(token, CALL_KIND_MESSAGE, channel, u32.wrap((m >> 32) & 0xffff))
+            println("== {label}: message {channel} -> {status}")
+            print(notes())
+        } else if unsafe { test_host_pending_ops() } > 0 {
+            let op = unsafe { test_host_next_op() }
+            let callback = unsafe { test_host_op_callback(op) }
+            var op_bytes = List<u8>()
+            for i in 0..8 {
+                op_bytes.push(u8.wrap(op >> u64.wrap(i * 8)))
+            }
+            unsafe { test_host_input(op_bytes.as_ptr(), op_bytes.len()) }
+            let status = calcite_v1_on_call(GLOBAL, CALL_KIND_ASYNC, u64(callback), u32.wrap(u64(op_bytes.len())))
+            println("== {label}: file result -> {status}")
+            print(notes())
+        } else {
+            return
+        }
+        step += 1
+    }
 }
 
 /// What a message handler did, as the server would deliver the message.
@@ -279,26 +312,21 @@ fn main() {
     fire("player_quit", EVENT_PLAYER_QUIT)
     unsafe { test_host_advance(360000) }
     heartbeat_once()
-    run("/calcentials import essentials (console)", GLOBAL, "calcentials", "console", [("action", Tag.String(String("import essentials")))])
-    run("/calcentials import essentials again (console)", GLOBAL, "calcentials", "console", [("action", Tag.String(String("Import Essentials")))])
-    // Each file operation the import starts completes, as the host would report it.
-    var step: i32 = 0
-    while step < 12 and unsafe { test_host_pending_ops() } > 0 {
-        let op = unsafe { test_host_next_op() }
-        let callback = unsafe { test_host_op_callback(op) }
-        var op_bytes = List<u8>()
-        for i in 0..8 {
-            op_bytes.push(u8.wrap(op >> u64.wrap(i * 8)))
-        }
-        unsafe { test_host_input(op_bytes.as_ptr(), op_bytes.len()) }
-        let status = calcite_v1_on_call(GLOBAL, CALL_KIND_ASYNC, u64(callback), u32.wrap(u64(op_bytes.len())))
-        println("== import step {step} -> {status}")
-        print(notes())
-        step += 1
-    }
+    // Importing from EssentialsX. The host keeps the plugin's messages from here on and the test
+    // delivers them, so the player's homes reach their region and joins reach the global instance.
+    unsafe { test_host_keep_messages(1) }
+    run("/calcentials import essentials (console)", GLOBAL, "calcentials", "console", [("action", arg("import essentials"))])
+    run("/calcentials import essentials again (console)", GLOBAL, "calcentials", "console", [("action", arg("Import Essentials"))])
+    settle("import")
     // What it imported: Steve's new homes and the warp. His own `home` stays where he set it.
     run("/homes after the import (player)", REGION, "homes", "player", [])
-    run("/home farm after the import (player)", REGION, "home", "player", [("name", Tag.String(String("farm")))])
-    run("/home mine after the import (player)", REGION, "home", "player", [("name", Tag.String(String("mine")))])
-    run("/warp spawn_hub after the import (player)", REGION, "warp", "player", [("name", Tag.String(String("spawn_hub")))])
+    run("/home farm after the import (player)", REGION, "home", "player", [("name", arg("farm"))])
+    run("/home mine after the import (player)", REGION, "home", "player", [("name", arg("mine"))])
+    run("/warp spawn_hub after the import (player)", REGION, "warp", "player", [("name", arg("spawn_hub"))])
+    // Steve's file isn't read again. A player new here waits for their file to be checked, then gets
+    // the welcome, because EssentialsX doesn't know them.
+    fire("player_join (Steve, imported)", EVENT_PLAYER_JOIN)
+    settle("Steve's join")
+    fire_with("player_join (Newbie, first time)", EVENT_PLAYER_JOIN, [("player", Tag.Long(i64.wrap(NEWBIE)))])
+    settle("Newbie's join")
 }

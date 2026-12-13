@@ -4,8 +4,9 @@
 // Homes, warps, spawn, /back, teleport requests with delays and cooldowns, random teleport, /jump,
 // /r, mail, ignoring, an economy with /sell and /worth, mutes, temporary bans and jails, chat
 // formatting, AFK with auto-AFK, kits, /seen, /whois and other information commands, heal and feed,
-// /fly, /speed, broadcasts, god mode, the MOTD and the rules. Commands Calcite or vanilla already has (game mode
-// shortcuts, /msg, /tell, /time, /weather, /tp, /give, /ban, /kick) are left to them.
+// /fly, /speed, broadcasts, god mode, the MOTD, the rules, and importing homes and warps from
+// EssentialsX. Commands Calcite or vanilla already has (game mode shortcuts, /msg, /tell, /time,
+// /weather, /tp, /give, /ban, /kick) are left to them.
 //
 // How it stays cheap, following Calcite's rules for plugins:
 // - Region code keeps no state (D42). Everything lives in host-owned records: one saved record per
@@ -211,6 +212,8 @@ pub struct Calcentials {
     m_jail_free: JailFree
     m_sale: Sale
 
+    m_ess_homes: EssHomes
+
     // File reads for the EssentialsX import.
     io_ess_users: OnEssUsers
     io_ess_warps: OnEssWarps
@@ -309,6 +312,8 @@ pub struct EssData {
     pub tpr_used: i64 = 0
     /// Where they were when they were jailed, to send them back when they're released.
     pub jail_from: Place? = none
+    /// The EssentialsX import their file was last read for (`ServerData.ess_import`), or 0.
+    pub ess_import: i64 = 0
 }
 
 /// What Calcentials keeps for each online player, dropped when they leave.
@@ -338,6 +343,8 @@ pub struct ServerData {
     pub spawn: Place? = none
     pub warps: SortedMap<String, Place> = SortedMap<String, Place>()
     pub jails: SortedMap<String, Place> = SortedMap<String, Place>()
+    /// When `/calcentials import essentials` last started importing, in milliseconds, or 0.
+    pub ess_import: i64 = 0
 }
 
 /// One player the server has seen.
@@ -431,25 +438,24 @@ pub struct Idle {
     pub marks: SortedMap<String, IdleMark> = SortedMap<String, IdleMark>()
 }
 
-/// A running EssentialsX import, kept between its file reads and cleared when it ends.
+/// The EssentialsX import's queue of files to read, kept between reads and cleared when it's empty.
 @session(per: Owner.Global)
 pub struct EssImport {
-    /// When its last step ran, in milliseconds. 0 when no import is running.
-    pub step_at: i64 = 0
-    /// The files still to read under `essentials/`, one per line.
-    pub files: String = ""
-    /// The file being read now.
+    /// Files still to read, under `essentials/`.
+    pub files: List<String> = List<String>()
+    /// The file being read now, or empty.
     pub current: String = ""
-    /// Homes imported.
-    pub homes: i32 = 0
-    /// Players who got homes.
+    /// When the current read or listing started, in milliseconds.
+    pub step_at: i64 = 0
+    /// `/calcentials import essentials` is listing the folders, and then importing the warps it
+    /// found, which `report` totals when they're done.
+    pub listing: bool = false
+    pub report: bool = false
+    /// Player files the listing found.
     pub players: i32 = 0
-    /// Warps imported.
+    /// Warps imported, and homes and warps skipped, while `report` is on.
     pub warps: i32 = 0
-    /// Homes, warps and files that couldn't be imported.
     pub skipped: i32 = 0
-    /// Player files with homes for players who haven't been on this server yet.
-    pub unseen: i32 = 0
 }
 
 // --- permissions ---------------------------------------------------------------------------------
@@ -2913,9 +2919,12 @@ pub fn setworth(ctx: GlobalCtx, item: String, price: String) -> Text ! Text {
 /// A player joined: the region tells the global instance, which keeps the directory.
 @message(global: "on_seen_join")
 pub struct SeenJoin {
+    pub player: u64 = 0
     pub name: String = ""
     pub uuid: String = ""
     pub at: i64 = 0
+    /// Their `EssData.ess_import`.
+    pub ess_import: i64 = 0
 }
 
 fn on_seen_join(ctx: GlobalCtx, m: SeenJoin) ! AbiError {
@@ -2952,6 +2961,7 @@ fn on_seen_join(ctx: GlobalCtx, m: SeenJoin) ! AbiError {
             try bank.put(ctx)
         }
     }
+    try ess_joined(ctx, Player { raw: m.player }, m.ess_import)
 }
 
 /// A player left, from where.
@@ -3067,13 +3077,20 @@ fn expire(ctx: GlobalCtx, now: i64) ! AbiError {
 }
 
 // --- import from EssentialsX ---------------------------------------------------------------------
-// `/calcentials import essentials` brings homes and warps over from a Paper server once. The
-// operator copies EssentialsX's `userdata` and `warps` folders to
-// `plugins/calcentials/files/essentials/`. Files are read off the tick, one at a time: each read's
-// handler imports that file and starts the next, and `EssImport` carries the run between them.
+// `/calcentials import essentials` brings homes and warps over from a Paper server. The operator
+// copies EssentialsX's `userdata` and `warps` folders to `plugins/calcentials/files/essentials/`
+// and runs it once. Warps come over at once. A player's homes come over when they're next online,
+// because Calcite keeps a player's records only while they're online: each joining player whose
+// `EssData.ess_import` isn't the latest run gets their file read once.
+//
+// Files are read off the tick, one at a time, by the global instance: each read's handler imports
+// that file and starts the next, and `EssImport` holds the queue between them. A player's homes go
+// to their region as `EssHomes`, which adds the ones they don't have.
 
-/// An import has stalled when no step has run for this long, and `/calcentials` may start another.
-const IMPORT_STALL_MS: i64 = 60000
+/// A read that hasn't finished after this long is given up on, so the queue moves again, as after a
+/// restart that dropped it. It's long, because a result that comes after all would be taken for the
+/// next file's.
+const IMPORT_STALL_MS: i64 = 300000
 
 /// What `/calcentials` does. Importing from EssentialsX is all there is so far.
 pub enum CalcentialsAction {
@@ -3096,7 +3113,8 @@ impl Argument for CalcentialsAction {
     }
 }
 
-/// `/calcentials import essentials`: imports EssentialsX homes and warps in the background.
+/// `/calcentials import essentials`: imports EssentialsX warps now, and each player's homes when
+/// they're next online.
 @command("calcentials", requires: "calcentials.import")
 pub fn calcentials_cmd(ctx: GlobalCtx, action: CalcentialsAction) -> Text ! Text {
     return match action {
@@ -3104,198 +3122,302 @@ pub fn calcentials_cmd(ctx: GlobalCtx, action: CalcentialsAction) -> Text ! Text
     }
 }
 
-/// Starts an EssentialsX import, unless one is running.
+/// Starts an EssentialsX import by counting the files, unless one is starting or importing warps.
 fn import_essentials(ctx: GlobalCtx) -> Text ! Text {
     let now = try now_millis(ctx)
-    if now - (try EssImport.of(ctx)).step_at < IMPORT_STALL_MS {
+    var job = try EssImport.of(ctx)
+    if (job.listing or job.report) and now - job.step_at < IMPORT_STALL_MS {
         fail bad(String("An import is already running. The server log shows how it's going."))
     }
     match file(ctx, FileOp.List, String("essentials/userdata"), [], OnEssUsers.callback()) {
         ok(_) => {},
         err(e) => fail bad("Calcentials can't read its files ({e.name()}). It needs the files capability."),
     }
-    var job = EssImport()
+    job.listing = true
+    job.report = false
     job.step_at = now
+    job.warps = 0
+    job.skipped = 0
     try job.put(ctx)
-    return good(String("Importing EssentialsX homes and warps. The server log shows how it goes."))
+    return good(String("Importing from EssentialsX. The server log shows how it goes."))
 }
 
-/// Queues the player files the `userdata` listing found, then lists the warps.
+/// Counts the player files, then lists the warps.
 @io
 fn on_ess_users(ctx: GlobalCtx, r: IoResult) ! AbiError {
     var job = try EssImport.of(ctx)
-    if job.step_at == 0 {
+    if not job.listing {
         return
     }
-    job.files = ess_listed(r, "userdata")
+    job.players = i32.wrap(ess_listed(r, "userdata").len())
     match file(ctx, FileOp.List, String("essentials/warps"), [], OnEssWarps.callback()) {
         ok(_) => {
             job.step_at = try now_millis(ctx)
             try job.put(ctx)
         },
-        err(_) => try ess_next(ctx, mut job),
+        err(_) => try ess_start(ctx, mut job, List<String>()),
     }
 }
 
-/// Queues the warp files the `warps` listing found, then starts reading.
+/// Starts the import with the warps the listing found.
 @io
 fn on_ess_warps(ctx: GlobalCtx, r: IoResult) ! AbiError {
     var job = try EssImport.of(ctx)
-    if job.step_at == 0 {
+    if not job.listing {
         return
     }
-    job.files.push_str(ess_listed(r, "warps"))
-    if job.files.is_empty() {
+    try ess_start(ctx, mut job, ess_listed(r, "warps"))
+}
+
+/// Starts a run: the warps and the online players' files are queued, and everyone else's file is
+/// read when they're next online.
+fn ess_start(ctx: GlobalCtx, job: mut EssImport, found: List<String>) ! AbiError {
+    job.listing = false
+    if job.players == 0 and found.is_empty() {
         try log(ctx, LOG_LEVEL_WARN, String("EssentialsX import found no files. Copy EssentialsX's userdata and warps folders to plugins/calcentials/files/essentials/ and run it again."))
-        try EssImport.clear(ctx)
+        try ess_next(ctx, mut job)
         return
+    }
+    var server = try ServerData.of(ctx)
+    server.ess_import = try now_millis(ctx)
+    try server.put(ctx)
+    try log(ctx, LOG_LEVEL_INFO, "EssentialsX import started. Player files: {job.players}. Warp files: {found.len()}. Each player gets their homes when they're next online.")
+    job.report = true
+    for w in found {
+        ess_queue(mut job, w.copy())
+    }
+    for info in try ctx.server_players() {
+        ess_queue(mut job, ess_user_file(Uuid { most: info.uuid_most, least: info.uuid_least }))
     }
     try ess_next(ctx, mut job)
+}
+
+/// From `on_seen_join`: queues the player's file unless they've had it read since the import last ran.
+fn ess_joined(ctx: GlobalCtx, p: Player, done: i64) ! AbiError {
+    let latest = (try ServerData.of(ctx)).ess_import
+    if latest == 0 or done == latest {
+        return
+    }
+    let u = match ctx.player_uuid(p) {
+        ok(u) => u,
+        err(_) => return,
+    }
+    var job = try EssImport.of(ctx)
+    ess_queue(mut job, ess_user_file(u))
+    try ess_next(ctx, mut job)
+}
+
+/// Where a player's EssentialsX file is, under `essentials/`.
+fn ess_user_file(u: Uuid) -> String {
+    return "userdata/{StdUuid.new(u.most, u.least)}.yml"
+}
+
+/// Adds a file to the queue, unless it's waiting or being read already.
+fn ess_queue(job: mut EssImport, path: own String) {
+    if job.current != path and not job.files.contains(path) {
+        job.files.push(path)
+    }
 }
 
 /// Imports the file just read, then reads the next. A file that fails is skipped, not the import.
 @io
 fn on_ess_file(ctx: GlobalCtx, r: IoResult) ! AbiError {
     var job = try EssImport.of(ctx)
-    if job.step_at == 0 {
+    if job.current.is_empty() {
         return
     }
-    let failed: String? = if r.ok {
-        match ess_import(ctx, mut job, r.text() ?? String()) {
-            ok => none,
-            err(e) => some(String(e.name())),
-        }
+    if job.current.starts_with("userdata/") {
+        try ess_player(ctx, mut job, r)
+    } else if r.ok {
+        try ess_warp(ctx, mut job, r.text() ?? String())
     } else {
-        some(r.error.copy())
+        let what = "{job.current}: {r.error}"
+        try ess_skip(ctx, mut job, what)
     }
-    if let why = failed {
-        job.skipped += 1
-        try log(ctx, LOG_LEVEL_WARN, "EssentialsX import skipped {job.current}: {why}.")
-    }
+    job.current = String()
     try ess_next(ctx, mut job)
 }
 
-/// Starts reading the next queued file, or logs the totals and ends the import when none is left.
+/// Starts reading the next queued file, unless a read is under way. With none left, it logs the
+/// totals if a run just imported its warps.
 fn ess_next(ctx: GlobalCtx, job: mut EssImport) ! AbiError {
+    let now = try now_millis(ctx)
+    if not job.current.is_empty() {
+        if now - job.step_at < IMPORT_STALL_MS {
+            try job.put(ctx)
+            return
+        }
+        let what = "{job.current}: it got no answer"
+        try ess_skip(ctx, mut job, what)
+        job.current = String()
+    }
     while not job.files.is_empty() {
-        let (path, rest) = if let (p, r) = job.files.split_once("\n") { (p, r) } else { (job.files.copy(), String()) }
-        job.files = rest
-        job.current = path
-        match file(ctx, FileOp.Read, "essentials/{job.current}", [], OnEssFile.callback()) {
+        let path = job.files.remove(0)
+        match file(ctx, FileOp.Read, "essentials/{path}", [], OnEssFile.callback()) {
             ok(_) => {
-                job.step_at = try now_millis(ctx)
+                job.current = path
+                job.step_at = now
                 try job.put(ctx)
                 return
             },
-            err(e) => {
-                job.skipped += 1
-                try log(ctx, LOG_LEVEL_WARN, "EssentialsX import skipped {job.current}: {e.name()}.")
-            },
+            err(e) => try ess_skip(ctx, mut job, "{path}: {e.name()}"),
         }
     }
-    try log(ctx, LOG_LEVEL_INFO, "EssentialsX import done. Homes: {job.homes} (players: {job.players}). Warps: {job.warps}. Skipped: {job.skipped}.")
-    if job.unseen > 0 {
-        try log(ctx, LOG_LEVEL_INFO, "Players with homes who haven't been on this server yet: {job.unseen}. Run the import again after they join to bring their homes over.")
+    if job.listing {
+        try job.put(ctx)
+        return
+    }
+    if job.report {
+        try log(ctx, LOG_LEVEL_INFO, "EssentialsX import is done with the warps and the players online now. Warps: {job.warps}. Skipped: {job.skipped}.")
     }
     try EssImport.clear(ctx)
 }
 
-/// The `.yml` files a folder listing found, as `<folder>/<file>` lines.
-fn ess_listed(r: IoResult, folder: str) -> String {
-    var out = String()
+/// Logs something the import couldn't bring over.
+fn ess_skip(ctx: GlobalCtx, job: mut EssImport, what: String) ! AbiError {
+    job.skipped += 1
+    try log(ctx, LOG_LEVEL_WARN, "EssentialsX import skipped {what}.")
+}
+
+/// The `.yml` files a folder listing found, as `<folder>/<file>`.
+fn ess_listed(r: IoResult, folder: str) -> List<String> {
+    var out = List<String>()
     if r.ok {
         for line in (r.text() ?? String()).split("\n") {
             let name = line.trim()
             if name.ends_with(".yml") {
-                out.push_str("{folder}/{name}\n")
+                out.push("{folder}/{name}")
             }
         }
     }
     return out
 }
 
-/// Imports one file, `userdata/<uuid>.yml` or `warps/<name>.yml`, counting what it does in `job`.
-/// Homes and warps already here keep their place, so running the import again changes nothing else.
-fn ess_import(ctx: GlobalCtx, job: mut EssImport, text: String) ! AbiError {
+/// The name of the file being read, without its folder or `.yml`.
+fn ess_stem(path: String) -> String {
+    let name = if let (_, f) = path.split_once("/") { f } else { path.copy() }
+    return if name.ends_with(".yml") { name[0..name.len() - 4].copy() } else { name }
+}
+
+/// Imports a warp file. The file name is the warp's name made safe and lowercase, so it can be typed
+/// after /warp. A warp that's here already keeps its place.
+fn ess_warp(ctx: GlobalCtx, job: mut EssImport, text: String) ! AbiError {
+    let name = key(ess_stem(job.current.copy()))
+    var server = try ServerData.of(ctx)
+    if server.warps.contains(name) {
+        return
+    }
     let doc = match yaml_parse(text) {
         ok(d) => d,
         err(_) => {
-            job.skipped += 1
-            try log(ctx, LOG_LEVEL_WARN, "EssentialsX import skipped {job.current}: it isn't YAML.")
+            try ess_skip(ctx, mut job, "warp {name}: it isn't YAML")
             return
         },
     }
-    let worlds = (try Config.get(ctx)).import_worlds
-    let file_name = if let (_, f) = job.current.split_once("/") { f } else { job.current.copy() }
-    let stem = if file_name.ends_with(".yml") { file_name[0..file_name.len() - 4].copy() } else { file_name.copy() }
-    if job.current.starts_with("warps/") {
-        // The file name is the warp's name made safe, lowercase, so it can be typed after /warp.
-        var server = try ServerData.of(ctx)
-        if server.warps.contains(key(stem)) {
-            return
-        }
-        match ess_place(ctx, worlds, doc) {
-            ok(at) => {
-                server.warps.insert(key(stem), at)
-                try server.put(ctx)
-                job.warps += 1
-            },
-            err(why) => {
-                job.skipped += 1
-                try log(ctx, LOG_LEVEL_WARN, "EssentialsX import skipped warp {stem}: {why}.")
-            },
-        }
-        return
+    match ess_place(ctx, (try Config.get(ctx)).import_worlds, doc) {
+        ok(at) => {
+            server.warps.insert(name, at)
+            try server.put(ctx)
+            job.warps += 1
+        },
+        err(why) => try ess_skip(ctx, mut job, "warp {name}: {why}"),
     }
-    let root = match doc {
-        Yaml.Map(m) => m,
-        _ => return,
-    }
-    let v = root.find(Yaml.Str(String("homes"))) else return
-    let found = match v {
-        Yaml.Map(m) => m.copy(),
-        _ => return,
-    }
-    let u = StdUuid.parse(stem) else {
-        job.skipped += 1
-        try log(ctx, LOG_LEVEL_WARN, "EssentialsX import skipped {job.current}: it isn't named for a player's UUID.")
-        return
-    }
-    let player = match ctx.player_by_uuid(Uuid { most: u.high, least: u.low }) {
+}
+
+/// Reads a player's homes from their file and sends them to the player's region. A player with no
+/// file wasn't on the old server.
+fn ess_player(ctx: GlobalCtx, job: mut EssImport, r: IoResult) ! AbiError {
+    let u = StdUuid.parse(ess_stem(job.current.copy())) else return
+    let p = match ctx.player_by_uuid(Uuid { most: u.high, least: u.low }) {
         ok(p) => p,
-        err(_) => {
-            job.unseen += 1
-            return
-        },
+        err(_) => return,
     }
-    var data = try EssData.of(ctx, player)
-    var placed: i32 = 0
-    for (name_tag, at_tag) in found {
-        let name = match name_tag {
-            Yaml.Str(s) => key(s),
-            Yaml.Int(n) => "{n}",
-            _ => continue,
-        }
-        if data.homes.contains(name) {
-            continue
-        }
-        match ess_place(ctx, worlds, at_tag) {
-            ok(at) => {
-                data.homes.insert(name, at)
-                placed += 1
+    // Gone again: their file is read the next time they're online.
+    let online = match ctx.player_online(p) {
+        ok(v) => v,
+        err(_) => false,
+    }
+    if not online {
+        return
+    }
+    // No file means EssentialsX never knew them. Another failure is tried again next time.
+    let missing = not r.ok and r.error.contains("not found")
+    if not r.ok and not missing {
+        let what = "{job.current}: {r.error}"
+        try ess_skip(ctx, mut job, what)
+    }
+    let latest = if r.ok or missing { (try ServerData.of(ctx)).ess_import } else { 0 }
+    var m = EssHomes { to: p.raw, run: latest, known: r.ok }
+    if r.ok {
+        let doc = match yaml_parse(r.text() ?? String()) {
+            ok(d) => d,
+            err(_) => {
+                let what = "{job.current}: it isn't YAML"
+                try ess_skip(ctx, mut job, what)
+                Yaml.Null
             },
-            err(why) => {
-                job.skipped += 1
-                try log(ctx, LOG_LEVEL_WARN, "EssentialsX import skipped home {name} in {job.current}: {why}.")
-            },
+        }
+        let root = yaml_map(doc)
+        let found = if let v = root.find(Yaml.Str(String("homes"))) { yaml_map(v.copy()) } else { LinkedMap<Yaml, Yaml>() }
+        let worlds = (try Config.get(ctx)).import_worlds
+        for (name_tag, at_tag) in found {
+            let name = match name_tag {
+                Yaml.Str(s) => key(s),
+                Yaml.Int(n) => "{n}",
+                _ => continue,
+            }
+            match ess_place(ctx, worlds.copy(), at_tag) {
+                ok(at) => m.homes.insert(name, at),
+                err(why) => {
+                    let what = "home {name} in {job.current}: {why}"
+                    try ess_skip(ctx, mut job, what)
+                },
+            }
         }
     }
-    if placed > 0 {
-        // They played on the old server, so they skip the first-join welcome here.
-        data.joined_before = true
-        try data.put(ctx, player)
-        job.homes += placed
-        job.players += 1
+    try m.send(ctx, To.Player(p), now_only())
+}
+
+/// A player's EssentialsX homes, from the import, for their region to add.
+@message(region: "on_ess_homes")
+pub struct EssHomes {
+    pub to: u64 = 0
+    /// The import run their file was read for, or 0 if it couldn't be read.
+    pub run: i64 = 0
+    /// Whether EssentialsX had a file for them, so they played on the old server.
+    pub known: bool = false
+    pub homes: SortedMap<String, Place> = SortedMap<String, Place>()
+}
+
+/// Adds the homes the player doesn't have, and welcomes a player who is new after all.
+fn on_ess_homes(ctx: RegionCtx, m: EssHomes) ! AbiError {
+    let p = Player { raw: m.to }
+    if not try ctx.player_online(p) {
+        return
+    }
+    var data = try EssData.of(ctx, p)
+    var added: i32 = 0
+    for (name, at) in m.homes {
+        if not data.homes.contains(name) {
+            data.homes.insert(name.copy(), at.copy())
+            added += 1
+        }
+    }
+    let new_here = not data.joined_before
+    data.joined_before = true
+    if m.run != 0 {
+        data.ess_import = m.run
+    }
+    try data.put(ctx, p)
+    let name = try ctx.player_name(p)
+    if added > 0 {
+        let line = if added == 1 { String("Your home from the old server is here.") } else { "Your {added} homes from the old server are here." }
+        try log(ctx, LOG_LEVEL_INFO, "EssentialsX import gave {name} homes: {added}.")
+        try tell(ctx, p, good("{line} See /homes."))
+    }
+    if new_here and not m.known {
+        let jailed = (try Moderation.of(ctx)).jailed.contains(uuid_key(try ctx.player_uuid(p)))
+        try welcome(ctx, p, try Config.get(ctx), name, not jailed)
     }
 }
 
@@ -3303,10 +3425,7 @@ fn ess_import(ctx: GlobalCtx, job: mut EssImport, text: String) ! AbiError {
 /// be imported. EssentialsX 2.19 and later keep the world's UUID in `world` and its name in
 /// `world-name`; older files have the name in `world`.
 fn ess_place(ctx: GlobalCtx, worlds: List<String>, tag: Yaml) -> Place ! String {
-    let m = match tag {
-        Yaml.Map(m) => m.copy(),
-        _ => fail "it isn't a location",
-    }
+    let m = yaml_map(tag)
     let old = yaml_text(m, "world-name") ?? yaml_text(m, "world") else fail "it has no world"
     let x = yaml_num(m, "x") else fail "it has no position"
     let y = yaml_num(m, "y") else fail "it has no position"
@@ -3326,6 +3445,14 @@ fn ess_place(ctx: GlobalCtx, worlds: List<String>, tag: Yaml) -> Place ! String 
     let yaw = yaml_num(m, "yaw") ?? 0.0
     let pitch = yaml_num(m, "pitch") ?? 0.0
     return Place { world: world, x: x, y: y, z: z, yaw: f32.nearest(yaw), pitch: f32.nearest(pitch) }
+}
+
+/// A YAML mapping's entries, or none if it isn't one.
+fn yaml_map(v: Yaml) -> LinkedMap<Yaml, Yaml> {
+    return match v {
+        Yaml.Map(m) => m.copy(),
+        _ => LinkedMap<Yaml, Yaml>(),
+    }
 }
 
 /// The text at `name` in a YAML mapping, or `none` when it's missing or empty.
@@ -3361,7 +3488,8 @@ pub fn on_join(ctx: RegionCtx, e: Event) ! AbiError {
     if not cfg.join_message.is_empty() {
         try ctx.event_set_field(String("message"), try Text.parse(fill(cfg.join_message, name.copy())).component(ctx))
     }
-    try SeenJoin { name: name.copy(), uuid: uuid.copy(), at: now }.send(ctx, To.Global, now_only())
+    var data = try EssData.of(ctx, p)
+    try SeenJoin { player: p.raw, name: name.copy(), uuid: uuid.copy(), at: now, ess_import: data.ess_import }.send(ctx, To.Global, now_only())
     try show_motd(ctx, p, cfg)
     let box = try Mailboxes.of(ctx)
     if let items = box.boxes.find(uuid) {
@@ -3369,9 +3497,14 @@ pub fn on_join(ctx: RegionCtx, e: Event) ! AbiError {
             try tell(ctx, p, Text.parse("<gold>You have <white>{items.len()}<gold> letters. Read them with /mail read."))
         }
     }
-    var data = try EssData.of(ctx, p)
-    let first = not data.joined_before
-    data.joined_before = true
+    var first = not data.joined_before
+    // While an EssentialsX import is on, a player new here may have played on the old server.
+    // `on_ess_homes` welcomes them once their file shows they didn't.
+    if first and (try ServerData.of(ctx)).ess_import != 0 {
+        first = false
+    } else {
+        data.joined_before = true
+    }
     // A jailed player goes back to their jail. One released while away goes back to where they were.
     let mods = try Moderation.of(ctx)
     let cell = if let j = mods.jailed.find(uuid) { some(j.cell.copy()) } else { none }
@@ -3394,13 +3527,17 @@ pub fn on_join(ctx: RegionCtx, e: Event) ! AbiError {
         }
         try tell(ctx, p, good(String("You were released from jail while you were away.")))
     }
-    if not first {
-        return
+    if first {
+        try welcome(ctx, p, cfg, name, not jailed)
     }
+}
+
+/// A new player's welcome, the spawn (if `to_spawn`) and the first-join kit.
+fn welcome(ctx: RegionCtx, p: Player, cfg: Config, name: String, to_spawn: bool) ! AbiError {
     if not cfg.first_join_message.is_empty() {
         try announce(ctx, fill(cfg.first_join_message, name))
     }
-    if cfg.spawn_on_first_join and not jailed {
+    if cfg.spawn_on_first_join and to_spawn {
         let server = try ServerData.of(ctx)
         if let at = server.spawn {
             try teleport(ctx, p, at)

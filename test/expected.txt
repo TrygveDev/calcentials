@@ -183,7 +183,7 @@ reply 1 the server refused it (unsupported)
 text <red>No kit called nope. Try /kits.
 reply 1 <red>No kit called nope. Try /kits.
 == /sethome (player) -> 0
-write 1 1 0 EssData 201
+write 1 1 0 EssData 222
 text <green>Home <white>home<green> set.
 reply 0 <green>Home <white>home<green> set.
 == /getpos (player) -> 0
@@ -400,7 +400,7 @@ reply 0 <green>Kicked <white>1<green> player.
 text <gray>No jails yet. Set one with /setjail.
 reply 0 <gray>No jails yet. Set one with /setjail.
 == /setjail Cell (player) -> 0
-write 0 0 0 ServerData 138
+write 0 0 0 ServerData 159
 text <green>Jail <white>cell<green> set.
 reply 0 <green>Jail <white>cell<green> set.
 == /jails (console) -> 0
@@ -419,7 +419,7 @@ message 1 992135692 161 0
 text <green>Jailed <white>Steve<green> in <white>cell<green> for 10m.
 reply 0 <green>Jailed <white>Steve<green> in <white>cell<green> for 10m.
 == JailSend to Steve (region) -> ok
-write 1 1 0 EssData 302
+write 1 1 0 EssData 323
 teleport 1 10.50 64.00 -20.50
 text <red>You've been jailed for 10m: swearing
 send 1 <red>You've been jailed for 10m: swearing
@@ -437,7 +437,7 @@ cancel 1
 text <red>You can't leave jail.
 send 1 <red>You can't leave jail.
 == player_teleport into jail -> 0
-write 1 1 0 EssData 398
+write 1 1 0 EssData 419
 == player_respawn (jailed) -> 0
 set_field world 9
 set_field at 30
@@ -460,7 +460,7 @@ message 1 1784846100 15 0
 text <green>Released <white>Steve<green>.
 reply 0 <green>Released <white>Steve<green>.
 == JailFree to Steve (region) -> ok
-write 1 1 0 EssData 297
+write 1 1 0 EssData 318
 teleport 1 10.50 64.00 -20.50
 text <green>You're out of jail.
 send 1 <green>You're out of jail.
@@ -477,7 +477,7 @@ message 1 992135692 150 0
 text <green>Jailed <white>Alex<green> in <white>cell<green> for 5m.
 reply 0 <green>Jailed <white>Alex<green> in <white>cell<green> for 5m.
 == /deljail cell (player) -> 0
-write 0 0 0 ServerData 42
+write 0 0 0 ServerData 63
 text <green>Jail <white>cell<green> deleted.
 reply 0 <green>Jail <white>cell<green> deleted.
 == /deljail cell again (player) -> 0
@@ -501,7 +501,7 @@ message 1 588759411 49 0
 text <green>Request cancelled.
 reply 0 <green>Request cancelled.
 == /tptoggle (player) -> 0
-write 1 1 0 EssData 297
+write 1 1 0 EssData 318
 text <green>Teleport requests are off.
 reply 0 <green>Teleport requests are off.
 == /afk brb (player) -> 0
@@ -525,12 +525,12 @@ reply 0 <green>You're ignoring <white>Steve<green>.
 cancel 1
 message 1 1073477479 81 0
 == player_join (first time) -> 0
-message 0 2117415469 41 0
+message 0 2117415469 79 0
 text <gold>Welcome, <yellow>Steve<gold>!
 send 1 <gold>Welcome, <yellow>Steve<gold>!
 text <gray>Try <white>/spawn<gray>, <white>/sethome<gray> and <white>/tpa<gray>.
 send 1 <gray>Try <white>/spawn<gray>, <white>/sethome<gray> and <white>/tpa<gray>.
-write 1 1 0 EssData 297
+write 1 1 0 EssData 318
 text <light_purple>Welcome <white>Steve<light_purple> to the server!
 broadcast <light_purple>Welcome <white>Steve<light_purple> to the server!
 text the server refused it (unsupported)
@@ -543,43 +543,56 @@ message 1 1784846100 15 0
 write 0 0 0 Moderation 191
 == /calcentials import essentials (console) -> 0
 async_file 4 essentials/userdata
-write 0 0 1 EssImport 129
-text <green>Importing EssentialsX homes and warps. The server log shows how it goes.
-reply 0 <green>Importing EssentialsX homes and warps. The server log shows how it goes.
+write 0 0 1 EssImport 128
+text <green>Importing from EssentialsX. The server log shows how it goes.
+reply 0 <green>Importing from EssentialsX. The server log shows how it goes.
 == /calcentials import essentials again (console) -> 0
 text <red>An import is already running. The server log shows how it's going.
 reply 1 <red>An import is already running. The server log shows how it's going.
-== import step 0 -> 0
+== import: file result -> 0
 async_result 1
 async_file 4 essentials/warps
-write 0 0 1 EssImport 229
-== import step 1 -> 0
+write 0 0 1 EssImport 128
+== import: file result -> 0
 async_result 2
-async_file 0 essentials/userdata/069a79f4-44e9-4726-a5be-fca90e38aaf5.yml
-write 0 0 1 EssImport 265
-== import step 2 -> 0
-async_result 3
-by_uuid
-log 3 EssentialsX import skipped home lost in userdata/069a79f4-44e9-4726-a5be-fca90e38aaf5.yml: world custom_world isn't on this server, so map it in import_worlds.
-write 1 1 0 EssData 490
-async_file 0 essentials/userdata/11111111-2222-3333-4444-555555555555.yml
-write 0 0 1 EssImport 215
-== import step 3 -> 0
-async_result 4
-by_uuid
+write 0 0 0 ServerData 63
+log 2 EssentialsX import started. Player files: 2. Warp files: 2. Each player gets their homes when they're next online.
 async_file 0 essentials/warps/spawn_hub.yml
-write 0 0 1 EssImport 165
-== import step 4 -> 0
-async_result 5
-write 0 0 0 ServerData 141
+write 0 0 1 EssImport 267
+== import: file result -> 0
+async_result 3
+write 0 0 0 ServerData 162
 async_file 0 essentials/warps/broken.yml
-write 0 0 1 EssImport 145
-== import step 5 -> 0
-async_result 6
+write 0 0 1 EssImport 246
+== import: file result -> 0
+async_result 4
 log 3 EssentialsX import skipped warp broken: it has no position.
-log 2 EssentialsX import done. Homes: 2 (players: 1). Warps: 1. Skipped: 2.
-log 2 Players with homes who haven't been on this server yet: 1. Run the import again after they join to bring their homes over.
+async_file 0 essentials/userdata/00000000-0000-0001-0000-000000000001.yml
+write 0 0 1 EssImport 228
+== import: file result -> 0
+async_result 5
+by_uuid
+log 3 EssentialsX import skipped home lost in userdata/00000000-0000-0001-0000-000000000001.yml: world custom_world isn't on this server, so map it in import_worlds.
+message 1 231824801 336 0
+async_file 0 essentials/userdata/00000000-0000-0002-0000-000000000002.yml
+write 0 0 1 EssImport 177
+== import: message 231824801 -> 0
+write 1 1 0 EssData 511
+log 2 EssentialsX import gave Steve homes: 2.
+text <green>Your 2 homes from the old server are here. See /homes.
+send 1 <green>Your 2 homes from the old server are here. See /homes.
+== import: file result -> 0
+async_result 6
+by_uuid
+message 1 231824801 47 0
+log 2 EssentialsX import is done with the warps and the players online now. Warps: 1. Skipped: 2.
 remove 0 1 EssImport
+== import: message 231824801 -> 0
+write 1 2 0 EssData 126
+text <light_purple>Welcome <white>Alex<light_purple> to the server!
+broadcast <light_purple>Welcome <white>Alex<light_purple> to the server!
+text the server refused it (unsupported)
+send 2 the server refused it (unsupported)
 == /homes after the import (player) -> 0
 text <gold>Homes (3): <white>farm, home, mine
 reply 0 <gold>Homes (3): <white>farm, home, mine
@@ -598,3 +611,32 @@ teleport 1 100.00 65.50 -100.00
 write 1 1 1 EssLive 189
 text <green>Warping to <white>spawn_hub<green>.
 reply 0 <green>Warping to <white>spawn_hub<green>.
+== player_join (Steve, imported) -> 0
+message 0 2117415469 79 0
+text <gold>Welcome, <yellow>Steve<gold>!
+send 1 <gold>Welcome, <yellow>Steve<gold>!
+text <gray>Try <white>/spawn<gray>, <white>/sethome<gray> and <white>/tpa<gray>.
+send 1 <gray>Try <white>/spawn<gray>, <white>/sethome<gray> and <white>/tpa<gray>.
+== Steve's join: message 2117415469 -> 0
+write 0 0 0 Directory 143
+== player_join (Newbie, first time) -> 0
+message 0 2117415469 80 0
+text <gold>Welcome, <yellow>Newbie<gold>!
+send 3 <gold>Welcome, <yellow>Newbie<gold>!
+text <gray>Try <white>/spawn<gray>, <white>/sethome<gray> and <white>/tpa<gray>.
+send 3 <gray>Try <white>/spawn<gray>, <white>/sethome<gray> and <white>/tpa<gray>.
+== Newbie's join: message 2117415469 -> 0
+write 0 0 0 Directory 253
+async_file 0 essentials/userdata/00000000-0000-0003-0000-000000000003.yml
+write 0 0 1 EssImport 177
+== Newbie's join: file result -> 0
+async_result 7
+by_uuid
+message 1 231824801 47 0
+remove 0 1 EssImport
+== Newbie's join: message 231824801 -> 0
+write 1 3 0 EssData 126
+text <light_purple>Welcome <white>Newbie<light_purple> to the server!
+broadcast <light_purple>Welcome <white>Newbie<light_purple> to the server!
+text the server refused it (unsupported)
+send 3 the server refused it (unsupported)

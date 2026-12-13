@@ -126,7 +126,21 @@ static int32_t h_data_remove(void* h, uint64_t ctx, uint32_t owner, uint64_t key
 static int32_t h_config_read(void* h, uint64_t ctx, uint8_t* out, size_t cap) { return give(config, config_len, out, cap); }
 static int32_t h_config_default(void* h, uint64_t ctx, const uint8_t* t, size_t n) { memcpy(config, t, n); config_len = n; note("config %zu", n); return 0; }
 static int32_t h_task(void* h, uint64_t ctx, uint32_t owner, uint64_t key, uint32_t delay, uint32_t period, uint32_t cb, const uint8_t* c, size_t cl, uint64_t* out) { note("task %u %u %u %u", owner, delay, period, cb); *out = next_handle++; return 0; }
-static int32_t h_message(void* h, uint64_t ctx, uint32_t target, uint64_t key, uint32_t channel, const uint8_t* p, size_t n, uint32_t flags) { note("message %u %u %zu %u", target, channel, n, flags); return 0; }
+/* Messages are only noted, unless the test asks the host to keep them for delivery. */
+#define MSGS 16
+static struct { uint32_t target, channel; uint8_t body[4096]; size_t len; } msgs[MSGS];
+static int msgs_count, msgs_keep;
+static int32_t h_message(void* h, uint64_t ctx, uint32_t target, uint64_t key, uint32_t channel, const uint8_t* p, size_t n, uint32_t flags) {
+    note("message %u %u %zu %u", target, channel, n, flags);
+    if (msgs_keep && msgs_count < MSGS && n <= sizeof msgs[0].body) {
+        msgs[msgs_count].target = target;
+        msgs[msgs_count].channel = channel;
+        memcpy(msgs[msgs_count].body, p, n);
+        msgs[msgs_count].len = n;
+        msgs_count++;
+    }
+    return 0;
+}
 static int32_t h_service(void* h, uint64_t ctx, const uint8_t* n, size_t nl, const uint8_t* v, size_t vl, uint64_t* out) { note("service %.*s %.*s", (int)nl, n, (int)vl, v); *out = nl == 12 ? 99 : 100; return 0; }
 static int32_t h_registry(void* h, uint64_t ctx, uint32_t r, const uint8_t* n, size_t nl, const uint8_t* d, size_t dl, uint64_t* out) { note("registry %u %.*s", r, (int)nl, n); *out = next_handle++; return 0; }
 static int32_t h_provider(void* h, uint64_t ctx, uint32_t p, const uint8_t* t, size_t tl, uint32_t mode, int32_t prio, uint64_t* out) { note("provider %u %.*s %u", p, (int)tl, t, mode); *out = tl == 16 ? 0x0f00000100000007ull : 0x0f00000100000008ull; return 0; }
@@ -140,6 +154,7 @@ static int32_t h_take(void* h, uint64_t ctx, uint8_t* out, size_t cap) {
 
 static int32_t h_player_name(void* h, uint64_t ctx, uint64_t p, uint8_t* out, size_t cap) {
     if ((p & 0xffull) == 2) { return give((const uint8_t*)"Alex", 4, out, cap); }
+    if ((p & 0xffull) == 3) { return give((const uint8_t*)"Newbie", 6, out, cap); }
     return give((const uint8_t*)"Steve", 5, out, cap);
 }
 /* Steve is handle ...01 with UUID 1-1, Alex ...02 with UUID 2-2. Both stand in the overworld. */
@@ -239,12 +254,12 @@ static int32_t h_inventory_set(void* h, uint64_t ctx, uint64_t inv, uint32_t slo
 // --- EssentialsX import fixtures ---------------------------------------------------------------
 // Canned files for /calcentials import essentials. Steve's file is in today's format (the world's
 // UUID in `world`, its name in `world-name`), with a `home` he has already set here, one home in the
-// older format (the name in `world`) and one in a world this server lacks. The second player hasn't
-// been on this server. Worlds minecraft:overworld, minecraft:the_nether and minecraft:the_end are
-// loaded.
+// older format (the name in `world`) and one in a world this server lacks. The second file's player
+// never comes online. Alex and Newbie have no file: they never played on the old server. Worlds
+// minecraft:overworld, minecraft:the_nether and minecraft:the_end are loaded.
 
 static const char ess_user_list[] =
-    "069a79f4-44e9-4726-a5be-fca90e38aaf5.yml\n"
+    "00000000-0000-0001-0000-000000000001.yml\n"
     "11111111-2222-3333-4444-555555555555.yml\n"
     "notes.txt\n";
 static const char ess_user_steve[] =
@@ -323,7 +338,8 @@ static int32_t h_player_by_uuid(void* h, uint64_t ctx, const uint8_t* uuid, size
         most |= (uint64_t)uuid[i] << (8 * i);
         least |= (uint64_t)uuid[8 + i] << (8 * i);
     }
-    if (most == 0x069a79f444e94726ull && least == 0xa5befca90e38aaf5ull) { *out = 0x0100000100000001ull; return 0; }
+    /* Steve, Alex and a new player, handles ...01 to ...03, are online. */
+    if (most == least && most >= 1 && most <= 3) { *out = 0x0100000100000000ull | most; return 0; }
     return CALCITE_V1_STATUS_NOT_FOUND;
 }
 
@@ -354,7 +370,7 @@ static int32_t h_async_file(void* h, uint64_t ctx, uint32_t op, const uint8_t* p
         op_give_body(i, ess_user_list);
     } else if (op == CALCITE_V1_FILE_OP_LIST && strcmp(pbuf, "essentials/warps") == 0) {
         op_give_body(i, ess_warp_list);
-    } else if (op == CALCITE_V1_FILE_OP_READ && strcmp(pbuf, "essentials/userdata/069a79f4-44e9-4726-a5be-fca90e38aaf5.yml") == 0) {
+    } else if (op == CALCITE_V1_FILE_OP_READ && strcmp(pbuf, "essentials/userdata/00000000-0000-0001-0000-000000000001.yml") == 0) {
         op_give_body(i, ess_user_steve);
     } else if (op == CALCITE_V1_FILE_OP_READ && strcmp(pbuf, "essentials/userdata/11111111-2222-3333-4444-555555555555.yml") == 0) {
         op_give_body(i, ess_user_other);
@@ -464,4 +480,16 @@ size_t test_host_output(uint8_t* out, size_t cap) { size_t n = output_len < cap 
 size_t test_host_pending_ops(void) { return (size_t)(ops_count - ops_done); }
 uint64_t test_host_next_op(void) { if (ops_done >= ops_count) return 0; return ops[ops_done++].handle; }
 /* The callback the plugin started operation `handle` with. */
+void test_host_keep_messages(int keep) { msgs_keep = keep; msgs_count = 0; }
+/* Takes the oldest kept message, puts its payload in the input, and returns its target << 48, its
+   length << 32 and its channel; all ones when there is none. */
+uint64_t test_host_take_message(void) {
+    if (msgs_count == 0) return ~0ull;
+    memcpy(input, msgs[0].body, msgs[0].len);
+    input_len = msgs[0].len;
+    uint64_t r = ((uint64_t)msgs[0].target << 48) | ((uint64_t)msgs[0].len << 32) | msgs[0].channel;
+    memmove(&msgs[0], &msgs[1], sizeof msgs[0] * (size_t)(msgs_count - 1));
+    msgs_count--;
+    return r;
+}
 uint32_t test_host_op_callback(uint64_t handle) { for (int i = 0; i < ops_count; i++) { if (ops[i].handle == handle) return ops[i].callback; } return 0; }
