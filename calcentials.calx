@@ -1,12 +1,14 @@
 // Calcentials: everyday server commands for Calcite, in the spirit of EssentialsX, as one native Calx
 // plugin in one file.
 //
-// Homes, warps, spawn, /back, teleport requests with delays and cooldowns, random teleport, /jump,
-// /r, mail, ignoring, an economy with /sell and /worth, mutes, temporary bans and jails, chat
-// formatting, AFK with auto-AFK, kits, /seen, /whois and other information commands, heal and feed,
-// /fly, /speed, broadcasts, god mode, the MOTD, the rules, and importing homes and warps from
-// EssentialsX. Commands Calcite or vanilla already has (game mode shortcuts, /msg, /tell, /time,
-// /weather, /tp, /give, /ban, /kick) are left to them.
+// Homes, warps, spawn, /back, teleport requests with delays and cooldowns, random teleport, /top,
+// /bottom, /jump, /r, mail, ignoring, social spy, an economy with /sell and /worth, mutes,
+// temporary bans and jails, chat formatting, AFK with auto-AFK, kits, /seen, /whois and other
+// information commands, heal, feed, /fly, /speed, god mode, /repair, broadcasts, the MOTD, the
+// rules, and importing homes and warps from EssentialsX. As in EssentialsX, staff can use most of
+// them on other players, and the console can too. Commands Calcite or vanilla already has (game
+// mode shortcuts, /msg, /tell, /time, /weather, /tp, /give, /ban, /kick, /clear, /xp) are left to
+// them.
 //
 // How it stays cheap, following Calcite's rules for plugins:
 // - Region code keeps no state (D42). Everything lives in host-owned records: one saved record per
@@ -21,7 +23,9 @@
 //   death. There is no per-move handler, the most common source of plugin lag. Auto-AFK compares
 //   positions from the player list every 20 seconds instead.
 // - Anything that touches a player in another region goes as a message to that player's region,
-//   never as a cross-region call.
+//   never as a cross-region call. Commands that act on any player, or that the console can run,
+//   such as /fly, /god, /warp and /kit, run in the global phase and send the change to the
+//   player's region, which tells them and whoever asked.
 module calcentials
 
 import calcite.{
@@ -31,7 +35,7 @@ import calcite.{
 import calcite.attrs.{Access, Owner, Priority, command, config, every, io, message, nbt, on, permission, plugin, save, session, task}
 import calcite.kit.{
     Argument, Delivery, Event, FileOp, Greedy, IoResult, Nbt, Place, Source, TaskOn, Text, To, compound, field, file, from_bytes,
-    has_permission, log, nbt_str, now_millis, random_below, str_field, tell, to_bytes,
+    has_permission, log, nbt_str, now_millis, random_below, reply, str_field, tell, to_bytes,
 }
 import std.math.{PI, cos, sin}
 import std.nbt.{Tag}
@@ -58,44 +62,71 @@ pub struct Calcentials {
 
     // Permission nodes.
     p_home: PermHome
+    p_home_others: PermHomeOthers
     p_sethome: PermSetHome
+    p_sethome_others: PermSetHomeOthers
+    p_delhome_others: PermDelHomeOthers
     p_unlimited_homes: PermUnlimitedHomes
     p_warp: PermWarp
+    p_warp_others: PermWarpOthers
+    p_warpinfo: PermWarpInfo
     p_setwarp: PermSetWarp
     p_spawn: PermSpawn
+    p_spawn_others: PermSpawnOthers
     p_setspawn: PermSetSpawn
     p_back: PermBack
+    p_back_others: PermBackOthers
     p_tpself: PermTpSelf
     p_tpa: PermTpa
     p_tpaall: PermTpaAll
+    p_tptoggle_others: PermTptoggleOthers
     p_tpr: PermTpr
+    p_settpr: PermSetTpr
+    p_tpoffline: PermTpoffline
     p_teleport_bypass: PermTeleportBypass
     p_reply: PermReply
     p_mail: PermMail
     p_mail_all: PermMailAll
+    p_mail_clear_all: PermMailClearAll
     p_ignore: PermIgnore
     p_msgtoggle: PermMsgToggle
+    p_msgtoggle_others: PermMsgToggleOthers
     p_socialspy: PermSocialSpy
+    p_socialspy_others: PermSocialSpyOthers
     p_helpop: PermHelpop
     p_helpop_receive: PermHelpopReceive
     p_heal: PermHeal
+    p_heal_others: PermHealOthers
     p_feed: PermFeed
+    p_feed_others: PermFeedOthers
     p_broadcast: PermBroadcast
+    p_broadcastworld: PermBroadcastWorld
     p_afk: PermAfk
+    p_afk_others: PermAfkOthers
     p_afk_kick_exempt: PermAfkKickExempt
     p_god: PermGod
+    p_god_others: PermGodOthers
     p_fly: PermFly
+    p_fly_others: PermFlyOthers
     p_speed: PermSpeed
+    p_speed_others: PermSpeedOthers
+    p_speed_bypass: PermSpeedBypass
+    p_repair: PermRepair
     p_motd: PermMotd
     p_rules: PermRules
     p_kit: PermKit
+    p_kit_others: PermKitOthers
+    p_kitreset: PermKitReset
+    p_kitreset_others: PermKitResetOthers
     p_top: PermTop
+    p_bottom: PermBottom
     p_ping: PermPing
     p_seen: PermSeen
     p_whois: PermWhois
     p_playtime: PermPlaytime
     p_near: PermNear
     p_getpos: PermGetpos
+    p_getpos_others: PermGetposOthers
     p_compass: PermCompass
     p_depth: PermDepth
     p_suicide: PermSuicide
@@ -110,6 +141,7 @@ pub struct Calcentials {
     p_balance: PermBalance
     p_balance_others: PermBalanceOthers
     p_pay: PermPay
+    p_paytoggle_others: PermPaytoggleOthers
     p_baltop: PermBaltop
     p_eco: PermEco
     p_worth: PermWorth
@@ -122,10 +154,12 @@ pub struct Calcentials {
     c_home: Home
     c_delhome: Delhome
     c_homes: Homes
+    c_renamehome: Renamehome
     c_setwarp: Setwarp
     c_warp: Warp
     c_delwarp: Delwarp
     c_warps: Warps
+    c_warpinfo: Warpinfo
     c_setspawn: Setspawn
     c_spawn: Spawn
     c_back: Back
@@ -139,26 +173,35 @@ pub struct Calcentials {
     c_tptoggle: Tptoggle
     c_tpauto: Tpauto
     c_tpr: Tpr
+    c_settpr: Settpr
+    c_tpoffline: Tpoffline
     c_reply: ReplyTo
     c_mail: Mail
     c_ignore: Ignore
     c_msgtoggle: Msgtoggle
+    c_socialspy: Socialspy
     c_helpop: Helpop
     c_heal: Heal
     c_feed: Feed
     c_suicide: Suicide
     c_lightning: Lightning
     c_broadcast: Broadcast
+    c_broadcastworld: Broadcastworld
     c_afk: Afk
     c_god: God
     c_fly: Fly
     c_speed: SetSpeed
+    c_flyspeed: Flyspeed
+    c_walkspeed: Walkspeed
+    c_repair: Repair
     c_motd: Motd
     c_rules: Rules
     c_kit: Kit
     c_kits: Kits
     c_showkit: Showkit
+    c_kitreset: Kitreset
     c_top: Top
+    c_bottom: Bottom
     c_ping: Ping
     c_seen: Seen
     c_whois: Whois
@@ -201,11 +244,13 @@ pub struct Calcentials {
     m_notify: Notify
     m_tpa_ask: TpaAsk
     m_tpa_pull: TpaPull
-    m_tpa_go: TpaGo
+    m_travel: Travel
     m_tpa_cancel: TpaCancel
     m_private: PrivateMsg
     m_reply_link: ReplyLink
-
+    m_change: Change
+    m_home_edit: HomeEdit
+    m_kit_give: KitGive
     m_afk_set: AfkSet
     m_afk_sync: AfkSync
     m_seen_join: SeenJoin
@@ -234,6 +279,8 @@ pub struct Calcentials {
 pub struct Config {
     /// How many homes a player may set, unless they have calcentials.sethome.unlimited.
     pub max_homes: i32 = 3
+    /// Each warp also needs its own node, calcentials.warps.<name>, to use it and see it in /warps.
+    pub warp_permissions: bool = false
     /// Seconds a player stands still before /home, /warp, /spawn, /back, /tpself, /tpa, /jump or
     /// /tpr teleports them. 0 teleports at once. calcentials.teleport.bypass skips it.
     pub teleport_delay_seconds: i32 = 0
@@ -241,10 +288,16 @@ pub struct Config {
     pub teleport_cooldown_seconds: i32 = 0
     /// Seconds a teleport request stays open.
     pub tpa_timeout_seconds: i32 = 120
-    /// How far from the middle of the world /tpr can send a player, in blocks.
+    /// How far from the middle of the world /tpr can send a player, in blocks, in worlds where
+    /// /settpr hasn't set a range.
     pub tpr_radius: i32 = 5000
     /// Seconds before a player can use /tpr again.
     pub tpr_cooldown_seconds: i32 = 300
+    /// How fast /flyspeed 10 flies, from 0.2 to 1, as in EssentialsX, where 1 is the fastest the
+    /// game allows. calcentials.speed.bypass always gets 1.
+    pub max_fly_speed: f64 = 0.8
+    /// How fast /walkspeed 10 walks, from 0.2 to 1, as with `max_fly_speed`.
+    pub max_walk_speed: f64 = 0.8
     /// Teleport players to the spawn the first time they join, if a spawn is set.
     pub spawn_on_first_join: bool = true
     /// Players respawn at the spawn, if one is set, instead of at their bed or the world spawn.
@@ -347,6 +400,18 @@ pub struct ServerData {
     pub jails: SortedMap<String, Place> = SortedMap<String, Place>()
     /// When `/calcentials import essentials` last started importing, in milliseconds, or 0.
     pub ess_import: i64 = 0
+    /// Where /tpr sends players, by world name, set with /settpr.
+    pub tpr_areas: SortedMap<String, TprArea> = SortedMap<String, TprArea>()
+}
+
+/// Where /tpr sends players in one world: around a middle, between two distances from it.
+@nbt
+pub struct TprArea {
+    pub x: f64 = 0.0
+    pub z: f64 = 0.0
+    /// The nearest and farthest from the middle, in blocks. 0 for the farthest is `tpr_radius`.
+    pub min: i32 = 0
+    pub max: i32 = 0
 }
 
 /// One player the server has seen.
@@ -421,6 +486,8 @@ pub struct Moderation {
     pub no_pay: List<String> = List<String>()
     /// Jailed players by UUID.
     pub jailed: SortedMap<String, JailEntry> = SortedMap<String, JailEntry>()
+    /// Players who turned social spy on, who see everyone's private messages.
+    pub spies: List<String> = List<String>()
 }
 
 /// Where a player stood at the last auto-AFK check, and since when.
@@ -461,13 +528,23 @@ pub struct EssImport {
 }
 
 // --- permissions ---------------------------------------------------------------------------------
-// Every node is `calcentials.<command>`. Players get the everyday ones; ops get the rest.
+// Every node is `calcentials.<command>`. Players get the everyday ones; ops get the rest. As in
+// EssentialsX, `.others` nodes let a player use a command on someone else.
 
 @permission("calcentials.home")
 pub struct PermHome {}
 
+@permission("calcentials.home.others", default: Access.Op, level: 2)
+pub struct PermHomeOthers {}
+
 @permission("calcentials.sethome")
 pub struct PermSetHome {}
+
+@permission("calcentials.sethome.others", default: Access.Op, level: 2)
+pub struct PermSetHomeOthers {}
+
+@permission("calcentials.delhome.others", default: Access.Op, level: 2)
+pub struct PermDelHomeOthers {}
 
 @permission("calcentials.sethome.unlimited", default: Access.Op, level: 2)
 pub struct PermUnlimitedHomes {}
@@ -475,17 +552,29 @@ pub struct PermUnlimitedHomes {}
 @permission("calcentials.warp")
 pub struct PermWarp {}
 
+@permission("calcentials.warp.others", default: Access.Op, level: 2)
+pub struct PermWarpOthers {}
+
+@permission("calcentials.warpinfo", default: Access.Op, level: 2)
+pub struct PermWarpInfo {}
+
 @permission("calcentials.setwarp", default: Access.Op, level: 2)
 pub struct PermSetWarp {}
 
 @permission("calcentials.spawn")
 pub struct PermSpawn {}
 
+@permission("calcentials.spawn.others", default: Access.Op, level: 2)
+pub struct PermSpawnOthers {}
+
 @permission("calcentials.setspawn", default: Access.Op, level: 2)
 pub struct PermSetSpawn {}
 
 @permission("calcentials.back")
 pub struct PermBack {}
+
+@permission("calcentials.back.others", default: Access.Op, level: 2)
+pub struct PermBackOthers {}
 
 @permission("calcentials.tpself")
 pub struct PermTpSelf {}
@@ -496,8 +585,17 @@ pub struct PermTpa {}
 @permission("calcentials.tpaall", default: Access.Op, level: 2)
 pub struct PermTpaAll {}
 
+@permission("calcentials.tptoggle.others", default: Access.Op, level: 2)
+pub struct PermTptoggleOthers {}
+
 @permission("calcentials.tpr")
 pub struct PermTpr {}
+
+@permission("calcentials.settpr", default: Access.Op, level: 2)
+pub struct PermSetTpr {}
+
+@permission("calcentials.tpoffline", default: Access.Op, level: 2)
+pub struct PermTpoffline {}
 
 @permission("calcentials.teleport.bypass", default: Access.Op, level: 2)
 pub struct PermTeleportBypass {}
@@ -511,14 +609,23 @@ pub struct PermMail {}
 @permission("calcentials.mail.sendall", default: Access.Op, level: 2)
 pub struct PermMailAll {}
 
+@permission("calcentials.mail.clearall", default: Access.Op, level: 2)
+pub struct PermMailClearAll {}
+
 @permission("calcentials.ignore")
 pub struct PermIgnore {}
 
 @permission("calcentials.msgtoggle")
 pub struct PermMsgToggle {}
 
-@permission("calcentials.socialspy", default: Access.Nobody)
+@permission("calcentials.msgtoggle.others", default: Access.Op, level: 2)
+pub struct PermMsgToggleOthers {}
+
+@permission("calcentials.socialspy", default: Access.Op, level: 2)
 pub struct PermSocialSpy {}
+
+@permission("calcentials.socialspy.others", default: Access.Op, level: 2)
+pub struct PermSocialSpyOthers {}
 
 @permission("calcentials.helpop")
 pub struct PermHelpop {}
@@ -529,14 +636,26 @@ pub struct PermHelpopReceive {}
 @permission("calcentials.heal", default: Access.Op, level: 2)
 pub struct PermHeal {}
 
+@permission("calcentials.heal.others", default: Access.Op, level: 2)
+pub struct PermHealOthers {}
+
 @permission("calcentials.feed", default: Access.Op, level: 2)
 pub struct PermFeed {}
+
+@permission("calcentials.feed.others", default: Access.Op, level: 2)
+pub struct PermFeedOthers {}
 
 @permission("calcentials.broadcast", default: Access.Op, level: 2)
 pub struct PermBroadcast {}
 
+@permission("calcentials.broadcastworld", default: Access.Op, level: 2)
+pub struct PermBroadcastWorld {}
+
 @permission("calcentials.afk")
 pub struct PermAfk {}
+
+@permission("calcentials.afk.others", default: Access.Op, level: 2)
+pub struct PermAfkOthers {}
 
 @permission("calcentials.afk.kickexempt", default: Access.Op, level: 2)
 pub struct PermAfkKickExempt {}
@@ -544,11 +663,26 @@ pub struct PermAfkKickExempt {}
 @permission("calcentials.god", default: Access.Op, level: 2)
 pub struct PermGod {}
 
+@permission("calcentials.god.others", default: Access.Op, level: 2)
+pub struct PermGodOthers {}
+
 @permission("calcentials.fly", default: Access.Op, level: 2)
 pub struct PermFly {}
 
+@permission("calcentials.fly.others", default: Access.Op, level: 2)
+pub struct PermFlyOthers {}
+
 @permission("calcentials.speed", default: Access.Op, level: 2)
 pub struct PermSpeed {}
+
+@permission("calcentials.speed.others", default: Access.Op, level: 2)
+pub struct PermSpeedOthers {}
+
+@permission("calcentials.speed.bypass", default: Access.Op, level: 2)
+pub struct PermSpeedBypass {}
+
+@permission("calcentials.repair", default: Access.Op, level: 2)
+pub struct PermRepair {}
 
 @permission("calcentials.motd")
 pub struct PermMotd {}
@@ -559,8 +693,20 @@ pub struct PermRules {}
 @permission("calcentials.kit")
 pub struct PermKit {}
 
+@permission("calcentials.kit.others", default: Access.Op, level: 2)
+pub struct PermKitOthers {}
+
+@permission("calcentials.kitreset", default: Access.Op, level: 2)
+pub struct PermKitReset {}
+
+@permission("calcentials.kitreset.others", default: Access.Op, level: 2)
+pub struct PermKitResetOthers {}
+
 @permission("calcentials.top", default: Access.Op, level: 2)
 pub struct PermTop {}
+
+@permission("calcentials.bottom", default: Access.Op, level: 2)
+pub struct PermBottom {}
 
 @permission("calcentials.ping")
 pub struct PermPing {}
@@ -579,6 +725,9 @@ pub struct PermNear {}
 
 @permission("calcentials.getpos")
 pub struct PermGetpos {}
+
+@permission("calcentials.getpos.others", default: Access.Op, level: 2)
+pub struct PermGetposOthers {}
 
 @permission("calcentials.compass")
 pub struct PermCompass {}
@@ -621,6 +770,9 @@ pub struct PermBalanceOthers {}
 
 @permission("calcentials.pay")
 pub struct PermPay {}
+
+@permission("calcentials.paytoggle.others", default: Access.Op, level: 2)
+pub struct PermPaytoggleOthers {}
 
 @permission("calcentials.baltop")
 pub struct PermBaltop {}
@@ -905,6 +1057,19 @@ fn toggled(list: List<String>, item: String) -> (List<String>, bool) {
     return (out, not had)
 }
 
+/// The names of everyone the server has seen and everyone online, by UUID.
+fn names_by_uuid(ctx: GlobalCtx) -> SortedMap<String, String> ! AbiError {
+    var names = SortedMap<String, String>()
+    let dir = try Directory.of(ctx)
+    for (_, e) in dir.players {
+        names.insert(e.uuid.copy(), e.name.copy())
+    }
+    for info in try ctx.server_players() {
+        names.insert(info_key(info), info_name(info))
+    }
+    return names
+}
+
 /// Someone by name: whoever is online by that name, or anyone the server has seen.
 struct Who {
     name: String
@@ -913,14 +1078,170 @@ struct Who {
     player: u64
 }
 
+/// Calcite finds players by name in any case, online or, if they have played here, offline.
 fn who(ctx: GlobalCtx, name: String) -> Who ! Text {
     match ctx.player_by_name(name.copy()) {
-        ok(p) => return Who { name: try ctx.player_name(p), uuid: uuid_key(try ctx.player_uuid(p)), player: p.raw },
+        ok(p) => {
+            let online = try ctx.player_online(p)
+            return Who { name: try ctx.player_name(p), uuid: uuid_key(try ctx.player_uuid(p)), player: if online { p.raw } else { 0u64 } }
+        },
         err(_) => {},
     }
     let dir = try Directory.of(ctx)
     let e = dir.players.find(key(name)) else fail bad("No player called {name} has been here.")
     return Who { name: e.name.copy(), uuid: e.uuid.copy(), player: 0 }
+}
+
+// --- acting on other players ---------------------------------------------------------------------
+
+/// `on` or `off`, for commands that turn something on or off, such as `/fly Steve on`. Without one,
+/// they turn it the other way.
+pub enum Switch {
+    On
+    Off
+}
+
+impl Argument for Switch {
+    const READS = "word"
+
+    fn parse_arg(raw: String) -> Switch ! String {
+        let k = key(raw.trim())
+        if k == "on" or k == "enable" or k == "true" {
+            return Switch.On
+        }
+        if k == "off" or k == "disable" or k == "false" {
+            return Switch.Off
+        }
+        fail "Use on or off."
+    }
+
+    fn suggest_arg(partial: String) -> List<String> {
+        var out = List<String>()
+        for w in ["on", "off"] {
+            let s = String(w)
+            if s.starts_with(key(partial)) {
+                out.push(s)
+            }
+        }
+        return out
+    }
+}
+
+/// A switch as messages carry it: 1 on, 0 off, or -1 to turn it the other way.
+fn state_of(state: Switch?) -> i32 {
+    let s = state else return -1
+    return match s {
+        Switch.On => 1,
+        Switch.Off => 0,
+    }
+}
+
+/// Whether something that's `now` on or off ends up on, for a switch as `state_of` gives it.
+fn switch_to(now: bool, state: i32) -> bool {
+    return if state < 0 { not now } else { state == 1 }
+}
+
+/// `list` with `item` put in or taken out, as `switch_to` says for `state`, and whether it's in.
+fn switched(list: List<String>, item: String, state: i32) -> (List<String>, bool) {
+    let has = list.contains(item)
+    if switch_to(has, state) == has {
+        return (list.copy(), has)
+    }
+    return toggled(list, item)
+}
+
+/// Who a command is for: `target`, or the player who ran it. Naming someone else takes the
+/// `.others` node `others`, and the console has to name someone.
+fn subject(ctx: GlobalCtx, src: Source, target: Player?, others: str) -> Player ! Text {
+    let asker = src.player()
+    let t = target else {
+        let p = asker else fail bad(String("Name a player when you run this from the console."))
+        return p
+    }
+    if let p = asker {
+        if p.raw != t.raw and not (try has_permission(ctx, p, String(others))) {
+            fail bad(String("You can only do that to yourself."))
+        }
+    }
+    return t
+}
+
+/// Who ran a command, as messages carry it: a player's handle, or 0 for the console.
+fn asker_of(src: Source) -> u64 {
+    return if let p = src.player() { p.raw } else { 0u64 }
+}
+
+/// Markup without its tags, for the server log.
+fn untagged(markup: String) -> String {
+    var out = List<u8>()
+    var inside = false
+    for i in 0..markup.len() {
+        let c = markup.byte_at(i)
+        if c == 60u8 {
+            inside = true
+        } else if c == 62u8 {
+            inside = false
+        } else if not inside {
+            out.push(c)
+        }
+    }
+    return String.from_utf8(out) ?? String()
+}
+
+/// Tells whoever asked for something done to `p` how it went: another player, by a message to
+/// their region, or the console, in the server log. A player who asked for themselves was told.
+fn report(ctx: RegionCtx, by: u64, p: Player, markup: own String) ! AbiError {
+    if by == p.raw {
+        return
+    }
+    if by == 0 {
+        try log(ctx, LOG_LEVEL_INFO, untagged(markup))
+        return
+    }
+    try notify_from(ctx, by, markup)
+}
+
+/// The world `name` means: Calcite's name, such as `minecraft:the_nether`, the same without
+/// `minecraft:`, or an EssentialsX name `import_worlds` maps, such as `world_nether`.
+fn world_named(ctx: GlobalCtx, cfg: Config, name: String) -> World? {
+    let k = key(name)
+    var tries = List<String>()
+    tries.push(k.copy())
+    if not k.contains(":") {
+        tries.push("minecraft:{k}")
+    }
+    for line in cfg.import_worlds {
+        let parts = line.split("=")
+        if parts.len() == 2 and key(parts[0].trim()) == k {
+            tries.push(parts[1].trim())
+        }
+    }
+    for t in tries {
+        match ctx.world_by_name(t.copy()) {
+            ok(w) => return some(w),
+            err(_) => {},
+        }
+    }
+    return none
+}
+
+/// The online player called `name`, in any case. Calcite finds offline players who have played
+/// here by name too, so this checks they're online.
+fn online_named(ctx: RegionCtx, name: String) -> Player? ! AbiError {
+    let p = match ctx.player_by_name(name) {
+        ok(p) => p,
+        err(_) => return none,
+    }
+    return if try ctx.player_online(p) { some(p) } else { none }
+}
+
+/// `online_named` in the global phase.
+fn online_named_global(ctx: GlobalCtx, name: String) -> Player? ! AbiError {
+    let p = match ctx.player_by_name(name) {
+        ok(p) => p,
+        err(_) => return none,
+    }
+    return if try ctx.player_online(p) { some(p) } else { none }
 }
 
 // --- teleport delays and cooldowns ---------------------------------------------------------------
@@ -998,61 +1319,281 @@ pub fn warmup_done(ctx: RegionCtx, captures: List<u8>) ! AbiError {
     try tell(ctx, p, good(job.note.copy()))
 }
 
-// --- homes ---------------------------------------------------------------------------------------
-
-/// `/sethome [name]`: sets a home where you stand.
-@command("sethome", requires: "calcentials.sethome")
-pub fn sethome(ctx: RegionCtx, src: Source, name: String = "home") -> Text ! Text {
-    let p = try me(src)
-    let cfg = try Config.get(ctx)
-    var data = try EssData.of(ctx, p)
-    let k = key(name)
-    let limit = usize.try_from(cfg.max_homes) ?? 0
-    if not data.homes.contains(k) and data.homes.len() >= limit and not (try PermUnlimitedHomes.check(ctx, p)) {
-        fail bad("You can only have {cfg.max_homes} homes. Delete one with /delhome.")
-    }
-    data.homes.insert(k.copy(), try place_of(ctx, p))
-    try data.put(ctx, p)
-    return good("Home <white>{k}<green> set.")
+/// Sends a player in this region somewhere: with their delay and cooldown when they asked for it
+/// themselves, and at once when someone else sent them.
+@message(region: "on_travel")
+pub struct Travel {
+    pub who: u64 = 0
+    /// Who sent them: `who` themselves, another player, or 0 for the console.
+    pub by: u64 = 0
+    pub to: Place = Place()
+    /// Go to their /back instead of `to`.
+    pub back: bool = false
+    /// What to tell them, and where they went, for whoever sent them, such as `spawn`.
+    pub note: String = ""
+    pub dest: String = ""
 }
 
-/// `/home [name]`: teleports you to a home.
-@command("home", requires: "calcentials.home")
-pub fn home(ctx: RegionCtx, src: Source, name: String = "home") -> Text ! Text {
-    let p = try me(src)
-    let data = try EssData.of(ctx, p)
-    let k = key(name)
-    let at = data.homes.find(k.copy()) else {
-        if data.homes.is_empty() {
-            fail bad("You have no homes. Set one with /sethome.")
+fn on_travel(ctx: RegionCtx, m: Travel) ! AbiError {
+    let p = Player { raw: m.who }
+    if not (try ctx.player_online(p)) {
+        return
+    }
+    let name = try ctx.player_name(p)
+    var to = m.to.copy()
+    if m.back {
+        let data = try EssData.of(ctx, p)
+        if let at = data.back {
+            to = at.copy()
+        } else if m.by == m.who {
+            try tell(ctx, p, bad(String("There's nowhere to go back to.")))
+            return
+        } else {
+            try report(ctx, m.by, p, "<red>{name} has nowhere to go back to.")
+            return
         }
-        fail bad("No home called {k}. Your homes: {names_of(data.homes)}")
     }
-    return try go(ctx, p, at, "Teleporting to <white>{k}<green>.")
+    if m.by == m.who {
+        let line = match go(ctx, p, to, m.note.copy()) {
+            ok(t) => t,
+            err(t) => t,
+        }
+        try tell(ctx, p, line)
+        return
+    }
+    try teleport(ctx, p, to)
+    try tell(ctx, p, good(m.note.copy()))
+    try report(ctx, m.by, p, "<green>Sent <white>{name}<green> to {m.dest}.")
 }
 
-/// `/delhome <name>`: deletes a home.
-@command("delhome", requires: "calcentials.sethome")
-pub fn delhome(ctx: RegionCtx, src: Source, name: String) -> Text ! Text {
-    let p = try me(src)
-    var data = try EssData.of(ctx, p)
-    let k = key(name)
-    if data.homes.remove(k.copy()) == none {
-        fail bad("No home called {k}.")
-    }
-    try data.put(ctx, p)
-    return good("Home <white>{k}<green> deleted.")
+/// Sends `p` somewhere from a command in the global phase, as `Travel` does.
+fn send_to(ctx: GlobalCtx, src: Source, p: Player, to: Place, note: String, dest: String) ! AbiError {
+    try Travel { who: p.raw, by: asker_of(src), to: to.copy(), note: note.copy(), dest: dest.copy() }.send(ctx, to_player(p), now_only())
 }
 
-/// `/homes`: lists your homes.
-@command("homes", requires: "calcentials.home")
-pub fn homes(ctx: RegionCtx, src: Source) -> Text ! Text {
-    let p = try me(src)
-    let data = try EssData.of(ctx, p)
+// --- homes ---------------------------------------------------------------------------------------
+// A home is `name`, or `player:name` for someone else's, as in EssentialsX. Another player's homes
+// are in their record, in their region, so commands about them go there as `HomeEdit`, and that
+// player has to be online.
+
+/// What `HomeEdit` does.
+const HOME_LIST: i32 = 0
+const HOME_GO: i32 = 1
+const HOME_SET: i32 = 2
+const HOME_DELETE: i32 = 3
+const HOME_RENAME: i32 = 4
+
+/// A home argument, `name` or `player:name`: the other player's name, or "" for your own, and the
+/// home's name as it's stored.
+fn split_home(raw: String) -> (String, String) {
+    let parts = raw.split(":")
+    if parts.len() >= 2 {
+        return (parts[0].copy(), key(parts[1].copy()))
+    }
+    return (String(), key(raw))
+}
+
+/// The other player `whose` names, or none for `p`'s own homes. Naming someone else takes the node
+/// `others`, and them online.
+fn home_owner(ctx: RegionCtx, p: Player, whose: String, others: str) -> Player? ! Text {
+    if whose.is_empty() {
+        return none
+    }
+    let o = (try online_named(ctx, whose.copy())) else fail bad("{whose} has to be online for that.")
+    if o.raw == p.raw {
+        return none
+    }
+    if not (try has_permission(ctx, p, String(others))) {
+        fail bad(String("You can only use your own homes."))
+    }
+    return some(o)
+}
+
+/// The homes in `data` as a list, `whose` being "" for yours or the owner's name.
+fn homes_line(data: EssData, whose: String) -> String {
     if data.homes.is_empty() {
-        return Text.parse(String("<gray>No homes yet. Set one with /sethome."))
+        return if whose.is_empty() { String("<gray>No homes yet. Set one with /sethome.") } else { "<gray>{whose} has no homes." }
     }
-    return Text.parse("<gold>Homes ({data.homes.len()}): <white>{names_of(data.homes)}")
+    let title = if whose.is_empty() { String("Homes") } else { "{whose}'s homes" }
+    return "<gold>{title} ({data.homes.len()}): <white>{names_of(data.homes)}"
+}
+
+/// Where /home goes: home `k`, or without one, the only home or `home`. With a place, the home's
+/// name; without one, what to say instead, such as the list.
+fn home_to(data: EssData, k: String, whose: String) -> (Place?, String) {
+    if data.homes.is_empty() {
+        return (none, if whose.is_empty() { String("<red>You have no homes. Set one with /sethome.") } else { "<red>{whose} has no homes." })
+    }
+    var name = k.copy()
+    if name.is_empty() {
+        if data.homes.len() == 1 {
+            for (n, _) in data.homes {
+                name = n.copy()
+            }
+        } else if data.homes.contains(String("home")) {
+            name = String("home")
+        } else {
+            return (none, homes_line(data, whose))
+        }
+    }
+    if let at = data.homes.find(name.copy()) {
+        return (some(at.copy()), name)
+    }
+    return (none, "<red>No home called {name}. {homes_line(data, whose)}")
+}
+
+/// Sets home `k` at `at`, deletes it, or renames it `new_k`, as `op` says, in `owner`'s homes, and
+/// what to say. `whose` is "" for the asker's own homes, which their limit applies to, or the
+/// owner's name.
+fn edit_home(ctx: RegionCtx, owner: Player, op: i32, k: String, new_k: String, at: Place, whose: String) -> String ! Text {
+    var data = try EssData.of(ctx, owner)
+    let label = if whose.is_empty() { k.copy() } else { "{whose}:{k}" }
+    if op == HOME_SET {
+        if whose.is_empty() and not data.homes.contains(k) {
+            let cfg = try Config.get(ctx)
+            let limit = usize.try_from(cfg.max_homes) ?? 0
+            if data.homes.len() >= limit and not (try PermUnlimitedHomes.check(ctx, owner)) {
+                fail bad("You can only have {cfg.max_homes} homes. Delete one with /delhome.")
+            }
+        }
+        data.homes.insert(k.copy(), at.copy())
+        try data.put(ctx, owner)
+        return "<green>Home <white>{label}<green> set."
+    }
+    let place = data.homes.remove(k.copy()) else fail bad("No home called {label}.")
+    if op == HOME_RENAME {
+        if data.homes.contains(new_k) {
+            fail bad("There's already a home called {new_k}.")
+        }
+        data.homes.insert(new_k.copy(), place)
+    }
+    try data.put(ctx, owner)
+    if op == HOME_RENAME {
+        return "<green>Home <white>{label}<green> is now <white>{new_k}<green>."
+    }
+    return "<green>Home <white>{label}<green> deleted."
+}
+
+/// A home command about another player's homes, done in their region.
+@message(region: "on_home_edit")
+pub struct HomeEdit {
+    pub owner: u64 = 0
+    pub asker: u64 = 0
+    pub op: i32 = 0
+    pub name: String = ""
+    pub new_name: String = ""
+    /// Where /sethome sets the home: where the asker stands.
+    pub at: Place = Place()
+}
+
+fn on_home_edit(ctx: RegionCtx, m: HomeEdit) ! AbiError {
+    let owner = Player { raw: m.owner }
+    if not (try ctx.player_online(owner)) {
+        return
+    }
+    let whose = try ctx.player_name(owner)
+    if m.op == HOME_LIST or m.op == HOME_GO {
+        let data = try EssData.of(ctx, owner)
+        if m.op == HOME_LIST {
+            try notify_from(ctx, m.asker, homes_line(data, whose))
+            return
+        }
+        let (at, said) = home_to(data, m.name.copy(), whose.copy())
+        if let place = at {
+            let note = "Teleporting to <white>{whose}:{said}<green>."
+            try Travel { who: m.asker, by: m.asker, to: place, note: note }.send(ctx, to_player(Player { raw: m.asker }), now_only())
+        } else {
+            try notify_from(ctx, m.asker, said)
+        }
+        return
+    }
+    let line = match edit_home(ctx, owner, m.op, m.name.copy(), m.new_name.copy(), m.at.copy(), whose) {
+        ok(l) => l,
+        err(t) => t.markup.copy(),
+    }
+    try notify_from(ctx, m.asker, line)
+}
+
+/// Sends a home command to the other player's region.
+fn ask_home(ctx: RegionCtx, owner: Player, asker: Player, op: i32, name: String, new_name: String, at: Place) ! AbiError {
+    let m = HomeEdit { owner: owner.raw, asker: asker.raw, op: op, name: name.copy(), new_name: new_name.copy(), at: at.copy() }
+    try m.send(ctx, to_player(owner), now_only())
+}
+
+/// `/sethome [[player:]name]`: sets a home where you stand. Someone else's takes
+/// calcentials.sethome.others.
+@command("sethome", requires: "calcentials.sethome")
+pub fn sethome(ctx: RegionCtx, src: Source, name: String = "home") ! Text {
+    let p = try me(src)
+    let (whose, named) = split_home(name)
+    let k = if named.is_empty() { String("home") } else { named }
+    let at = try place_of(ctx, p)
+    if let o = (try home_owner(ctx, p, whose, PermSetHomeOthers.node())) {
+        try ask_home(ctx, o, p, HOME_SET, k, String(), at)
+        return
+    }
+    let line = try edit_home(ctx, p, HOME_SET, k, String(), at, String())
+    try reply(ctx, Text.parse(line), false)
+}
+
+/// `/home [[player:]name]`: teleports you to a home. Without a name, to your only home or `home`,
+/// or else it lists them. Someone else's takes calcentials.home.others.
+@command("home", requires: "calcentials.home")
+pub fn home(ctx: RegionCtx, src: Source, name: String = "") ! Text {
+    let p = try me(src)
+    let (whose, k) = split_home(name)
+    if let o = (try home_owner(ctx, p, whose, PermHomeOthers.node())) {
+        try ask_home(ctx, o, p, HOME_GO, k, String(), Place())
+        return
+    }
+    let (at, said) = home_to(try EssData.of(ctx, p), k, String())
+    let place = at else {
+        try reply(ctx, Text.parse(said.copy()), said.starts_with("<red>"))
+        return
+    }
+    try reply(ctx, try go(ctx, p, place, "Teleporting to <white>{said}<green>."), false)
+}
+
+/// `/delhome [player:]<name>`: deletes a home. Someone else's takes calcentials.delhome.others.
+@command("delhome", requires: "calcentials.sethome")
+pub fn delhome(ctx: RegionCtx, src: Source, name: String) ! Text {
+    let p = try me(src)
+    let (whose, k) = split_home(name)
+    if let o = (try home_owner(ctx, p, whose, PermDelHomeOthers.node())) {
+        try ask_home(ctx, o, p, HOME_DELETE, k, String(), Place())
+        return
+    }
+    let line = try edit_home(ctx, p, HOME_DELETE, k, String(), Place(), String())
+    try reply(ctx, Text.parse(line), false)
+}
+
+/// `/renamehome [player:]<name> <new name>`: renames a home. Someone else's takes
+/// calcentials.sethome.others.
+@command("renamehome", requires: "calcentials.sethome")
+pub fn renamehome(ctx: RegionCtx, src: Source, name: String, new_name: String) ! Text {
+    let p = try me(src)
+    let (whose, k) = split_home(name)
+    let new_k = key(new_name)
+    if new_k.is_empty() or new_k.contains(":") {
+        fail bad(String("Give the home a new name without a colon."))
+    }
+    if let o = (try home_owner(ctx, p, whose, PermSetHomeOthers.node())) {
+        try ask_home(ctx, o, p, HOME_RENAME, k, new_k, Place())
+        return
+    }
+    let line = try edit_home(ctx, p, HOME_RENAME, k, new_k, Place(), String())
+    try reply(ctx, Text.parse(line), false)
+}
+
+/// `/homes [player]`: lists your homes, or with calcentials.home.others, someone else's.
+@command("homes", requires: "calcentials.home")
+pub fn homes(ctx: RegionCtx, src: Source, player: String = "") ! Text {
+    let p = try me(src)
+    if let o = (try home_owner(ctx, p, player, PermHomeOthers.node())) {
+        try ask_home(ctx, o, p, HOME_LIST, String(), String(), Place())
+        return
+    }
+    try reply(ctx, Text.parse(homes_line(try EssData.of(ctx, p), String())), false)
 }
 
 // --- warps ---------------------------------------------------------------------------------------
@@ -1068,14 +1609,49 @@ pub fn setwarp(ctx: RegionCtx, src: Source, name: String) -> Text ! Text {
     return good("Warp <white>{k}<green> set.")
 }
 
-/// `/warp <name>`: teleports you to a warp.
+/// Whether whoever ran a command may use warp `k`: with `warp_permissions` on, a player needs
+/// calcentials.warps.<name>. The console may use them all.
+fn may_warp(ctx: GlobalCtx, cfg: Config, src: Source, k: String) -> bool ! AbiError {
+    if not cfg.warp_permissions {
+        return true
+    }
+    let p = src.player() else return true
+    return try has_permission(ctx, p, "calcentials.warps.{k}")
+}
+
+/// The warps whoever ran a command may use, as a list.
+fn warps_line(ctx: GlobalCtx, src: Source) -> Text ! Text {
+    let cfg = try Config.get(ctx)
+    let server = try ServerData.of(ctx)
+    var names = List<String>()
+    for (k, _) in server.warps {
+        if try may_warp(ctx, cfg, src, k.copy()) {
+            names.push(k.copy())
+        }
+    }
+    if names.is_empty() {
+        return Text.parse(String("<gray>No warps yet."))
+    }
+    return Text.parse("<gold>Warps ({names.len()}): <white>{names.join(", ")}")
+}
+
+/// `/warp [name] [player]`: teleports you to a warp, or another player with
+/// calcentials.warp.others. Without a name, it lists the warps. The console can send players too.
 @command("warp", requires: "calcentials.warp")
-pub fn warp(ctx: RegionCtx, src: Source, name: String) -> Text ! Text {
-    let p = try me(src)
+pub fn warp(ctx: GlobalCtx, src: Source, name: String = "", target: Player? = none) ! Text {
+    if name.is_empty() {
+        try reply(ctx, try warps_line(ctx, src), false)
+        return
+    }
+    let cfg = try Config.get(ctx)
     let server = try ServerData.of(ctx)
     let k = key(name)
     let at = server.warps.find(k.copy()) else fail bad("No warp called {k}. Try /warps.")
-    return try go(ctx, p, at, "Warping to <white>{k}<green>.")
+    if not (try may_warp(ctx, cfg, src, k.copy())) {
+        fail bad("You can't use the {k} warp.")
+    }
+    let p = try subject(ctx, src, target, PermWarpOthers.node())
+    try send_to(ctx, src, p, at, "Warping to <white>{k}<green>.", "warp <white>{k}<green>")
 }
 
 /// `/delwarp <name>`: deletes a warp.
@@ -1093,12 +1669,25 @@ pub fn delwarp(ctx: RegionCtx, src: Source, name: String) -> Text ! Text {
 
 /// `/warps`: lists the warps. The console can run it too.
 @command("warps", requires: "calcentials.warp")
-pub fn warps(ctx: GlobalCtx) -> Text ! Text {
+pub fn warps(ctx: GlobalCtx, src: Source) -> Text ! Text {
+    return try warps_line(ctx, src)
+}
+
+/// A place for people: `10, 64, -20 in minecraft:overworld`.
+fn place_line(at: Place) -> String {
+    let x = i64.saturate(at.x.floor())
+    let y = i64.saturate(at.y.floor())
+    let z = i64.saturate(at.z.floor())
+    return "<white>{x}, {y}, {z}<gold> in <white>{at.world}"
+}
+
+/// `/warpinfo <name>`: where a warp is.
+@command("warpinfo", requires: "calcentials.warpinfo")
+pub fn warpinfo(ctx: GlobalCtx, name: String) -> Text ! Text {
     let server = try ServerData.of(ctx)
-    if server.warps.is_empty() {
-        return Text.parse(String("<gray>No warps yet."))
-    }
-    return Text.parse("<gold>Warps ({server.warps.len()}): <white>{names_of(server.warps)}")
+    let k = key(name)
+    let at = server.warps.find(k.copy()) else fail bad("No warp called {k}. Try /warps.")
+    return Text.parse("<gold>Warp <white>{k}<gold> is at {place_line(at)}<gold>.")
 }
 
 // --- spawn and /back -----------------------------------------------------------------------------
@@ -1113,22 +1702,23 @@ pub fn setspawn(ctx: RegionCtx, src: Source) -> Text ! Text {
     return good(String("Spawn set."))
 }
 
-/// `/spawn`: teleports you to the spawn.
+/// `/spawn [player]`: teleports you to the spawn, or another player with
+/// calcentials.spawn.others. The console can send players too.
 @command("spawn", requires: "calcentials.spawn")
-pub fn spawn(ctx: RegionCtx, src: Source) -> Text ! Text {
-    let p = try me(src)
+pub fn spawn(ctx: GlobalCtx, src: Source, target: Player?) ! Text {
     let server = try ServerData.of(ctx)
     let at = server.spawn else fail bad(String("No spawn is set. An admin can set one with /setspawn."))
-    return try go(ctx, p, at, String("Teleporting to spawn."))
+    let p = try subject(ctx, src, target, PermSpawnOthers.node())
+    try send_to(ctx, src, p, at, String("Teleporting to spawn."), String("spawn"))
 }
 
-/// `/back`: returns you to where you were before your last teleport, or where you died.
+/// `/back [player]`: returns you to where you were before your last teleport, or where you died.
+/// Another player takes calcentials.back.others. The console can send players too.
 @command("back", requires: "calcentials.back")
-pub fn back(ctx: RegionCtx, src: Source) -> Text ! Text {
-    let p = try me(src)
-    let data = try EssData.of(ctx, p)
-    let at = data.back else fail bad(String("There's nowhere to go back to."))
-    return try go(ctx, p, at, String("Going back."))
+pub fn back(ctx: GlobalCtx, src: Source, target: Player?) ! Text {
+    let p = try subject(ctx, src, target, PermBackOthers.node())
+    let m = Travel { who: p.raw, by: asker_of(src), back: true, note: String("Going back."), dest: String("where they were") }
+    try m.send(ctx, to_player(p), now_only())
 }
 
 /// `/tpself`: teleports you to where you already are.
@@ -1192,24 +1782,7 @@ pub struct TpaPull {
 fn on_tpa_pull(ctx: RegionCtx, m: TpaPull) ! AbiError {
     let at = try place_of(ctx, Player { raw: m.host })
     let name = try ctx.player_name(Player { raw: m.host })
-    try TpaGo { who: m.guest, to: at, note: "Teleporting to <white>{name}<green>." }.send(ctx, to_player(Player { raw: m.guest }), now_only())
-}
-
-/// Teleports a player in this region to a place, with their delay and cooldown.
-@message(region: "on_tpa_go")
-pub struct TpaGo {
-    pub who: u64 = 0
-    pub to: Place = Place()
-    pub note: String = ""
-}
-
-fn on_tpa_go(ctx: RegionCtx, m: TpaGo) ! AbiError {
-    let p = Player { raw: m.who }
-    let line = match go(ctx, p, m.to.copy(), m.note.copy()) {
-        ok(t) => t,
-        err(t) => t,
-    }
-    try tell(ctx, p, line)
+    try Travel { who: m.guest, by: m.guest, to: at, note: "Teleporting to <white>{name}<green>." }.send(ctx, to_player(Player { raw: m.guest }), now_only())
 }
 
 /// The sender of a request took it back.
@@ -1240,7 +1813,7 @@ fn accept(ctx: RegionCtx, p: Player, from: u64, from_name: String, here: bool) -
     }
     // They asked to come here.
     let me_name = try ctx.player_name(p)
-    try TpaGo { who: from, to: try place_of(ctx, p), note: "Teleporting to <white>{me_name}<green>." }.send(ctx, to_player(Player { raw: from }), now_only())
+    try Travel { who: from, by: from, to: try place_of(ctx, p), note: "Teleporting to <white>{me_name}<green>." }.send(ctx, to_player(Player { raw: from }), now_only())
     return "Accepted <white>{from_name}<green>'s request."
 }
 
@@ -1340,29 +1913,26 @@ pub fn tpacancel(ctx: RegionCtx, src: Source) -> Text ! Text {
     return good(String("Request cancelled."))
 }
 
-/// `/tptoggle`: turns teleport requests to you off, or back on.
+/// `/tptoggle [player] [on|off]`: turns teleport requests to you off, or back on. Another player
+/// takes calcentials.tptoggle.others.
 @command("tptoggle", requires: "calcentials.tpa")
-pub fn tptoggle(ctx: RegionCtx, src: Source) -> Text ! Text {
-    let p = try me(src)
-    var data = try EssData.of(ctx, p)
-    data.tpa_off = not data.tpa_off
-    try data.put(ctx, p)
-    return good(if data.tpa_off { String("Teleport requests are off.") } else { String("Teleport requests are on.") })
+pub fn tptoggle(ctx: GlobalCtx, src: Source, target: Player?, state: Switch?) ! Text {
+    let p = try subject(ctx, src, target, PermTptoggleOthers.node())
+    try Change { to: p.raw, by: asker_of(src), what: CHANGE_TPA, state: state_of(state) }.send(ctx, to_player(p), now_only())
 }
 
-/// `/tpauto`: accepts teleport requests to you without asking, or stops.
+/// `/tpauto [player] [on|off]`: accepts teleport requests to you without asking, or stops. Another
+/// player takes calcentials.tptoggle.others.
 @command("tpauto", requires: "calcentials.tpa")
-pub fn tpauto(ctx: RegionCtx, src: Source) -> Text ! Text {
-    let p = try me(src)
-    var data = try EssData.of(ctx, p)
-    data.tpa_auto = not data.tpa_auto
-    try data.put(ctx, p)
-    return good(if data.tpa_auto { String("You now accept teleport requests automatically.") } else { String("You now accept teleport requests yourself.") })
+pub fn tpauto(ctx: GlobalCtx, src: Source, target: Player?, state: Switch?) ! Text {
+    let p = try subject(ctx, src, target, PermTptoggleOthers.node())
+    try Change { to: p.raw, by: asker_of(src), what: CHANGE_TPA_AUTO, state: state_of(state) }.send(ctx, to_player(p), now_only())
 }
 
 // --- random teleport -----------------------------------------------------------------------------
 
-/// `/tpr`: teleports you to a random safe place in your world, within `tpr_radius` of its middle.
+/// `/tpr`: teleports you to a random safe place in your world: around the middle /settpr set, or
+/// the world's, between the distances it set, or within `tpr_radius`.
 @command("tpr", requires: "calcentials.tpr", aliases: "rtp,wild")
 pub fn tpr(ctx: RegionCtx, src: Source) -> Text ! Text {
     let p = try me(src)
@@ -1381,13 +1951,18 @@ pub fn tpr(ctx: RegionCtx, src: Source) -> Text ! Text {
     if world_name.contains("nether") {
         fail bad(String("You can't use /tpr in the Nether."))
     }
-    let radius = if cfg.tpr_radius < 16 { 16i64 } else { i64(cfg.tpr_radius) }
-    let width = u64.wrap(radius * 2)
+    let server = try ServerData.of(ctx)
+    let area = server.tpr_areas.get(world_name.copy()) ?? TprArea()
+    let far = i64(if area.max > 0 { area.max } else if cfg.tpr_radius < 16 { 16 } else { cfg.tpr_radius })
+    let least = if area.min < 0 { 0i64 } else if i64(area.min) > far { far } else { i64(area.min) }
     var tries = 0
     while tries < 8 {
         tries += 1
-        let x = i32.wrap(i64.wrap(try random_below(ctx, width)) - radius)
-        let z = i32.wrap(i64.wrap(try random_below(ctx, width)) - radius)
+        // A random direction and distance, as EssentialsX picks them.
+        let angle = f64.nearest(try random_below(ctx, 36000)) / 36000.0 * 2.0 * PI
+        let dist = f64.nearest(least + i64.wrap(try random_below(ctx, u64.wrap(far - least + 1))))
+        let x = i32.saturate((area.x + cos(angle) * dist).floor())
+        let z = i32.saturate((area.z + sin(angle) * dist).floor())
         let y = match ctx.world_top_y(world, x, z, HEIGHTMAP_MOTION_BLOCKING) {
             ok(v) => v,
             err(_) => continue,
@@ -1406,6 +1981,91 @@ pub fn tpr(ctx: RegionCtx, src: Source) -> Text ! Text {
         return try go(ctx, p, to, "Teleporting to <white>{x}, {z}<green>.")
     }
     fail bad(String("Couldn't find a safe place. Try again."))
+}
+
+/// What /settpr sets.
+pub enum TprSetting {
+    Center
+    MinRange
+    MaxRange
+}
+
+impl Argument for TprSetting {
+    const READS = "word"
+
+    fn parse_arg(raw: String) -> TprSetting ! String {
+        let k = key(raw.trim())
+        if k == "center" or k == "centre" {
+            return TprSetting.Center
+        }
+        if k == "minrange" {
+            return TprSetting.MinRange
+        }
+        if k == "maxrange" {
+            return TprSetting.MaxRange
+        }
+        fail "Use center, minrange or maxrange."
+    }
+
+    fn suggest_arg(partial: String) -> List<String> {
+        var out = List<String>()
+        for w in ["center", "minrange", "maxrange"] {
+            let s = String(w)
+            if s.starts_with(key(partial)) {
+                out.push(s)
+            }
+        }
+        return out
+    }
+}
+
+/// `/settpr <center|minrange|maxrange> [blocks]`: where /tpr sends players in your world: around
+/// where you stand, and how near to and far from it.
+@command("settpr", requires: "calcentials.settpr")
+pub fn settpr(ctx: RegionCtx, src: Source, setting: TprSetting, blocks: i32 = -1) -> Text ! Text {
+    let p = try me(src)
+    let here = try ctx.player_location(p)
+    let world = try ctx.world_name(World { raw: here.world })
+    var server = try ServerData.of(ctx)
+    var area = server.tpr_areas.get(world.copy()) ?? TprArea()
+    let line = match setting {
+        TprSetting.Center => {
+            area.x = here.x.floor() + 0.5
+            area.z = here.z.floor() + 0.5
+            "/tpr now sends players around <white>{i64.saturate(area.x.floor())}, {i64.saturate(area.z.floor())}<green>."
+        },
+        _ => {
+            if blocks < 0 {
+                fail bad(String("Give a distance in blocks."))
+            }
+            let min = match setting {
+                TprSetting.MinRange => true,
+                _ => false,
+            }
+            if min {
+                area.min = blocks
+            } else {
+                area.max = blocks
+            }
+            "/tpr now sends players at {if min { "least" } else { "most" }} <white>{blocks}<green> blocks away."
+        },
+    }
+    server.tpr_areas.insert(world.copy(), area)
+    try server.put(ctx)
+    return good(line)
+}
+
+/// `/tpoffline <player>`: teleports you to where an offline player last left.
+@command("tpoffline", requires: "calcentials.tpoffline")
+pub fn tpoffline(ctx: RegionCtx, src: Source, name: String) -> Text ! Text {
+    let p = try me(src)
+    let dir = try Directory.of(ctx)
+    let e = dir.players.find(key(name)) else fail bad("No player called {name} has been here.")
+    if (try online_named(ctx, name.copy())) != none {
+        fail bad("{e.name} is online. Use /tpa or /tp.")
+    }
+    let at = e.place else fail bad("Calcentials doesn't know where {e.name} left.")
+    return try go(ctx, p, at, "Teleporting to where <white>{e.name}<green> left.")
 }
 
 // --- /r for vanilla's private messages -----------------------------------------------------------
@@ -1456,10 +2116,19 @@ fn whisper_block(ctx: RegionCtx, mods: Moderation, p: Player, target: Player) ->
     return String()
 }
 
-/// Shows a private message to everyone with calcentials.socialspy.
-fn spy(ctx: RegionCtx, from: String, to: String, text: String) ! AbiError {
-    let line = "<dark_gray>[Spy] <gray>{from} → {to}: {plain(text)}"
-    try ctx.server_broadcast(try Text.parse(line).component(ctx), String(PermSocialSpy.node()))
+/// Shows a private message to the players who turned /socialspy on, but not the two in it.
+fn spy(ctx: RegionCtx, mods: Moderation, from: Player, to: Player, text: String) ! AbiError {
+    if mods.spies.is_empty() {
+        return
+    }
+    let from_name = try ctx.player_name(from)
+    let to_name = try ctx.player_name(to)
+    let line = "<dark_gray>[Spy] <gray>{from_name} → {to_name}: {plain(text)}"
+    for info in try ctx.server_players() {
+        if info.player != from.raw and info.player != to.raw and mods.spies.contains(info_key(info)) {
+            try notify_from(ctx, info.player, line.copy())
+        }
+    }
 }
 
 /// A command's name as typed, in lower case and without a namespace such as `minecraft:`.
@@ -1508,10 +2177,7 @@ pub fn on_command(ctx: RegionCtx, e: Event) ! AbiError {
     if words.len() < 3 or not is_whisper(key(words[0].copy())) {
         return
     }
-    let target = match ctx.player_by_name(words[1].copy()) {
-        ok(t) => t,
-        err(_) => return,
-    }
+    let target = (try online_named(ctx, words[1].copy())) else return
     if target.raw == p.raw {
         return
     }
@@ -1529,7 +2195,7 @@ pub fn on_command(ctx: RegionCtx, e: Event) ! AbiError {
     for i in 2..words.len() {
         text.push(words[i].copy())
     }
-    try spy(ctx, try ctx.player_name(p), try ctx.player_name(target), text.join(" "))
+    try spy(ctx, mods, p, target, text.join(" "))
 }
 
 /// A reply, delivered to the recipient's region in vanilla's whisper style.
@@ -1561,13 +2227,14 @@ pub fn reply_to(ctx: RegionCtx, src: Source, text: Greedy) -> Text ! Text {
     }
     let name = try ctx.player_name(p)
     let other = try ctx.player_name(target)
-    let why = try whisper_block(ctx, try Moderation.of(ctx), p, target)
+    let mods = try Moderation.of(ctx)
+    let why = try whisper_block(ctx, mods, p, target)
     if not why.is_empty() and why != "-" {
         fail bad(why)
     }
     if why.is_empty() {
         try PrivateMsg { to: target.raw, from: p.raw, from_name: name.copy(), text: text.text.copy() }.send(ctx, to_player(target), now_only())
-        try spy(ctx, name, other.copy(), text.text.copy())
+        try spy(ctx, mods, p, target, text.text.copy())
     }
     return Text.parse("<gray><italic>You whisper to {other}: {plain(text.text)}")
 }
@@ -1598,8 +2265,8 @@ fn post(box: mut Mailboxes, uuid: own String, letter: own String) -> bool {
     return true
 }
 
-/// `/mail [read|send|clear|sendall] [player] [message]`: reads your mail, sends a letter to any
-/// player who has been here, clears your mail, or mails everyone.
+/// `/mail [read|send|clear|sendall|clearall] [player] [message]`: reads your mail, sends a letter
+/// to any player who has been here, clears your mail, mails everyone, or clears everyone's.
 @command("mail", requires: "calcentials.mail")
 pub fn mail(ctx: GlobalCtx, src: Source, action: String?, rest: Greedy?) -> Text ! Text {
     let p = try me(src)
@@ -1672,6 +2339,14 @@ pub fn mail(ctx: GlobalCtx, src: Source, action: String?, rest: Greedy?) -> Text
         }
         return good("Mail sent to <white>{to.name}<green>.")
     }
+    if act == "clearall" {
+        if not (try PermMailClearAll.check(ctx, p)) {
+            fail bad(String("You can't clear everyone's mail."))
+        }
+        box.boxes = SortedMap<String, List<String>>()
+        try box.put(ctx)
+        return good(String("Everyone's mail cleared."))
+    }
     if act == "sendall" {
         if not (try PermMailAll.check(ctx, p)) {
             fail bad(String("You can't mail everyone."))
@@ -1695,13 +2370,25 @@ pub fn mail(ctx: GlobalCtx, src: Source, action: String?, rest: Greedy?) -> Text
 
 // --- ignoring, messages off, help from staff, rules ----------------------------------------------
 
-/// `/ignore <player>`: stops a player's private messages, replies, mail and teleport requests
-/// reaching you, or lets them through again. Public chat can't be hidden: Calcite keeps signed
-/// chat as it was sent.
+/// `/ignore [player]`: stops a player's private messages, replies, mail and teleport requests
+/// reaching you, or lets them through again. Without a player, it lists who you ignore. Public
+/// chat can't be hidden: Calcite keeps signed chat as it was sent.
 @command("ignore", requires: "calcentials.ignore", aliases: "unignore")
-pub fn ignore(ctx: GlobalCtx, src: Source, target: String) -> Text ! Text {
+pub fn ignore(ctx: GlobalCtx, src: Source, target: String = "") -> Text ! Text {
     let p = try me(src)
     let mine = uuid_key(try ctx.player_uuid(p))
+    if target.is_empty() {
+        let list = ignore_list(try Moderation.of(ctx), mine)
+        if list.is_empty() {
+            return Text.parse(String("<gray>You're not ignoring anyone."))
+        }
+        let known = try names_by_uuid(ctx)
+        var names = List<String>()
+        for uuid in list {
+            names.push(if let n = known.find(uuid.copy()) { n.copy() } else { String("?") })
+        }
+        return Text.parse("<gold>Ignoring ({list.len()}): <white>{names.join(", ")}")
+    }
     let them = try who(ctx, target)
     if them.uuid == mine {
         fail bad(String("You can't ignore yourself."))
@@ -1717,15 +2404,54 @@ pub fn ignore(ctx: GlobalCtx, src: Source, target: String) -> Text ! Text {
     return good(if now_on { "You're ignoring <white>{them.name}<green>." } else { "You're no longer ignoring <white>{them.name}<green>." })
 }
 
-/// `/msgtoggle`: turns private messages to you off, or back on.
+/// What to answer a command in the global phase that changed something about `p`, `what` being
+/// such as `Social spy on`. When someone else asked, `p` is told too.
+fn told(ctx: GlobalCtx, src: Source, p: Player, what: String) -> Text ! Text {
+    if asker_of(src) == p.raw {
+        return good("{what}.")
+    }
+    try notify(ctx, p.raw, "<green>{what}.")
+    let name = try ctx.player_name(p)
+    return good("{what} for <white>{name}<green>.")
+}
+
+/// Tells the player they were healed or fed, and the asker who they healed or fed.
+fn done_to(ctx: GlobalCtx, src: Source, p: Player, done: str, you: str) -> Text ! Text {
+    if asker_of(src) == p.raw {
+        return good("{you}.")
+    }
+    try notify(ctx, p.raw, "<green>{you}.")
+    let name = try ctx.player_name(p)
+    return good("{done} <white>{name}<green>.")
+}
+
+/// A switch for a list of who turned something off: on takes them out, off puts them in.
+fn off_list(state: i32) -> i32 {
+    return if state < 0 { -1 } else { 1 - state }
+}
+
+/// `/msgtoggle [player] [on|off]`: turns private messages to you off, or back on. Another player
+/// takes calcentials.msgtoggle.others.
 @command("msgtoggle", requires: "calcentials.msgtoggle")
-pub fn msgtoggle(ctx: GlobalCtx, src: Source) -> Text ! Text {
-    let p = try me(src)
+pub fn msgtoggle(ctx: GlobalCtx, src: Source, target: Player?, state: Switch?) -> Text ! Text {
+    let p = try subject(ctx, src, target, PermMsgToggleOthers.node())
     var mods = try Moderation.of(ctx)
-    let (list, off) = toggled(mods.no_msg.copy(), uuid_key(try ctx.player_uuid(p)))
+    let (list, off) = switched(mods.no_msg.copy(), uuid_key(try ctx.player_uuid(p)), off_list(state_of(state)))
     mods.no_msg = list
     try mods.put(ctx)
-    return good(if off { String("Private messages are off.") } else { String("Private messages are on.") })
+    return try told(ctx, src, p, if off { String("Private messages off") } else { String("Private messages on") })
+}
+
+/// `/socialspy [player] [on|off]`: shows you everyone's private messages, or stops. Another player
+/// takes calcentials.socialspy.others.
+@command("socialspy", requires: "calcentials.socialspy")
+pub fn socialspy(ctx: GlobalCtx, src: Source, target: Player?, state: Switch?) -> Text ! Text {
+    let p = try subject(ctx, src, target, PermSocialSpyOthers.node())
+    var mods = try Moderation.of(ctx)
+    let (list, spying) = switched(mods.spies.copy(), uuid_key(try ctx.player_uuid(p)), state_of(state))
+    mods.spies = list
+    try mods.put(ctx)
+    return try told(ctx, src, p, if spying { String("Social spy on") } else { String("Social spy off") })
 }
 
 /// `/helpop <message>`: sends a message to the staff online, everyone with
@@ -1752,31 +2478,25 @@ pub fn rules(ctx: GlobalCtx) -> Text ! Text {
 // These run vanilla commands as the console, so the plugin needs the `console` capability: add
 // `calcentials` to `trusted-plugins` in calcite.properties.
 
-/// Who a command is about: the target, or the player who ran it.
-fn subject(ctx: GlobalCtx, src: Source, target: Player?) -> String ! Text {
-    if let t = target {
-        return try ctx.player_name(t)
-    }
-    let p = src.player() else fail bad(String("Name a player when you run this from the console."))
-    return try ctx.player_name(p)
-}
-
-/// `/heal [player]`: restores health.
+/// `/heal [player]`: restores health and hunger and clears effects. Another player takes
+/// calcentials.heal.others.
 @command("heal", requires: "calcentials.heal")
 pub fn heal(ctx: GlobalCtx, src: Source, target: Player?) -> Text ! Text {
-    let name = try subject(ctx, src, target)
+    let p = try subject(ctx, src, target, PermHealOthers.node())
+    let name = try ctx.player_name(p)
+    try ctx.command_run_console("effect clear {name}")
     try ctx.command_run_console("effect give {name} minecraft:instant_health 1 10 true")
-    try ctx.command_run_console("effect clear {name} minecraft:poison")
-    try ctx.command_run_console("effect clear {name} minecraft:wither")
-    return good("Healed <white>{name}<green>.")
+    try ctx.command_run_console("effect give {name} minecraft:saturation 1 10 true")
+    return try done_to(ctx, src, p, "Healed", "You've been healed")
 }
 
-/// `/feed [player]`: fills hunger and saturation.
+/// `/feed [player]`: fills hunger and saturation. Another player takes calcentials.feed.others.
 @command("feed", requires: "calcentials.feed")
 pub fn feed(ctx: GlobalCtx, src: Source, target: Player?) -> Text ! Text {
-    let name = try subject(ctx, src, target)
+    let p = try subject(ctx, src, target, PermFeedOthers.node())
+    let name = try ctx.player_name(p)
     try ctx.command_run_console("effect give {name} minecraft:saturation 1 10 true")
-    return good("Fed <white>{name}<green>.")
+    return try done_to(ctx, src, p, "Fed", "You've been fed")
 }
 
 /// `/suicide`: kills you.
@@ -1788,21 +2508,59 @@ pub fn suicide(ctx: GlobalCtx, src: Source) ! Text {
 }
 
 /// `/lightning <player>`: strikes a player with lightning.
-@command("lightning", requires: "calcentials.lightning", aliases: "smite")
+@command("lightning", requires: "calcentials.lightning", aliases: "smite,strike,thor")
 pub fn lightning(ctx: GlobalCtx, target: Player) -> Text ! Text {
     let name = try ctx.player_name(target)
     try ctx.command_run_console("execute at {name} run summon minecraft:lightning_bolt ~ ~ ~")
     return good("Struck <white>{name}<green>.")
 }
 
-// --- broadcast, AFK, god, MOTD -------------------------------------------------------------------
+// --- broadcasts, AFK -----------------------------------------------------------------------------
 
 /// `/broadcast <message>`: sends a message to everyone. Markup in it is kept.
-@command("broadcast", requires: "calcentials.broadcast", aliases: "bc")
+@command("broadcast", requires: "calcentials.broadcast", aliases: "bc,bcast")
 pub fn broadcast(ctx: GlobalCtx, text: Greedy) ! Text {
     let cfg = try Config.get(ctx)
     let line = cfg.broadcast_format.replace("%message%", text.text)
     try ctx.server_broadcast(try Text.parse(line).component(ctx), String())
+}
+
+/// `/broadcastworld [world] <message>`: sends a message to everyone in one world: the one the
+/// first word names, such as `the_nether`, or yours.
+@command("broadcastworld", requires: "calcentials.broadcastworld", aliases: "bcw")
+pub fn broadcastworld(ctx: GlobalCtx, src: Source, text: Greedy) -> Text ! Text {
+    let cfg = try Config.get(ctx)
+    let words = text.text.trim().split(" ")
+    var said = text.text.trim()
+    var world: u64 = 0
+    if words.len() > 1 {
+        if let w = world_named(ctx, cfg, words[0].copy()) {
+            world = w.raw
+            var rest = List<String>()
+            for i in 1..words.len() {
+                rest.push(words[i].copy())
+            }
+            said = rest.join(" ")
+        }
+    }
+    let players_now = try ctx.server_players()
+    if world == 0 {
+        let p = src.player() else fail bad(String("Name a world when you run this from the console."))
+        for info in players_now {
+            if info.player == p.raw {
+                world = info.world
+            }
+        }
+    }
+    let line = cfg.broadcast_format.replace("%message%", said)
+    var n = 0
+    for info in players_now {
+        if info.world == world {
+            try notify(ctx, info.player, line.copy())
+            n += 1
+        }
+    }
+    return Text.parse("<gray>Sent to {n} in {try ctx.world_name(World { raw: world })}.")
 }
 
 /// Sends every online player a line.
@@ -1828,18 +2586,24 @@ fn set_afk(ctx: RegionCtx, p: Player, away: bool, note: String) ! AbiError {
     try AfkSync { player: p.raw, uuid: uuid_key(try ctx.player_uuid(p)), afk: away }.send(ctx, To.Global, now_only())
 }
 
-/// From the auto-AFK check: marks a player away or back.
+/// Marks a player in this region away or back: from /afk, which turns it the other way, or from
+/// the auto-AFK check.
 @message(region: "on_afk_set")
 pub struct AfkSet {
     pub to: u64 = 0
     pub afk: bool = false
+    /// Turn it the other way instead, with this note if they go away.
+    pub toggle: bool = false
+    pub note: String = ""
 }
 
 fn on_afk_set(ctx: RegionCtx, m: AfkSet) ! AbiError {
     let p = Player { raw: m.to }
-    if try ctx.player_online(p) {
-        try set_afk(ctx, p, m.afk, String())
+    if not (try ctx.player_online(p)) {
+        return
     }
+    let away = if m.toggle { not (try EssLive.of(ctx, p)).afk } else { m.afk }
+    try set_afk(ctx, p, away, m.note.copy())
 }
 
 /// To the auto-AFK check: a player went away or came back on their own.
@@ -1867,39 +2631,83 @@ fn on_afk_sync(ctx: GlobalCtx, m: AfkSync) ! AbiError {
     try idle.put(ctx)
 }
 
-/// `/afk [message]`: marks you away, or back.
+/// `/afk [player] [message]`: marks you away, or back. With calcentials.afk.others, a first word
+/// that names an online player marks them instead.
 @command("afk", requires: "calcentials.afk")
-pub fn afk(ctx: RegionCtx, src: Source, note: Greedy?) ! Text {
-    let p = try me(src)
-    let live = try EssLive.of(ctx, p)
-    let why = if let n = note { n.text.copy() } else { String() }
-    try set_afk(ctx, p, not live.afk, why)
-}
-
-/// `/god`: turns damage off for you, or back on. Lasts until you log out.
-@command("god", requires: "calcentials.god")
-pub fn god(ctx: RegionCtx, src: Source) -> Text ! Text {
-    let p = try me(src)
-    var live = try EssLive.of(ctx, p)
-    live.god = not live.god
-    try live.put(ctx, p)
-    // Vanilla's invulnerable flag, which creative also sets, so leave it on there.
-    var a = try ctx.player_abilities(p)
-    if live.god {
-        a.flags = a.flags | ABILITY_INVULNERABLE
-    } else if not try creative_like(ctx, p) {
-        a.flags = a.flags & ~ABILITY_INVULNERABLE
+pub fn afk(ctx: GlobalCtx, src: Source, note: Greedy?) ! Text {
+    let text = if let n = note { n.text.trim() } else { String() }
+    var target = src.player()
+    var why = text.copy()
+    let others = if let p = src.player() { try PermAfkOthers.check(ctx, p) } else { true }
+    if others and not text.is_empty() {
+        let words = text.split(" ")
+        if let t = (try online_named_global(ctx, words[0].copy())) {
+            target = some(t)
+            var rest = List<String>()
+            for i in 1..words.len() {
+                rest.push(words[i].copy())
+            }
+            why = rest.join(" ")
+        }
     }
-    try ctx.player_set_abilities(p, a)
-    return good(if live.god { String("God mode on.") } else { String("God mode off.") })
+    let p = target else fail bad(String("Name a player when you run this from the console."))
+    try AfkSet { to: p.raw, toggle: true, note: why }.send(ctx, to_player(p), now_only())
 }
 
-// --- fly, speed ----------------------------------------------------------------------------------
+// --- god, fly, speed -----------------------------------------------------------------------------
+// The console and players with the `.others` nodes can use these on anyone, so they run in the
+// global phase and send a `Change` to the player's region, where their abilities are.
 
 /// Bits of a player's abilities: harmless, flying now, and allowed to fly.
 const ABILITY_INVULNERABLE: u32 = 1
 const ABILITY_FLYING: u32 = 2
 const ABILITY_MAY_FLY: u32 = 4
+
+/// What `Change` changes.
+const CHANGE_GOD: i32 = 0
+const CHANGE_FLY: i32 = 1
+/// Flying speed while flying, walking speed otherwise, as /speed does.
+const CHANGE_SPEED: i32 = 2
+const CHANGE_FLY_SPEED: i32 = 3
+const CHANGE_WALK_SPEED: i32 = 4
+const CHANGE_TPA: i32 = 5
+const CHANGE_TPA_AUTO: i32 = 6
+
+/// A change to a player in this region, from a command in the global phase.
+@message(region: "on_change")
+pub struct Change {
+    pub to: u64 = 0
+    /// Who asked: `to` themselves, another player, or 0 for the console.
+    pub by: u64 = 0
+    pub what: i32 = 0
+    /// 1 on, 0 off, or -1 to turn it the other way.
+    pub state: i32 = -1
+    /// A speed from 0 to 10, as typed, and whether the asker may go past `max_fly_speed` and
+    /// `max_walk_speed`.
+    pub speed: String = ""
+    pub bypass: bool = false
+}
+
+fn on_change(ctx: RegionCtx, m: Change) ! AbiError {
+    let p = Player { raw: m.to }
+    if not (try ctx.player_online(p)) {
+        return
+    }
+    let name = try ctx.player_name(p)
+    match change(ctx, p, m, name.copy()) {
+        ok(what) => {
+            try tell(ctx, p, good("{what}."))
+            try report(ctx, m.by, p, "<green>{what} for <white>{name}<green>.")
+        },
+        err(why) => {
+            if m.by == m.to {
+                try tell(ctx, p, why)
+            } else {
+                try report(ctx, m.by, p, why.markup.copy())
+            }
+        },
+    }
+}
 
 /// Whether `p` is in creative or spectator, where the game mode itself sets these abilities.
 fn creative_like(ctx: RegionCtx, p: Player) -> bool ! AbiError {
@@ -1907,56 +2715,130 @@ fn creative_like(ctx: RegionCtx, p: Player) -> bool ! AbiError {
     return mode == GAME_MODE_CREATIVE or mode == GAME_MODE_SPECTATOR
 }
 
-/// `/fly`: lets you fly, or takes it away. Changing game mode resets it, as in vanilla.
-@command("fly", requires: "calcentials.fly")
-pub fn fly(ctx: RegionCtx, src: Source) -> Text ! Text {
-    let p = try me(src)
-    if try creative_like(ctx, p) {
-        fail bad(String("You can already fly in this game mode."))
-    }
-    var a = try ctx.player_abilities(p)
-    let allow = a.flags & ABILITY_MAY_FLY == 0
-    a.flags = if allow { a.flags | ABILITY_MAY_FLY } else { a.flags & ~(ABILITY_MAY_FLY | ABILITY_FLYING) }
-    try ctx.player_set_abilities(p, a)
-    return good(if allow { String("You can fly now.") } else { String("Flying off.") })
+/// `n` from 0.2 to 1.
+fn top_speed(n: f64) -> f64 {
+    return if n < 0.2 { 0.2 } else if n > 1.0 { 1.0 } else { n }
 }
 
-/// `/speed <0-10>`: sets how fast you fly while flying, or walk otherwise. 1 is vanilla's speed and
-/// 10 the fastest, as in EssentialsX.
-@command("speed", requires: "calcentials.speed")
-pub fn set_speed(ctx: RegionCtx, src: Source, speed: String) -> Text ! Text {
-    let p = try me(src)
-    let n = f64.parse(speed.trim()) ?? -1.0
-    if not (n >= 0.0 and n <= 10.0) {
-        fail bad(String("Give a speed from 0 to 10."))
+/// Makes the change `m` asks of `p`, called `name`, and says what it did, such as `Flying on`, or
+/// fails with why it couldn't.
+fn change(ctx: RegionCtx, p: Player, m: Change, name: String) -> String ! Text {
+    if m.what == CHANGE_TPA or m.what == CHANGE_TPA_AUTO {
+        var data = try EssData.of(ctx, p)
+        if m.what == CHANGE_TPA {
+            data.tpa_off = not switch_to(not data.tpa_off, m.state)
+            try data.put(ctx, p)
+            return if data.tpa_off { String("Teleport requests off") } else { String("Teleport requests on") }
+        }
+        data.tpa_auto = switch_to(data.tpa_auto, m.state)
+        try data.put(ctx, p)
+        return if data.tpa_auto { String("Teleport auto-accept on") } else { String("Teleport auto-accept off") }
     }
     var a = try ctx.player_abilities(p)
-    let flying = a.flags & ABILITY_FLYING != 0
+    if m.what == CHANGE_GOD {
+        var live = try EssLive.of(ctx, p)
+        live.god = switch_to(live.god, m.state)
+        try live.put(ctx, p)
+        // Vanilla's invulnerable flag, which creative also sets, so leave it on there.
+        if live.god {
+            a.flags = a.flags | ABILITY_INVULNERABLE
+        } else if not try creative_like(ctx, p) {
+            a.flags = a.flags & ~ABILITY_INVULNERABLE
+        }
+        try ctx.player_set_abilities(p, a)
+        return if live.god { String("God mode on") } else { String("God mode off") }
+    }
+    if m.what == CHANGE_FLY {
+        if try creative_like(ctx, p) {
+            let who_can = if m.by == m.to { String("You") } else { name.copy() }
+            fail bad("{who_can} can already fly in this game mode.")
+        }
+        let allow = switch_to(a.flags & ABILITY_MAY_FLY != 0, m.state)
+        a.flags = if allow { a.flags | ABILITY_MAY_FLY } else { a.flags & ~(ABILITY_MAY_FLY | ABILITY_FLYING) }
+        try ctx.player_set_abilities(p, a)
+        return if allow { String("Flying on") } else { String("Flying off") }
+    }
+    let cfg = try Config.get(ctx)
+    let n = f64.parse(m.speed.copy()) ?? 1.0
+    let flying = m.what == CHANGE_FLY_SPEED or (m.what == CHANGE_SPEED and a.flags & ABILITY_FLYING != 0)
+    // Vanilla's speeds are half of EssentialsX's numbers: 0.05 flying and 0.1 walking, up to 0.5.
     let base = if flying { 0.05 } else { 0.1 }
-    // Below 1 slows down from vanilla's speed; above it climbs to 0.5, EssentialsX's top speed.
-    let value = f32.nearest(if n <= 1.0 { base * n } else { base + (n - 1.0) / 9.0 * (0.5 - base) })
+    let fastest = if m.bypass { 0.5 } else { top_speed(if flying { cfg.max_fly_speed } else { cfg.max_walk_speed }) / 2.0 }
+    // Below 1 slows down from vanilla's speed; above it climbs to the top speed at 10.
+    let value = f32.nearest(if n <= 1.0 { base * n } else { base + (n - 1.0) / 9.0 * (fastest - base) })
     if flying {
         a.fly_speed = value
     } else {
         a.walk_speed = value
     }
     try ctx.player_set_abilities(p, a)
-    return good("{if flying { "Flying" } else { "Walking" }} speed set to <white>{speed.trim()}<green>.")
+    return "{if flying { "Flying" } else { "Walking" }} speed set to <white>{m.speed}<green>"
 }
 
-fn show_motd(ctx: RegionCtx, p: Player, cfg: Config) ! AbiError {
-    let name = try ctx.player_name(p)
-    for line in cfg.motd {
-        try tell(ctx, p, Text.parse(fill(line, name)))
+/// `/god [player] [on|off]`: turns damage off for a player, or back on, until they log out.
+/// Another player takes calcentials.god.others.
+@command("god", requires: "calcentials.god", aliases: "godmode,tgm")
+pub fn god(ctx: GlobalCtx, src: Source, target: Player?, state: Switch?) ! Text {
+    let p = try subject(ctx, src, target, PermGodOthers.node())
+    try Change { to: p.raw, by: asker_of(src), what: CHANGE_GOD, state: state_of(state) }.send(ctx, to_player(p), now_only())
+}
+
+/// `/fly [player] [on|off]`: lets a player fly, or takes it away. Changing game mode resets it, as
+/// in vanilla. Another player takes calcentials.fly.others.
+@command("fly", requires: "calcentials.fly")
+pub fn fly(ctx: GlobalCtx, src: Source, target: Player?, state: Switch?) ! Text {
+    let p = try subject(ctx, src, target, PermFlyOthers.node())
+    try Change { to: p.raw, by: asker_of(src), what: CHANGE_FLY, state: state_of(state) }.send(ctx, to_player(p), now_only())
+}
+
+/// Sends a speed change: `speed` from 0 to 10, where 1 is vanilla's speed and 10 the top speed.
+fn send_speed(ctx: GlobalCtx, src: Source, speed: String, target: Player?, what: i32) ! Text {
+    let typed = speed.trim()
+    let n = f64.parse(typed.copy()) ?? -1.0
+    if not (n >= 0.0 and n <= 10.0) {
+        fail bad(String("Give a speed from 0 to 10."))
     }
+    let p = try subject(ctx, src, target, PermSpeedOthers.node())
+    let bypass = if let asker = src.player() { try PermSpeedBypass.check(ctx, asker) } else { true }
+    try Change { to: p.raw, by: asker_of(src), what: what, speed: typed, bypass: bypass }.send(ctx, to_player(p), now_only())
 }
 
-/// `/motd`: shows the message of the day.
+/// `/speed <0-10> [player]`: sets how fast a player flies while flying, or walks otherwise. 1 is
+/// vanilla's speed. Another player takes calcentials.speed.others.
+@command("speed", requires: "calcentials.speed")
+pub fn set_speed(ctx: GlobalCtx, src: Source, speed: String, target: Player?) ! Text {
+    try send_speed(ctx, src, speed, target, CHANGE_SPEED)
+}
+
+/// `/flyspeed <0-10> [player]`: sets how fast a player flies.
+@command("flyspeed", requires: "calcentials.speed", aliases: "fspeed")
+pub fn flyspeed(ctx: GlobalCtx, src: Source, speed: String, target: Player?) ! Text {
+    try send_speed(ctx, src, speed, target, CHANGE_FLY_SPEED)
+}
+
+/// `/walkspeed <0-10> [player]`: sets how fast a player walks.
+@command("walkspeed", requires: "calcentials.speed", aliases: "wspeed")
+pub fn walkspeed(ctx: GlobalCtx, src: Source, speed: String, target: Player?) ! Text {
+    try send_speed(ctx, src, speed, target, CHANGE_WALK_SPEED)
+}
+
+// --- MOTD ----------------------------------------------------------------------------------------
+
+/// The MOTD's lines for `name`.
+fn motd_lines(cfg: Config, name: String) -> String {
+    var lines = List<String>()
+    for line in cfg.motd {
+        lines.push(fill(line, name.copy()))
+    }
+    return lines.join("\n")
+}
+
+/// `/motd`: shows the message of the day. The console can run it too.
 @command("motd", requires: "calcentials.motd")
-pub fn motd(ctx: RegionCtx, src: Source) ! Text {
-    let p = try me(src)
+pub fn motd(ctx: GlobalCtx, src: Source) -> Text ! Text {
     let cfg = try Config.get(ctx)
-    try show_motd(ctx, p, cfg)
+    let name = if let p = src.player() { try ctx.player_name(p) } else { String("Console") }
+    return Text.parse(motd_lines(cfg, name))
 }
 
 // --- kits ----------------------------------------------------------------------------------------
@@ -1997,8 +2879,9 @@ fn kit_names(cfg: Config) -> List<String> {
     return out
 }
 
-/// Puts kit `k`'s items in free slots of `p`'s main inventory, or fails if there's no room.
-fn give_kit(ctx: RegionCtx, p: Player, items: List<KitItem>, k: String) ! Text {
+/// Puts a kit's items in free slots of `p`'s main inventory, or puts none and says false if there
+/// isn't room for them all. Fails, giving none, if Calcite can't make one of them.
+fn give_kit(ctx: RegionCtx, p: Player, items: List<KitItem>) -> bool ! Text {
     // One pass over the main inventory for the empty slots, then one write per item.
     let inv = try ctx.player_inventory(p)
     let size = try ctx.inventory_size(inv)
@@ -2013,31 +2896,70 @@ fn give_kit(ctx: RegionCtx, p: Player, items: List<KitItem>, k: String) ! Text {
         slot += 1
     }
     if free.len() < items.len() {
-        fail bad("You need {items.len()} free inventory slots for {k}.")
+        return false
     }
-    for i in 0..items.len() {
-        let entry = try ctx.id_resolve(REGISTRY_ITEM, items[i].item.copy())
-        let stack = try ctx.item_make(entry, items[i].count, [])
-        try ctx.inventory_set(inv, free[i], stack)
+    var stacks = List<List<u8>>()
+    for it in items {
+        let entry = match ctx.id_resolve(REGISTRY_ITEM, it.item.copy()) {
+            ok(e) => e,
+            err(e) => fail bad("Calcite doesn't know the kit's {it.item} ({e.name()})."),
+        }
+        match ctx.item_make(entry, it.count, []) {
+            ok(stack) => stacks.push(stack),
+            err(e) => fail bad("Calcite can't make the kit's {it.item} ({e.name()})."),
+        }
+    }
+    for i in 0..stacks.len() {
+        try ctx.inventory_set(inv, free[i], stacks[i].copy())
+    }
+    return true
+}
+
+/// A kit for a player in this region: given by /kit, or its cooldown reset by /kitreset.
+@message(region: "on_kit_give")
+pub struct KitGive {
+    pub to: u64 = 0
+    /// Who asked: `to` themselves, whose cooldown applies, another player, or 0 for the console.
+    pub by: u64 = 0
+    pub kit: String = ""
+    pub reset: bool = false
+}
+
+fn on_kit_give(ctx: RegionCtx, m: KitGive) ! AbiError {
+    let p = Player { raw: m.to }
+    if not (try ctx.player_online(p)) {
+        return
+    }
+    let name = try ctx.player_name(p)
+    match kit_for(ctx, p, m, name.copy()) {
+        ok(what) => {
+            try tell(ctx, p, good(what.0.copy()))
+            try report(ctx, m.by, p, "<green>{what.1}")
+        },
+        err(why) => {
+            if m.by == m.to {
+                try tell(ctx, p, why)
+            } else {
+                try report(ctx, m.by, p, why.markup.copy())
+            }
+        },
     }
 }
 
-/// `/kit <name>`: gives you a kit.
-@command("kit", requires: "calcentials.kit")
-pub fn kit(ctx: RegionCtx, src: Source, name: String) -> Text ! Text {
-    let p = try me(src)
-    let cfg = try Config.get(ctx)
-    let k = key(name)
-    let items = kit_items(cfg, k.copy())
-    if items.is_empty() {
-        fail bad("No kit called {k}. Try /kits.")
-    }
-    if cfg.kit_permissions and not (try has_permission(ctx, p, "calcentials.kits.{k}")) {
-        fail bad("You can't use the {k} kit.")
-    }
+/// Gives `p` the kit `m` names, or resets its cooldown, and what to tell them and whoever asked.
+fn kit_for(ctx: RegionCtx, p: Player, m: KitGive, name: String) -> (String, String) ! Text {
     var data = try EssData.of(ctx, p)
+    let k = m.kit.copy()
+    if m.reset {
+        _ = data.kits_used.remove(k.copy())
+        try data.put(ctx, p)
+        return ("You can take the <white>{k}<green> kit again.", "Reset <white>{name}<green>'s <white>{k}<green> kit.")
+    }
+    let cfg = try Config.get(ctx)
     let now = try now_millis(ctx)
-    if cfg.kit_cooldown_seconds > 0 {
+    let yours = m.by == m.to
+    // Giving someone else a kit skips its cooldown, as in EssentialsX.
+    if yours and cfg.kit_cooldown_seconds > 0 {
         if let last = data.kits_used.find(k.copy()) {
             let ready = last + i64(cfg.kit_cooldown_seconds) * 1000
             if now < ready {
@@ -2045,21 +2967,79 @@ pub fn kit(ctx: RegionCtx, src: Source, name: String) -> Text ! Text {
             }
         }
     }
-    try give_kit(ctx, p, items, k.copy())
-    data.kits_used.insert(k.copy(), now)
-    try data.put(ctx, p)
-    return good("Here's your <white>{k}<green> kit.")
+    let items = kit_items(cfg, k.copy())
+    if not (try give_kit(ctx, p, items)) {
+        let who_needs = if yours { String("You need") } else { "{name} needs" }
+        fail bad("{who_needs} {items.len()} free inventory slots for {k}.")
+    }
+    if yours {
+        data.kits_used.insert(k.copy(), now)
+        try data.put(ctx, p)
+    }
+    return ("Here's your <white>{k}<green> kit.", "Gave <white>{name}<green> the <white>{k}<green> kit.")
 }
 
-/// `/kits`: lists the kits.
-@command("kits", requires: "calcentials.kit")
-pub fn kits(ctx: GlobalCtx) -> Text ! Text {
+/// Kit `name` as it's stored, if it exists and whoever ran a command may use it: with
+/// `kit_permissions` on, a player needs calcentials.kits.<name>.
+fn kit_named(ctx: GlobalCtx, cfg: Config, src: Source, name: String) -> String ! Text {
+    let k = key(name)
+    if kit_items(cfg, k.copy()).is_empty() {
+        fail bad("No kit called {k}. Try /kits.")
+    }
+    if let p = src.player() {
+        if cfg.kit_permissions and not (try has_permission(ctx, p, "calcentials.kits.{k}")) {
+            fail bad("You can't use the {k} kit.")
+        }
+    }
+    return k
+}
+
+/// The kits whoever ran a command may use, as a list.
+fn kits_line(ctx: GlobalCtx, src: Source) -> Text ! Text {
     let cfg = try Config.get(ctx)
-    let names = kit_names(cfg)
+    var names = List<String>()
+    for k in kit_names(cfg) {
+        let usable = if let p = src.player() { not cfg.kit_permissions or (try has_permission(ctx, p, "calcentials.kits.{k}")) } else { true }
+        if usable {
+            names.push(k.copy())
+        }
+    }
     if names.is_empty() {
         return Text.parse(String("<gray>No kits are set up."))
     }
     return Text.parse("<gold>Kits: <white>{names.join(", ")}")
+}
+
+/// `/kit [name] [player]`: gives you a kit, or another player with calcentials.kit.others, which
+/// skips its cooldown. Without a name, it lists the kits. The console can give kits too.
+@command("kit", requires: "calcentials.kit")
+pub fn kit(ctx: GlobalCtx, src: Source, name: String = "", target: Player? = none) ! Text {
+    if name.is_empty() {
+        try reply(ctx, try kits_line(ctx, src), false)
+        return
+    }
+    let k = try kit_named(ctx, try Config.get(ctx), src, name)
+    let p = try subject(ctx, src, target, PermKitOthers.node())
+    try KitGive { to: p.raw, by: asker_of(src), kit: k }.send(ctx, to_player(p), now_only())
+}
+
+/// `/kits`: lists the kits.
+@command("kits", requires: "calcentials.kit")
+pub fn kits(ctx: GlobalCtx, src: Source) -> Text ! Text {
+    return try kits_line(ctx, src)
+}
+
+/// `/kitreset <name> [player]`: lets a player take a kit again at once. Another player takes
+/// calcentials.kitreset.others.
+@command("kitreset", requires: "calcentials.kitreset")
+pub fn kitreset(ctx: GlobalCtx, src: Source, name: String, target: Player?) ! Text {
+    let cfg = try Config.get(ctx)
+    let k = key(name)
+    if kit_items(cfg, k.copy()).is_empty() {
+        fail bad("No kit called {k}. Try /kits.")
+    }
+    let p = try subject(ctx, src, target, PermKitResetOthers.node())
+    try KitGive { to: p.raw, by: asker_of(src), kit: k, reset: true }.send(ctx, to_player(p), now_only())
 }
 
 /// `/showkit <name>`: lists what's in a kit.
@@ -2078,6 +3058,52 @@ pub fn showkit(ctx: GlobalCtx, name: String) -> Text ! Text {
     return Text.parse("<gold>Kit {k}: <white>{lines.join(", ")}")
 }
 
+// --- repair --------------------------------------------------------------------------------------
+
+/// `/repair [all]`: repairs everything you carry and wear. Calcite can't tell which item a player
+/// holds yet, so EssentialsX's `/repair hand` isn't here, and plain /repair repairs it all.
+@command("repair", requires: "calcentials.repair", aliases: "fix")
+pub fn repair(ctx: RegionCtx, src: Source, what: String = "all") -> Text ! Text {
+    let p = try me(src)
+    if key(what) != "all" {
+        fail bad(String("Calcite can't tell which item you hold yet. Use /repair all."))
+    }
+    let inv = try ctx.player_inventory(p)
+    let size = try ctx.inventory_size(inv)
+    let damage = String("minecraft:damage")
+    var n = 0
+    var slot: i32 = 0
+    while slot < size {
+        let s = u32.wrap(slot)
+        slot += 1
+        let bytes = try ctx.inventory_get(inv, s)
+        if bytes.is_empty() {
+            continue
+        }
+        var m = match compound(try from_bytes(bytes)) {
+            ok(c) => c,
+            err(_) => continue,
+        }
+        var comps = LinkedMap<String, Tag>()
+        if let parts = m.find(String("components")) {
+            comps = match compound(parts) {
+                ok(c) => c,
+                err(_) => continue,
+            }
+        }
+        if comps.remove(damage.copy()) == none {
+            continue
+        }
+        m.insert(String("components"), Tag.Compound(comps))
+        try ctx.inventory_set(inv, s, to_bytes(Tag.Compound(m)))
+        n += 1
+    }
+    if n == 0 {
+        return Text.parse(String("<gray>Nothing needed repairing."))
+    }
+    return good("Repaired {n} {if n == 1 { "item" } else { "items" }}.")
+}
+
 // --- information ---------------------------------------------------------------------------------
 
 /// `/top`: teleports you to the highest block above you.
@@ -2090,6 +3116,59 @@ pub fn top(ctx: RegionCtx, src: Source) -> Text ! Text {
     let y = try ctx.world_top_y(World { raw: here.world }, bx, bz, HEIGHTMAP_MOTION_BLOCKING)
     try ctx.player_teleport(p, Location { world: here.world, x: f64(bx) + 0.5, y: f64(y), z: f64(bz) + 0.5, yaw: here.yaw, pitch: here.pitch })
     return good(String("Up you go."))
+}
+
+/// What a block is to stand in or on: 0 unknown or out of the world, 1 air, 2 ground, 3 liquid or
+/// fire, which isn't safe to stand in or on.
+fn footing(name: String) -> i32 {
+    if is_air(name.copy()) {
+        return 1
+    }
+    if name.contains("water") or name.contains("lava") or name.contains("fire") or name.contains("magma") {
+        return 3
+    }
+    return 2
+}
+
+/// `/bottom`: teleports you to the lowest place you can stand below you.
+@command("bottom", requires: "calcentials.bottom")
+pub fn bottom(ctx: RegionCtx, src: Source) -> Text ! Text {
+    let p = try me(src)
+    let here = try ctx.player_location(p)
+    let world = World { raw: here.world }
+    let bx = i32.saturate(here.x.floor())
+    let bz = i32.saturate(here.z.floor())
+    let feet_now = i32.saturate(here.y.floor())
+    // Up the column from the bottom of the world, keeping the last three blocks: the ground, the
+    // feet and the head. Blocks below the world read as unknown.
+    var ground = 0
+    var feet = 0
+    var last_state = u32.MAX
+    var last_kind = 0
+    var y: i32 = -64
+    while y <= feet_now + 1 {
+        let head = match ctx.block_get(world, BlockPos { x: bx, y: y, z: bz }) {
+            ok(state) => {
+                if state != last_state {
+                    last_state = state
+                    last_kind = footing(try ctx.block_state_name(state))
+                }
+                last_kind
+            },
+            err(_) => 0,
+        }
+        if ground == 2 and feet == 1 and head == 1 {
+            if y - 1 >= feet_now {
+                fail bad(String("You're as low as you can go here."))
+            }
+            try ctx.player_teleport(p, Location { world: here.world, x: f64(bx) + 0.5, y: f64(y - 1), z: f64(bz) + 0.5, yaw: here.yaw, pitch: here.pitch })
+            return good(String("Down you go."))
+        }
+        ground = feet
+        feet = head
+        y += 1
+    }
+    fail bad(String("There's nowhere lower to stand here."))
 }
 
 /// Whether a block state is air, by its name, such as `minecraft:air` or `minecraft:cave_air`.
@@ -2175,8 +3254,8 @@ pub fn ping(ctx: RegionCtx, src: Source) -> Text ! Text {
 
 /// Whether a player by that name is online.
 fn is_online(ctx: GlobalCtx, name: String) -> bool {
-    return match ctx.player_by_name(name) {
-        ok(_) => true,
+    return match online_named_global(ctx, name) {
+        ok(p) => p != none,
         err(_) => false,
     }
 }
@@ -2291,16 +3370,19 @@ pub fn near(ctx: RegionCtx, src: Source, radius: i32 = 200) -> Text ! Text {
     return Text.parse("<gold>Nearby: <white>{names.join(", ")}")
 }
 
-/// `/getpos`: where you are.
+/// `/getpos [player]`: where you are, or another player with calcentials.getpos.others. The
+/// console can run it too.
 @command("getpos", requires: "calcentials.getpos", aliases: "coords,whereami")
-pub fn getpos(ctx: RegionCtx, src: Source) -> Text ! Text {
-    let p = try me(src)
-    let here = try ctx.player_location(p)
-    let world = try ctx.world_name(World { raw: here.world })
-    let x = i64.saturate(here.x.floor())
-    let y = i64.saturate(here.y.floor())
-    let z = i64.saturate(here.z.floor())
-    return Text.parse("<gold>You're at <white>{x}, {y}, {z}<gold> in <white>{world}<gold>.")
+pub fn getpos(ctx: GlobalCtx, src: Source, target: Player?) -> Text ! Text {
+    let p = try subject(ctx, src, target, PermGetposOthers.node())
+    for info in try ctx.server_players() {
+        if info.player == p.raw {
+            let at = Place { world: try ctx.world_name(World { raw: info.world }), x: info.x, y: info.y, z: info.z }
+            let who_is = if asker_of(src) == p.raw { String("You're") } else { "<white>{try ctx.player_name(p)}<gold> is" }
+            return Text.parse("<gold>{who_is} at {place_line(at)}<gold>.")
+        }
+    }
+    fail bad(String("They're offline."))
 }
 
 /// `/compass`: which way you're facing.
@@ -2659,15 +3741,16 @@ pub fn pay(ctx: GlobalCtx, src: Source, target: String, amount: String) -> Text 
     return good("Paid <white>{them.name} {money(cfg, cents)}<green>.")
 }
 
-/// `/paytoggle`: turns payments to you off, or back on.
+/// `/paytoggle [player] [on|off]`: turns payments to you off, or back on. Another player takes
+/// calcentials.paytoggle.others.
 @command("paytoggle", requires: "calcentials.pay")
-pub fn paytoggle(ctx: GlobalCtx, src: Source) -> Text ! Text {
-    let p = try me(src)
+pub fn paytoggle(ctx: GlobalCtx, src: Source, target: Player?, state: Switch?) -> Text ! Text {
+    let p = try subject(ctx, src, target, PermPaytoggleOthers.node())
     var mods = try Moderation.of(ctx)
-    let (list, off) = toggled(mods.no_pay.copy(), uuid_key(try ctx.player_uuid(p)))
+    let (list, off) = switched(mods.no_pay.copy(), uuid_key(try ctx.player_uuid(p)), off_list(state_of(state)))
     mods.no_pay = list
     try mods.put(ctx)
-    return good(if off { String("Payments to you are off.") } else { String("Payments to you are on.") })
+    return try told(ctx, src, p, if off { String("Payments off") } else { String("Payments on") })
 }
 
 /// `/baltop`: the ten richest players.
@@ -2678,14 +3761,7 @@ pub fn baltop(ctx: GlobalCtx) -> Text ! Text {
     if bank.accounts.is_empty() {
         return Text.parse(String("<gray>No one has any money yet."))
     }
-    var names = SortedMap<String, String>()
-    let dir = try Directory.of(ctx)
-    for (_, e) in dir.players {
-        names.insert(e.uuid.copy(), e.name.copy())
-    }
-    for info in try ctx.server_players() {
-        names.insert(info_key(info), info_name(info))
-    }
+    let names = try names_by_uuid(ctx)
     var rows = List<(i64, String)>()
     for (uuid, cents) in bank.accounts {
         rows.push((cents, if let n = names.find(uuid.copy()) { n.copy() } else { String("?") }))
@@ -3503,7 +4579,9 @@ pub fn on_join(ctx: RegionCtx, e: Event) ! AbiError {
     }
     var data = try EssData.of(ctx, p)
     try SeenJoin { player: p.raw, name: name.copy(), uuid: uuid.copy(), at: now, ess_import: data.ess_import }.send(ctx, To.Global, now_only())
-    try show_motd(ctx, p, cfg)
+    if not cfg.motd.is_empty() {
+        try tell(ctx, p, Text.parse(motd_lines(cfg, name.copy())))
+    }
     let box = try Mailboxes.of(ctx)
     if let items = box.boxes.find(uuid) {
         if not items.is_empty() {
@@ -3560,8 +4638,12 @@ fn welcome(ctx: RegionCtx, p: Player, cfg: Config, name: String, to_spawn: bool)
         let k = key(cfg.first_join_kit)
         let items = kit_items(cfg, k.copy())
         if not items.is_empty() {
-            match give_kit(ctx, p, items, k) {
-                ok => {},
+            match give_kit(ctx, p, items) {
+                ok(room) => {
+                    if not room {
+                        try tell(ctx, p, bad("You need {items.len()} free inventory slots for the {k} kit."))
+                    }
+                },
                 err(why) => try tell(ctx, p, why),
             }
         }

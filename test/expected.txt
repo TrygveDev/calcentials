@@ -1,10 +1,12 @@
 load -> 0
-commands registered: 83
-permissions registered: 59
+commands registered: 103
+permissions registered: 87
 event subscriptions: 8
 --- default config.toml ---
 # How many homes a player may set, unless they have calcentials.sethome.unlimited.
 max_homes = 3
+# Each warp also needs its own node, calcentials.warps.<name>, to use it and see it in /warps.
+warp_permissions = false
 # Seconds a player stands still before /home, /warp, /spawn, /back, /tpself, /tpa, /jump or
 # /tpr teleports them. 0 teleports at once. calcentials.teleport.bypass skips it.
 teleport_delay_seconds = 0
@@ -12,10 +14,16 @@ teleport_delay_seconds = 0
 teleport_cooldown_seconds = 0
 # Seconds a teleport request stays open.
 tpa_timeout_seconds = 120
-# How far from the middle of the world /tpr can send a player, in blocks.
+# How far from the middle of the world /tpr can send a player, in blocks, in worlds where
+# /settpr hasn't set a range.
 tpr_radius = 5000
 # Seconds before a player can use /tpr again.
 tpr_cooldown_seconds = 300
+# How fast /flyspeed 10 flies, from 0.2 to 1, as in EssentialsX, where 1 is the fastest the
+# game allows. calcentials.speed.bypass always gets 1.
+max_fly_speed = 0.8
+# How fast /walkspeed 10 walks, from 0.2 to 1, as with `max_fly_speed`.
+max_walk_speed = 0.8
 # Teleport players to the spawn the first time they join, if a spawn is set.
 spawn_on_first_join = true
 # Players respawn at the spawn, if one is set, instead of at their bed or the world spawn.
@@ -116,76 +124,331 @@ reply 1 <red>You have no open teleport request.
 text <red>No one to reply to.
 reply 1 <red>No one to reply to.
 == /god (player) -> 0
+message 1 1958463598 71 0
+== /god: message 1958463598 -> 0
 write 1 1 1 EssLive 189
 abilities 1 0.050 0.100
 text <green>God mode on.
-reply 0 <green>God mode on.
-== /god again (player) -> 0
+send 1 <green>God mode on.
+== /tgm alias (player) -> 0
+message 1 1958463598 71 0
+== /tgm: message 1958463598 -> 0
 write 1 1 1 EssLive 189
 abilities 0 0.050 0.100
 text <green>God mode off.
-reply 0 <green>God mode off.
+send 1 <green>God mode off.
 == /fly (player) -> 0
+message 1 1958463598 71 0
+== /fly: message 1958463598 -> 0
 abilities 4 0.050 0.100
-text <green>You can fly now.
-reply 0 <green>You can fly now.
+text <green>Flying on.
+send 1 <green>Flying on.
 == /speed 10 (player) -> 0
+check calcentials.speed.bypass
+message 1 1958463598 73 0
+== /speed 10: message 1958463598 -> 0
 abilities 4 0.050 0.500
 text <green>Walking speed set to <white>10<green>.
-reply 0 <green>Walking speed set to <white>10<green>.
-== /fly again (player) -> 0
+send 1 <green>Walking speed set to <white>10<green>.
+== /fly Steve off (player) -> 0
+message 1 1958463598 71 0
+== /fly Steve off: message 1958463598 -> 0
 abilities 0 0.050 0.500
 text <green>Flying off.
-reply 0 <green>Flying off.
+send 1 <green>Flying off.
 == /speed 0.5 (player) -> 0
+check calcentials.speed.bypass
+message 1 1958463598 74 0
+== /speed 0.5: message 1958463598 -> 0
 abilities 0 0.050 0.050
 text <green>Walking speed set to <white>0.5<green>.
-reply 0 <green>Walking speed set to <white>0.5<green>.
+send 1 <green>Walking speed set to <white>0.5<green>.
 == /speed fast (player) -> 0
 text <red>Give a speed from 0 to 10.
 reply 1 <red>Give a speed from 0 to 10.
+== /fly Alex on (player) -> 0
+check calcentials.fly.others
+message 1 1958463598 71 0
+== /fly Alex on: message 1958463598 -> 0
+abilities 4 0.050 0.050
+text <green>Flying on.
+send 2 <green>Flying on.
+message 1 1073477479 66 0
+== /fly Alex on: message 1073477479 -> 0
+text <green>Flying on for <white>Alex<green>.
+send 1 <green>Flying on for <white>Alex<green>.
+== /god Alex (console) -> 0
+message 1 1958463598 71 0
+== /god Alex: message 1958463598 -> 0
+write 1 2 1 EssLive 189
+abilities 5 0.050 0.050
+text <green>God mode on.
+send 2 <green>God mode on.
+log 2 God mode on for Alex.
+== /flyspeed 10 Alex (console) -> 0
+message 1 1958463598 73 0
+== /flyspeed 10 Alex: message 1958463598 -> 0
+abilities 5 0.500 0.050
+text <green>Flying speed set to <white>10<green>.
+send 2 <green>Flying speed set to <white>10<green>.
+log 2 Flying speed set to 10 for Alex.
+== /walkspeed 2 (player) -> 0
+check calcentials.speed.bypass
+message 1 1958463598 72 0
+== /walkspeed 2: message 1958463598 -> 0
+abilities 5 0.500 0.144
+text <green>Walking speed set to <white>2<green>.
+send 1 <green>Walking speed set to <white>2<green>.
+== /fly (console, no target) -> 0
+text <red>Name a player when you run this from the console.
+reply 1 <red>Name a player when you run this from the console.
+== /fly Steve (Alex, without .others) -> 0
+check calcentials.fly.others
+text <red>You can only do that to yourself.
+reply 1 <red>You can only do that to yourself.
+== /fly Alex maybe (player) -> 0
+text Use on or off.
+reply 1 Use on or off.
 == /afk (player) -> 0
+check calcentials.afk.others
+message 1 1588466250 41 0
+== /afk: message 1588466250 -> 0
 write 1 1 1 EssLive 189
 text <gray>* Steve is now AFK
 broadcast <gray>* Steve is now AFK
 message 0 1810739809 38 0
+== /afk: message 1810739809 -> 0
+write 0 0 1 Idle 116
+== /afk Alex brb (player) -> 0
+check calcentials.afk.others
+by_name Alex
+message 1 1588466250 44 0
+== /afk Alex brb: message 1588466250 -> 0
+write 1 2 1 EssLive 189
+text <gray>* Alex is now AFK: brb
+broadcast <gray>* Alex is now AFK: brb
+message 0 1810739809 38 0
+== /afk Alex brb: message 1810739809 -> 0
+write 0 0 1 Idle 199
+== /kit (player) -> 0
+text <gold>Kits: <white>starter
+reply 0 <gold>Kits: <white>starter
+== /kit starter (player) -> 0
+message 1 1704780639 52 0
+== /kit starter: message 1704780639 -> 0
+text <red>Calcite can't make the kit's minecraft:stone_sword (unsupported).
+send 1 <red>Calcite can't make the kit's minecraft:stone_sword (unsupported).
+== /kit starter again (player) -> 0
+message 1 1704780639 52 0
+== /kit starter again: message 1704780639 -> 0
+text <red>Calcite can't make the kit's minecraft:stone_sword (unsupported).
+send 1 <red>Calcite can't make the kit's minecraft:stone_sword (unsupported).
+== /kitreset starter (player) -> 0
+message 1 1704780639 52 0
+== /kitreset starter: message 1704780639 -> 0
+write 1 1 0 EssData 126
+text <green>You can take the <white>starter<green> kit again.
+send 1 <green>You can take the <white>starter<green> kit again.
+== /kit nope (player) -> 0
+text <red>No kit called nope. Try /kits.
+reply 1 <red>No kit called nope. Try /kits.
+== /heal (console, no target) -> 0
+text <red>Name a player when you run this from the console.
+reply 1 <red>Name a player when you run this from the console.
+== /heal Steve (console) -> 0
+console effect clear Steve
+console effect give Steve minecraft:instant_health 1 10 true
+console effect give Steve minecraft:saturation 1 10 true
+message 1 1073477479 52 0
+text <green>Healed <white>Steve<green>.
+reply 0 <green>Healed <white>Steve<green>.
+== /heal Steve: message 1073477479 -> 0
+text <green>You've been healed.
+send 1 <green>You've been healed.
+== /feed Steve (Alex, without .others) -> 0
+check calcentials.feed.others
+text <red>You can only do that to yourself.
+reply 1 <red>You can only do that to yourself.
+== /sethome (player) -> 0
+write 1 1 0 EssData 222
+text <green>Home <white>home<green> set.
+reply 0 <green>Home <white>home<green> set.
+== /home Alex:base with none (player) -> 0
+by_name Alex
+check calcentials.home.others
+message 1 1657958929 163 0
+== /home Alex:base: message 1657958929 -> 0
+message 1 1073477479 49 0
+== /home Alex:base: message 1073477479 -> 0
+text <red>Alex has no homes.
+send 1 <red>Alex has no homes.
+== /sethome Alex:base (player) -> 0
+by_name Alex
+check calcentials.sethome.others
+message 1 1657958929 163 0
+== /sethome Alex:base: message 1657958929 -> 0
+write 1 2 0 EssData 222
+message 1 1073477479 66 0
+== /sethome Alex:base: message 1073477479 -> 0
+text <green>Home <white>Alex:base<green> set.
+send 1 <green>Home <white>Alex:base<green> set.
+== /renamehome Alex:base camp (player) -> 0
+by_name Alex
+check calcentials.sethome.others
+message 1 1657958929 167 0
+== /renamehome Alex:base camp: message 1657958929 -> 0
+write 1 2 0 EssData 222
+message 1 1073477479 88 0
+== /renamehome Alex:base camp: message 1073477479 -> 0
+text <green>Home <white>Alex:base<green> is now <white>camp<green>.
+send 1 <green>Home <white>Alex:base<green> is now <white>camp<green>.
+== /homes Alex (player) -> 0
+by_name Alex
+check calcentials.home.others
+message 1 1657958929 159 0
+== /homes Alex: message 1657958929 -> 0
+message 1 1073477479 61 0
+== /homes Alex: message 1073477479 -> 0
+text <gold>Alex's homes (1): <white>camp
+send 1 <gold>Alex's homes (1): <white>camp
+== /home Alex:camp (player) -> 0
+by_name alex
+check calcentials.home.others
+message 1 1657958929 163 0
+== /home Alex:camp: message 1657958929 -> 0
+message 1 1713307614 188 0
+== /home Alex:camp: message 1713307614 -> 0
+teleport 1 10.50 64.00 -20.50
+write 1 1 1 EssLive 189
+text <green>Teleporting to <white>Alex:camp<green>.
+send 1 <green>Teleporting to <white>Alex:camp<green>.
+== /delhome Alex:camp (player) -> 0
+by_name Alex
+check calcentials.delhome.others
+message 1 1657958929 163 0
+== /delhome Alex:camp: message 1657958929 -> 0
+write 1 2 0 EssData 126
+message 1 1073477479 70 0
+== /delhome Alex:camp: message 1073477479 -> 0
+text <green>Home <white>Alex:camp<green> deleted.
+send 1 <green>Home <white>Alex:camp<green> deleted.
+== /home Steve:home (Alex, without .others) -> 0
+by_name Steve
+check calcentials.home.others
+text <red>You can only use your own homes.
+reply 1 <red>You can only use your own homes.
+== /home Nobody:x (player) -> 0
+by_name Nobody
+text <red>Nobody has to be online for that.
+reply 1 <red>Nobody has to be online for that.
+== /spawn with none (player) -> 0
+text <red>No spawn is set. An admin can set one with /setspawn.
+reply 1 <red>No spawn is set. An admin can set one with /setspawn.
+== /setspawn (player) -> 0
+write 0 0 0 ServerData 173
+text <green>Spawn set.
+reply 0 <green>Spawn set.
+== /spawn Alex (console) -> 0
+message 1 1713307614 175 0
+== /spawn Alex: message 1713307614 -> 0
+teleport 2 10.50 64.00 -20.50
+text <green>Teleporting to spawn.
+send 2 <green>Teleporting to spawn.
+log 2 Sent Alex to spawn.
+== /spawn (player) -> 0
+message 1 1713307614 175 0
+== /spawn: message 1713307614 -> 0
+teleport 1 10.50 64.00 -20.50
+write 1 1 1 EssLive 189
+text <green>Teleporting to spawn.
+send 1 <green>Teleporting to spawn.
+== /back Alex (player) -> 0
+check calcentials.back.others
+message 1 1713307614 175 0
+== /back Alex: message 1713307614 -> 0
+message 1 1073477479 62 0
+== /back Alex: message 1073477479 -> 0
+text <red>Alex has nowhere to go back to.
+send 1 <red>Alex has nowhere to go back to.
+== /setwarp hub (player) -> 0
+write 0 0 0 ServerData 268
+text <green>Warp <white>hub<green> set.
+reply 0 <green>Warp <white>hub<green> set.
+== /warp (player) -> 0
+text <gold>Warps (1): <white>hub
+reply 0 <gold>Warps (1): <white>hub
+== /warp hub Alex (player) -> 0
+check calcentials.warp.others
+message 1 1713307614 200 0
+== /warp hub Alex: message 1713307614 -> 0
+teleport 2 10.50 64.00 -20.50
+text <green>Warping to <white>hub<green>.
+send 2 <green>Warping to <white>hub<green>.
+message 1 1073477479 83 0
+== /warp hub Alex: message 1073477479 -> 0
+text <green>Sent <white>Alex<green> to warp <white>hub<green>.
+send 1 <green>Sent <white>Alex<green> to warp <white>hub<green>.
+== /warpinfo hub (console) -> 0
+text <gold>Warp <white>hub<gold> is at <white>10, 64, -21<gold> in <white>minecraft:overworld<gold>.
+reply 0 <gold>Warp <white>hub<gold> is at <white>10, 64, -21<gold> in <white>minecraft:overworld<gold>.
+== /warp hub with warp_permissions (Alex) -> 0
+check calcentials.warps.hub
+message 1 1713307614 200 0
+== /delwarp hub (player) -> 0
+write 0 0 0 ServerData 173
+text <green>Warp <white>hub<green> deleted.
+reply 0 <green>Warp <white>hub<green> deleted.
+== /tptoggle Alex off (console) -> 0
+message 1 1958463598 71 0
+== /tptoggle Alex off: message 1713307614 -> 0
+teleport 2 10.50 64.00 -20.50
+write 1 2 1 EssLive 189
+text <green>Warping to <white>hub<green>.
+send 2 <green>Warping to <white>hub<green>.
+== /tptoggle Alex off: message 1958463598 -> 0
+write 1 2 0 EssData 126
+text <green>Teleport requests off.
+send 2 <green>Teleport requests off.
+log 2 Teleport requests off for Alex.
+== /tpauto (player) -> 0
+message 1 1958463598 71 0
+== /tpauto: message 1958463598 -> 0
+write 1 1 0 EssData 222
+text <green>Teleport auto-accept on.
+send 1 <green>Teleport auto-accept on.
+== /tpauto off (player) -> 0
+message 1 1958463598 71 0
+== /tpauto off: message 1958463598 -> 0
+write 1 1 0 EssData 222
+text <green>Teleport auto-accept off.
+send 1 <green>Teleport auto-accept off.
 == /msg Alex hi (vanilla) -> 0
 by_name Alex
 write 1 1 1 EssLive 189
 message 1 2053955614 30 0
-text <dark_gray>[Spy] <gray>Steve → Alex: hi there
-broadcast <dark_gray>[Spy] <gray>Steve → Alex: hi there
 == /r after /msg (player) -> 0
 message 1 1012987214 69 0
-text <dark_gray>[Spy] <gray>Steve → Alex: hello again
-broadcast <dark_gray>[Spy] <gray>Steve → Alex: hello again
 text <gray><italic>You whisper to Alex: hello again
 reply 0 <gray><italic>You whisper to Alex: hello again
 == /tell Nobody hi (offline) -> 0
 by_name Nobody
 == /gamemode creative (ignored) -> 0
-== /heal (console, no target) -> 0
-text <red>Name a player when you run this from the console.
-reply 1 <red>Name a player when you run this from the console.
-== /heal Steve (console) -> 0
-console effect give Steve minecraft:instant_health 1 10 true
-console effect clear Steve minecraft:poison
-console effect clear Steve minecraft:wither
-text <green>Healed <white>Steve<green>.
-reply 0 <green>Healed <white>Steve<green>.
 == /bc (console) -> 0
 text <dark_red>[<red>Broadcast<dark_red>] <white><gold>Restart in 5 minutes
 broadcast <dark_red>[<red>Broadcast<dark_red>] <white><gold>Restart in 5 minutes
-== /kit starter (player) -> 0
-text the server refused it (unsupported)
-reply 1 the server refused it (unsupported)
-== /kit nope (player) -> 0
-text <red>No kit called nope. Try /kits.
-reply 1 <red>No kit called nope. Try /kits.
-== /sethome (player) -> 0
-write 1 1 0 EssData 222
-text <green>Home <white>home<green> set.
-reply 0 <green>Home <white>home<green> set.
+== /bcw the_nether (console) -> 0
+message 1 1073477479 81 0
+message 1 1073477479 81 0
+text <gray>Sent to 2 in minecraft:overworld.
+reply 0 <gray>Sent to 2 in minecraft:overworld.
+== /broadcastworld (player) -> 0
+message 1 1073477479 85 0
+message 1 1073477479 85 0
+text <gray>Sent to 2 in minecraft:overworld.
+reply 0 <gray>Sent to 2 in minecraft:overworld.
+== /broadcastworld (console, no world) -> 0
+text <red>Name a world when you run this from the console.
+reply 1 <red>Name a world when you run this from the console.
 == /tpself (console) -> 0
 text <red>Only players can do that.
 reply 1 <red>Only players can do that.
@@ -202,6 +465,32 @@ reply 1 <red>Wait 5s before you teleport again.
 == /getpos (player) -> 0
 text <gold>You're at <white>10, 64, -21<gold> in <white>minecraft:overworld<gold>.
 reply 0 <gold>You're at <white>10, 64, -21<gold> in <white>minecraft:overworld<gold>.
+== /getpos Alex (console) -> 0
+text <gold><white>Alex<gold> is at <white>30, 64, -21<gold> in <white>minecraft:overworld<gold>.
+reply 0 <gold><white>Alex<gold> is at <white>30, 64, -21<gold> in <white>minecraft:overworld<gold>.
+== /motd (console) -> 0
+text <gold>Welcome, <yellow>Console<gold>!
+<gray>Try <white>/spawn<gray>, <white>/sethome<gray> and <white>/tpa<gray>.
+reply 0 <gold>Welcome, <yellow>Console<gold>!
+<gray>Try <white>/spawn<gray>, <white>/sethome<gray> and <white>/tpa<gray>.
+== /bottom (player) -> 0
+teleport 1 10.50 -59.00 -20.50
+text <green>Down you go.
+reply 0 <green>Down you go.
+== /tpoffline Alex (player) -> 0
+text <red>No player called Alex has been here.
+reply 1 <red>No player called Alex has been here.
+== /settpr center (player) -> 0
+write 0 0 0 ServerData 240
+text <green>/tpr now sends players around <white>10, -21<green>.
+reply 0 <green>/tpr now sends players around <white>10, -21<green>.
+== /settpr maxrange 100 (player) -> 0
+write 0 0 0 ServerData 240
+text <green>/tpr now sends players at most <white>100<green> blocks away.
+reply 0 <green>/tpr now sends players at most <white>100<green> blocks away.
+== /settpr minrange (player) -> 0
+text <red>Give a distance in blocks.
+reply 1 <red>Give a distance in blocks.
 == /compass (player) -> 0
 text <gold>You're facing <white>north-west<gold>.
 reply 0 <gold>You're facing <white>north-west<gold>.
@@ -266,9 +555,14 @@ by_name Alex
 text <white>Alex<gold>'s balance: <white>$5.50
 reply 0 <white>Alex<gold>'s balance: <white>$5.50
 == /paytoggle (player) -> 0
-write 0 0 0 Moderation 95
-text <green>Payments to you are off.
-reply 0 <green>Payments to you are off.
+write 0 0 0 Moderation 108
+text <green>Payments off.
+reply 0 <green>Payments off.
+== /paytoggle Steve on (console) -> 0
+write 0 0 0 Moderation 103
+message 1 1073477479 45 0
+text <green>Payments on for <white>Steve<green>.
+reply 0 <green>Payments on for <white>Steve<green>.
 == /worth diamond (player) -> 0
 text <white>diamond<gold> is worth <white>$100.00<gold> each.
 reply 0 <white>diamond<gold> is worth <white>$100.00<gold> each.
@@ -308,6 +602,16 @@ write 0 0 0 Bank 64
 == /worth after selling (player) -> 0
 text <gold>Your inventory sells for <white>$153.20<gold>: <white>1 diamond, 64 dirt, 10 iron_ingot
 reply 0 <gold>Your inventory sells for <white>$153.20<gold>: <white>1 diamond, 64 dirt, 10 iron_ingot
+== /repair hand (player) -> 0
+text <red>Calcite can't tell which item you hold yet. Use /repair all.
+reply 1 <red>Calcite can't tell which item you hold yet. Use /repair all.
+== /repair (player) -> 0
+inventory_set 7 57
+text <green>Repaired 1 item.
+reply 0 <green>Repaired 1 item.
+== /repair again (player) -> 0
+text <gray>Nothing needed repairing.
+reply 0 <gray>Nothing needed repairing.
 == /sell all (player) -> 0
 inventory_set 1 0
 inventory_set 2 0
@@ -342,17 +646,47 @@ text <red>You have no letter 3.
 reply 1 <red>You have no letter 3.
 == /ignore Alex (player) -> 0
 by_name Alex
-write 0 0 0 Moderation 111
+write 0 0 0 Moderation 119
 text <green>You're ignoring <white>Alex<green>.
 reply 0 <green>You're ignoring <white>Alex<green>.
 == /ignore Steve (player) -> 0
 by_name Steve
 text <red>You can't ignore yourself.
 reply 1 <red>You can't ignore yourself.
+== /ignore (player) -> 0
+text <gold>Ignoring (1): <white>Alex
+reply 0 <gold>Ignoring (1): <white>Alex
 == /msgtoggle (player) -> 0
-write 0 0 0 Moderation 116
-text <green>Private messages are off.
-reply 0 <green>Private messages are off.
+write 0 0 0 Moderation 124
+text <green>Private messages off.
+reply 0 <green>Private messages off.
+== /msgtoggle Alex off (console) -> 0
+write 0 0 0 Moderation 129
+message 1 1073477479 54 0
+text <green>Private messages off for <white>Alex<green>.
+reply 0 <green>Private messages off for <white>Alex<green>.
+== /socialspy (player) -> 0
+write 0 0 0 Moderation 134
+text <green>Social spy on.
+reply 0 <green>Social spy on.
+== /socialspy Steve (Alex, without .others) -> 0
+check calcentials.socialspy.others
+text <red>You can only do that to yourself.
+reply 1 <red>You can only do that to yourself.
+== /socialspy (Alex) -> 0
+write 0 0 0 Moderation 139
+text <green>Social spy on.
+reply 0 <green>Social spy on.
+== /msg Newbie with spies -> 0
+by_name Newbie
+write 1 1 1 EssLive 189
+message 1 2053955614 30 0
+message 1 1073477479 71 0
+== /mail clearall (player) -> 0
+check calcentials.mail.clearall
+write 0 0 0 Mailboxes 33
+text <green>Everyone's mail cleared.
+reply 0 <green>Everyone's mail cleared.
 == /helpop (player) -> 0
 text <dark_red>[HelpOp] <red>Steve: <white>someone is griefing
 broadcast <dark_red>[HelpOp] <red>Steve: <white>someone is griefing
@@ -360,7 +694,7 @@ text <green>Sent to the staff.
 reply 0 <green>Sent to the staff.
 == /mute Steve 10m spam (console) -> 0
 by_name Steve
-write 0 0 0 Moderation 154
+write 0 0 0 Moderation 177
 message 1 1073477479 62 0
 text <green>Muted <white>Steve<green> for 10m.
 reply 0 <green>Muted <white>Steve<green> for 10m.
@@ -374,20 +708,20 @@ text <red>You're muted for 10m: spam.
 reply 1 <red>You're muted for 10m: spam.
 == /unmute Steve (console) -> 0
 by_name Steve
-write 0 0 0 Moderation 116
+write 0 0 0 Moderation 139
 message 1 1073477479 52 0
 text <green>Unmuted <white>Steve<green>.
 reply 0 <green>Unmuted <white>Steve<green>.
 == /mute Alex rude words (console) -> 0
 by_name Alex
-write 0 0 0 Moderation 160
+write 0 0 0 Moderation 183
 message 1 1073477479 74 0
 text <green>Muted <white>Alex<green> until unmuted.
 reply 0 <green>Muted <white>Alex<green> until unmuted.
 == /tempban Alex 1d griefing (console) -> 0
 by_name Alex
 console ban Alex griefing
-write 0 0 0 Moderation 175
+write 0 0 0 Moderation 198
 text <green>Banned <white>Alex<green> for 1d.
 reply 0 <green>Banned <white>Alex<green> for 1d.
 == /tempban Alex soon (console) -> 0
@@ -413,7 +747,7 @@ reply 0 <green>Kicked <white>1<green> player.
 text <gray>No jails yet. Set one with /setjail.
 reply 0 <gray>No jails yet. Set one with /setjail.
 == /setjail Cell (player) -> 0
-write 0 0 0 ServerData 159
+write 0 0 0 ServerData 336
 text <green>Jail <white>cell<green> set.
 reply 0 <green>Jail <white>cell<green> set.
 == /jails (console) -> 0
@@ -427,7 +761,7 @@ reply 1 <red>No jail called nowhere. Try /jails.
 == /jail Steve cell 10m swearing (console) -> 0
 by_name Steve
 check calcentials.jail.exempt
-write 0 0 0 Moderation 326
+write 0 0 0 Moderation 349
 message 1 992135692 161 0
 text <green>Jailed <white>Steve<green> in <white>cell<green> for 10m.
 reply 0 <green>Jailed <white>Steve<green> in <white>cell<green> for 10m.
@@ -442,9 +776,9 @@ text <red>You can't use /spawn in jail.
 send 1 <red>You can't use /spawn in jail.
 == /minecraft:msg Alex while jailed -> 0
 by_name Alex
-message 1 2053955614 30 0
-text <dark_gray>[Spy] <gray>Steve → Alex: psst
-broadcast <dark_gray>[Spy] <gray>Steve → Alex: psst
+cancel 1
+text <red>Alex isn't taking private messages.
+send 1 <red>Alex isn't taking private messages.
 == player_teleport out of jail -> 0
 cancel 1
 text <red>You can't leave jail.
@@ -468,7 +802,7 @@ reply 0 <gold>Whois <white>Steve
 <gold>Jailed: <white>in cell for 10m: swearing
 == /unjail Steve (console) -> 0
 by_name Steve
-write 0 0 0 Moderation 175
+write 0 0 0 Moderation 198
 message 1 1784846100 15 0
 text <green>Released <white>Steve<green>.
 reply 0 <green>Released <white>Steve<green>.
@@ -485,12 +819,12 @@ reply 1 <red>Steve isn't jailed.
 == /jail Alex cell 5m (console) -> 0
 by_name Alex
 check calcentials.jail.exempt
-write 0 0 0 Moderation 318
+write 0 0 0 Moderation 341
 message 1 992135692 150 0
 text <green>Jailed <white>Alex<green> in <white>cell<green> for 5m.
 reply 0 <green>Jailed <white>Alex<green> in <white>cell<green> for 5m.
 == /deljail cell (player) -> 0
-write 0 0 0 ServerData 63
+write 0 0 0 ServerData 240
 text <green>Jail <white>cell<green> deleted.
 reply 0 <green>Jail <white>cell<green> deleted.
 == /deljail cell again (player) -> 0
@@ -514,14 +848,11 @@ message 1 588759411 49 0
 text <green>Request cancelled.
 reply 0 <green>Request cancelled.
 == /tptoggle (player) -> 0
-write 1 1 0 EssData 318
-text <green>Teleport requests are off.
-reply 0 <green>Teleport requests are off.
+message 1 1958463598 71 0
 == /afk brb (player) -> 0
-write 1 1 1 EssLive 189
-text <gray>* Steve is no longer AFK.
-broadcast <gray>* Steve is no longer AFK.
-message 0 1810739809 38 0
+check calcentials.afk.others
+by_name brb
+message 1 1588466250 44 0
 == /suicide (player) -> 0
 console kill Steve
 == /lightning Alex (console) -> 0
@@ -529,9 +860,13 @@ console execute at Alex run summon minecraft:lightning_bolt ~ ~ ~
 text <green>Struck <white>Alex<green>.
 reply 0 <green>Struck <white>Alex<green>.
 == player_chat (vanilla format) -> 0
+write 1 1 1 EssLive 189
+text <gray>* Steve is no longer AFK.
+broadcast <gray>* Steve is no longer AFK.
+message 0 1810739809 38 0
 == /ignore Steve (Alex) -> 0
 by_name Steve
-write 0 0 0 Moderation 334
+write 0 0 0 Moderation 357
 text <green>You're ignoring <white>Steve<green>.
 reply 0 <green>You're ignoring <white>Steve<green>.
 == player_chat (chat_format) -> 0
@@ -540,20 +875,21 @@ message 1 1073477479 81 0
 == player_join (first time) -> 0
 message 0 2117415469 79 0
 text <gold>Welcome, <yellow>Steve<gold>!
+<gray>Try <white>/spawn<gray>, <white>/sethome<gray> and <white>/tpa<gray>.
 send 1 <gold>Welcome, <yellow>Steve<gold>!
-text <gray>Try <white>/spawn<gray>, <white>/sethome<gray> and <white>/tpa<gray>.
-send 1 <gray>Try <white>/spawn<gray>, <white>/sethome<gray> and <white>/tpa<gray>.
+<gray>Try <white>/spawn<gray>, <white>/sethome<gray> and <white>/tpa<gray>.
 write 1 1 0 EssData 318
 text <light_purple>Welcome <white>Steve<light_purple> to the server!
 broadcast <light_purple>Welcome <white>Steve<light_purple> to the server!
-text the server refused it (unsupported)
-send 1 the server refused it (unsupported)
+teleport 1 10.50 64.00 -20.50
+text <red>Calcite can't make the kit's minecraft:stone_sword (unsupported).
+send 1 <red>Calcite can't make the kit's minecraft:stone_sword (unsupported).
 == player_quit -> 0
 message 0 966894330 126 0
 == heartbeat -> 0
 write 0 0 1 Idle 199
 message 1 1784846100 15 0
-write 0 0 0 Moderation 191
+write 0 0 0 Moderation 214
 == /calcentials import essentials (console) -> 0
 async_file 4 essentials/userdata
 write 0 0 1 EssImport 128
@@ -568,13 +904,13 @@ async_file 4 essentials/warps
 write 0 0 1 EssImport 128
 == import: file result -> 0
 async_result 2
-write 0 0 0 ServerData 63
+write 0 0 0 ServerData 240
 log 2 EssentialsX import started. Player files: 2. Warp files: 2. Each player gets their homes when they're next online.
 async_file 0 essentials/warps/spawn_hub.yml
 write 0 0 1 EssImport 267
 == import: file result -> 0
 async_result 3
-write 0 0 0 ServerData 162
+write 0 0 0 ServerData 339
 async_file 0 essentials/warps/broken.yml
 write 0 0 1 EssImport 246
 == import: file result -> 0
@@ -604,8 +940,9 @@ remove 0 1 EssImport
 write 1 2 0 EssData 126
 text <light_purple>Welcome <white>Alex<light_purple> to the server!
 broadcast <light_purple>Welcome <white>Alex<light_purple> to the server!
-text the server refused it (unsupported)
-send 2 the server refused it (unsupported)
+teleport 2 10.50 64.00 -20.50
+text <red>Calcite can't make the kit's minecraft:stone_sword (unsupported).
+send 2 <red>Calcite can't make the kit's minecraft:stone_sword (unsupported).
 == /homes after the import (player) -> 0
 text <gold>Homes (3): <white>farm, home, mine
 reply 0 <gold>Homes (3): <white>farm, home, mine
@@ -620,24 +957,26 @@ write 1 1 1 EssLive 189
 text <green>Teleporting to <white>mine<green>.
 reply 0 <green>Teleporting to <white>mine<green>.
 == /warp spawn_hub after the import (player) -> 0
+message 1 1713307614 210 0
+== /warp spawn_hub: message 1713307614 -> 0
 teleport 1 100.00 65.50 -100.00
 write 1 1 1 EssLive 189
 text <green>Warping to <white>spawn_hub<green>.
-reply 0 <green>Warping to <white>spawn_hub<green>.
+send 1 <green>Warping to <white>spawn_hub<green>.
 == player_join (Steve, imported) -> 0
 message 0 2117415469 79 0
 text <gold>Welcome, <yellow>Steve<gold>!
+<gray>Try <white>/spawn<gray>, <white>/sethome<gray> and <white>/tpa<gray>.
 send 1 <gold>Welcome, <yellow>Steve<gold>!
-text <gray>Try <white>/spawn<gray>, <white>/sethome<gray> and <white>/tpa<gray>.
-send 1 <gray>Try <white>/spawn<gray>, <white>/sethome<gray> and <white>/tpa<gray>.
+<gray>Try <white>/spawn<gray>, <white>/sethome<gray> and <white>/tpa<gray>.
 == Steve's join: message 2117415469 -> 0
 write 0 0 0 Directory 143
 == player_join (Newbie, first time) -> 0
 message 0 2117415469 80 0
 text <gold>Welcome, <yellow>Newbie<gold>!
+<gray>Try <white>/spawn<gray>, <white>/sethome<gray> and <white>/tpa<gray>.
 send 3 <gold>Welcome, <yellow>Newbie<gold>!
-text <gray>Try <white>/spawn<gray>, <white>/sethome<gray> and <white>/tpa<gray>.
-send 3 <gray>Try <white>/spawn<gray>, <white>/sethome<gray> and <white>/tpa<gray>.
+<gray>Try <white>/spawn<gray>, <white>/sethome<gray> and <white>/tpa<gray>.
 == Newbie's join: message 2117415469 -> 0
 write 0 0 0 Directory 253
 async_file 0 essentials/userdata/00000000-0000-0003-0000-000000000003.yml
@@ -651,5 +990,6 @@ remove 0 1 EssImport
 write 1 3 0 EssData 126
 text <light_purple>Welcome <white>Newbie<light_purple> to the server!
 broadcast <light_purple>Welcome <white>Newbie<light_purple> to the server!
-text the server refused it (unsupported)
-send 3 the server refused it (unsupported)
+teleport 3 10.50 64.00 -20.50
+text <red>Calcite can't make the kit's minecraft:stone_sword (unsupported).
+send 3 <red>Calcite can't make the kit's minecraft:stone_sword (unsupported).

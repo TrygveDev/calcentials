@@ -5,6 +5,7 @@
 #include "calcite_v1.h"
 #include <stdarg.h>
 #include <stdio.h>
+#include <ctype.h>
 #include <string.h>
 
 static CalciteHostV1 table;
@@ -179,20 +180,32 @@ static int32_t h_server_players(void* h, uint64_t ctx, uint8_t* out, size_t cap)
     ps[1].x = 30.5; ps[1].y = 64.0; ps[1].z = -20.5; ps[1].ping_ms = 7; ps[1].name_len = 4; memcpy(ps[1].name, "Alex", 4);
     return give((const uint8_t*)ps, sizeof ps, out, cap);
 }
-/* Let the test jail players and apply teleport cooldowns. */
+/* Everyone has every node but calcentials.jail.exempt and calcentials.teleport.bypass, so the test
+   can jail players and apply teleport cooldowns, and Alex has no `.others` node, so he can only use
+   commands on himself. */
 static int32_t h_permission_check(void* h, uint64_t ctx, uint64_t p, const uint8_t* n, size_t len) {
     note("check %.*s", (int)len, n);
     static const char bypass[] = "calcentials.teleport.bypass";
     if (len == sizeof bypass - 1 && memcmp(n, bypass, len) == 0) { return 0; }
+    if ((p & 0xffull) == 2 && len > 7 && memcmp(n + len - 7, ".others", 7) == 0) { return 0; }
     return !(len == 23 && memcmp(n, "calcentials.jail.exempt", 23) == 0);
 }
 static int64_t now_ms = 1000000;
 static int32_t h_now(void* h, uint64_t ctx, int64_t* out) { *out = now_ms; return 0; }
 static int32_t h_broadcast(void* h, uint64_t ctx, const uint8_t* t, size_t n, const uint8_t* perm, size_t pl) { note("broadcast %.*s", (int)n, t); return 0; }
+/* Names match in any case, as in Calcite. */
+static int same_name(const uint8_t* n, size_t len, const char* name) {
+    if (len != strlen(name)) { return 0; }
+    for (size_t i = 0; i < len; i++) {
+        if (tolower(n[i]) != tolower((unsigned char)name[i])) { return 0; }
+    }
+    return 1;
+}
 static int32_t h_by_name(void* h, uint64_t ctx, const uint8_t* n, size_t len, uint64_t* out) {
     note("by_name %.*s", (int)len, n);
-    if (len == 4 && memcmp(n, "Alex", 4) == 0) { *out = 0x0100000100000002ull; return 0; }
-    if (len == 5 && memcmp(n, "Steve", 5) == 0) { *out = 0x0100000100000001ull; return 0; }
+    if (same_name(n, len, "Alex")) { *out = 0x0100000100000002ull; return 0; }
+    if (same_name(n, len, "Steve")) { *out = 0x0100000100000001ull; return 0; }
+    if (same_name(n, len, "Newbie")) { *out = 0x0100000100000003ull; return 0; }
     return -9;
 }
 static int32_t h_online(void* h, uint64_t ctx, uint64_t p) { return 1; }
@@ -217,12 +230,13 @@ static int32_t h_teleport(void* h, uint64_t ctx, uint64_t p, const uint8_t* to, 
     return 0;
 }
 static int32_t h_set_field(void* h, uint64_t ctx, const uint8_t* f, size_t fl, const uint8_t* v, size_t vl) { note("set_field %.*s %zu", (int)fl, f, vl); return 0; }
-/* The world is air but for a wall of stone (state 1) at x <= 0, up to y 70. */
+/* The world is air but for a wall of stone (state 1) at x <= 0, up to y 70, and a floor of stone
+   at the bottom, up to y -60. */
 static int32_t h_block_get(void* h, uint64_t ctx, uint64_t w, const uint8_t* pos, size_t n, uint32_t* out) {
     CalciteV1BlockPos b;
     if (n != sizeof b) { return -4; }
     memcpy(&b, pos, sizeof b);
-    *out = b.x <= 0 && b.y <= 70 ? 1u : 0u;
+    *out = (b.x <= 0 && b.y <= 70) || b.y <= -60 ? 1u : 0u;
     return 0;
 }
 static int32_t h_block_state_name(void* h, uint64_t ctx, uint32_t state, uint8_t* out, size_t cap) {

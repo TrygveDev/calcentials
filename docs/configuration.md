@@ -7,11 +7,14 @@ Messages use Calcite's markup: colours such as `<green>` and `<gold>`, and style
 | Option | Default | What it does |
 | --- | --- | --- |
 | `max_homes` | `3` | How many homes a player can set. `calcentials.sethome.unlimited` removes the limit. |
+| `warp_permissions` | `false` | Whether each warp also needs its own node, `calcentials.warps.<name>`, to use it and see it in `/warps`. |
 | `teleport_delay_seconds` | `0` | How long a player stands still before `/home`, `/warp`, `/spawn`, `/back`, `/tpself`, `/tpr`, `/jump` or an accepted request teleports them. If they move, it's cancelled. `0` teleports at once. |
 | `teleport_cooldown_seconds` | `0` | How long a player waits between teleports. `0` means no wait. |
 | `tpa_timeout_seconds` | `120` | How long a teleport request stays open. |
-| `tpr_radius` | `5000` | How far from the middle of the world `/tpr` can send a player, in blocks. |
+| `tpr_radius` | `5000` | How far from the middle of the world `/tpr` can send a player, in blocks, in worlds where `/settpr` hasn't set a range. |
 | `tpr_cooldown_seconds` | `300` | How long a player waits before using `/tpr` again. |
+| `max_fly_speed` | `0.8` | How fast `/flyspeed 10` flies, from `0.2` to `1`, as in EssentialsX, where `1` is the fastest the game allows. `calcentials.speed.bypass` always gets `1`. |
+| `max_walk_speed` | `0.8` | How fast `/walkspeed 10` walks, from `0.2` to `1`, as with `max_fly_speed`. |
 | `spawn_on_first_join` | `true` | Whether new players go to the spawn when they first join. This only works if a spawn is set. |
 | `respawn_at_spawn` | `false` | Whether players respawn at the spawn instead of at their bed, respawn anchor or the world spawn. This only works if a spawn is set. |
 | `motd` | two lines | The message of the day, one string for each line. Players see it on join and with `/motd`. |

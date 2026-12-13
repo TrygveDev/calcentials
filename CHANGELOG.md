@@ -25,12 +25,30 @@ All notable changes to Calcentials are listed here. The format follows [Keep a C
 - `/worth`, `/sell` and `/setworth`, with prices in `worth` in the config. `/sell hand` waits for Calcite to tell plugins which item a player holds.
 - `chat_format`, which formats chat by cancelling each message and sending it again. Players who `/ignore` the sender don't see it.
 - `/fly` and `/speed`, which change a player's abilities
+- Commands take another player's name, as in EssentialsX, with a `.others` node for each: `/god`, `/fly`, `/speed`, `/heal`, `/feed`, `/spawn`, `/warp`, `/back`, `/kit`, `/afk`, `/getpos`, `/tptoggle`, `/tpauto`, `/msgtoggle`, `/paytoggle` and `/socialspy`. They also work from the console, which reports to the server log.
+- `on` and `off` for the toggles, such as `/fly Alex off` and `/god on`
+- Other players' homes with `player:home`, for `/home`, `/sethome`, `/delhome` and `/homes`, and `/renamehome`
+- `/flyspeed` and `/walkspeed`, `max_fly_speed`, `max_walk_speed` and `calcentials.speed.bypass`
+- `/warpinfo`, `warp_permissions` for a node per warp, and `/warp` with no name lists the warps
+- `/settpr`, which sets where `/tpr` sends players in each world
+- `/tpoffline`, `/bottom`, `/repair` (`/fix`), `/kitreset` and `/broadcastworld` (`/bcw`)
+- `/socialspy`, and `/mail clearall` to clear everyone's mail
+- `/kit` and `/ignore` with no name list kits and ignored players
+- Aliases from EssentialsX: `/godmode`, `/tgm`, `/strike`, `/thor` and `/bcast`
 
 ### Changed
 
 - `starting_balance` is a number, such as `12.5`, instead of text. Change `starting_balance = "12.50"` to `starting_balance = 12.5` in `config.toml`.
 - The `player_teleport` handler runs at `Late` priority instead of `Observe`, so it can cancel a jailed player's teleports
 - `/god` also makes the player invulnerable, so it works while Calcite doesn't send damage events to plugins
+- Social spy is a toggle, `/socialspy`, instead of a permission, and `calcentials.socialspy` defaults to operators
+- `/heal` clears all effects, as in EssentialsX
+- `/kit` tells the player when Calcite can't make one of the kit's items, and gives nothing, instead of giving part of the kit
+
+### Fixed
+
+- Commands no longer treat an offline player as online. Calcite finds players who have left by name, so Calcentials checks that they're online.
+- A first-join kit that Calcite couldn't make stopped the join handler. The player now gets the welcome and a message about the kit.
 
 ## [0.1.0] - 2026-12-12
 

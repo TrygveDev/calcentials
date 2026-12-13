@@ -19,12 +19,12 @@ The name is Calcite and Essentials put together. It is one native [Calx](https:/
 
 | | Commands |
 | --- | --- |
-| **Homes** | `/sethome`, `/home`, `/delhome`, `/homes`, with a per-player limit |
-| **Warps** | `/setwarp`, `/warp`, `/delwarp`, `/warps` |
+| **Homes** | `/sethome`, `/home`, `/delhome`, `/renamehome`, `/homes`, with a per-player limit, and `player:home` for other players' homes |
+| **Warps** | `/setwarp`, `/warp`, `/delwarp`, `/warps`, `/warpinfo`, with optional per-warp permissions |
 | **Spawn** | `/setspawn`, `/spawn`, first-join spawn, and respawning at spawn if you want it |
-| **Teleporting** | `/back`, `/tpself` (zero-distance teleport), `/tpr` (random teleport), `/jump`, and teleport delays and cooldowns |
+| **Teleporting** | `/back`, `/tpself` (zero-distance teleport), `/tpr` (random teleport) with `/settpr`, `/tpoffline`, `/top`, `/bottom`, `/jump`, and teleport delays and cooldowns |
 | **Teleport requests** | `/tpa`, `/tpahere`, `/tpaccept`, `/tpdeny`, `/tpacancel`, `/tptoggle`, `/tpauto`, `/tpaall` |
-| **Messages** | `/r` for vanilla `/msg`, `/mail` to offline players, `/ignore`, `/msgtoggle`, `/helpop`, social spy |
+| **Messages** | `/r` for vanilla `/msg`, `/mail` to offline players, `/ignore`, `/msgtoggle`, `/helpop`, `/socialspy` |
 | **Chat** | A chat format with the player's name and world, which hides chat from players who `/ignore` the sender |
 | **Money** | `/balance`, `/pay`, `/paytoggle`, `/baltop`, `/eco` |
 | **Selling** | `/sell`, `/worth`, `/setworth`, with prices in the config |
@@ -33,9 +33,11 @@ The name is Calcite and Essentials put together. It is one native [Calx](https:/
 | **Information** | `/seen`, `/playtime`, `/whois`, `/near`, `/getpos`, `/compass`, `/depth`, `/ping`, `/rules`, `/motd` |
 | **Kits** | `/kit`, `/kits`, `/showkit`, with cooldowns, per-kit permissions and a first-join kit |
 | **AFK** | `/afk [message]`, auto-AFK when a player stands still, and an optional AFK kick |
-| **Admin** | `/heal`, `/feed`, `/broadcast`, `/god`, `/fly`, `/speed`, `/top`, `/lightning`, `/suicide` |
+| **Admin** | `/heal`, `/feed`, `/broadcast`, `/broadcastworld`, `/god`, `/fly`, `/speed`, `/flyspeed`, `/walkspeed`, `/repair`, `/kitreset`, `/lightning`, `/suicide` |
 | **Import** | `/calcentials import essentials` brings warps over from EssentialsX, and each player's homes when they're next online |
 | **Join and quit** | Custom join and quit messages, a first-join welcome and the message of the day |
+
+As in EssentialsX, most commands take another player's name, with a `.others` permission, and work from the console: `/fly Alex`, `/god Alex off`, `/speed 5 Alex`, `/spawn Alex`, `/home Alex:base`, `/kit starter Alex`.
 
 Calcentials does not copy commands that Calcite or vanilla already has. Use Calcite's `/gmc`, `/gms`, `/gma` and `/gmsp`. Use vanilla's `/msg`, `/tell`, `/w`, `/time`, `/weather`, `/tp`, `/give`, `/ban`, `/kick` and `/effect`.
 
@@ -50,7 +52,7 @@ A Calcite plugin runs in the server process, in each region's tick. Calcentials 
 - **It makes no cross-region calls.** A teleport request or a reply is a message to the other player's region.
 - **It reads each record once.** A command reads each record it needs once and writes it once at most.
 
-All of this fits in [`calcentials.calx`](calcentials.calx), about 3,200 lines. [Architecture](docs/architecture.md) has the details.
+All of this fits in [`calcentials.calx`](calcentials.calx), about 4,800 lines. [Architecture](docs/architecture.md) has the details.
 
 ## Install
 

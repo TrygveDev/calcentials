@@ -6,6 +6,7 @@ Calcentials is a port of the most-used parts of EssentialsX for Calcite. It is n
 
 - **Command names and aliases.** `/sethome`, `/home`, `/warp`, `/spawn`, `/back`, `/tpa`, `/tpaccept`, `/tpyes`, `/tpr`, `/r`, `/mail`, `/ignore`, `/bal`, `/pay`, `/baltop`, `/eco`, `/sell`, `/worth`, `/seen`, `/whois`, `/mute`, `/tempban`, `/jail`, `/jump`, `/kit`, `/bc` and the others work as in EssentialsX.
 - **Behaviour.** Homes are per player, warps are server-wide, `/back` covers teleports and deaths, teleport requests time out, teleports can have a delay and a cooldown, mail reaches offline players, jailed players stay in jail until their time is up, and players go AFK when they stand still.
+- **Other players and the console.** Staff with a `.others` node can use commands on someone else, as in EssentialsX: `/fly Alex`, `/god Alex off`, `/speed 5 Alex`, `/home Alex:base`, `/warp hub Alex`, `/kit starter Alex`, `/spawn Alex`, `/back Alex`, `/heal Alex` and the toggles such as `/tptoggle Alex off`. The console can run them with a player name, so vote and reward plugins can keep calling `/kit <kit> <player>`.
 
 ## What does not carry over
 
@@ -14,6 +15,7 @@ Calcentials is a port of the most-used parts of EssentialsX for Calcite. It is n
 - **Config.** EssentialsX's `config.yml` and Calcentials's `config.toml` have different formats. [Configuration](configuration.md) lists Calcentials's options.
 - **Kits.** In Calcentials, kits are lines in `config.toml`, not `kits.yml`. Items have no NBT, enchantments or names yet.
 - **Prices.** In Calcentials, prices are lines in `config.toml`, not `worth.yml`. `/setworth` works as in EssentialsX.
+- **Speed types.** EssentialsX's `/speed fly 5` is `/flyspeed 5`, and `/speed walk 5` is `/walkspeed 5`. Plain `/speed 5` works as in EssentialsX.
 - **Chat format.** `chat_format` uses `%player%`, `%world%` and `%message%`, not `{DISPLAYNAME}`, `{WORLDNAME}` and `{MESSAGE}`. There is no prefix placeholder yet.
 
 ## Importing homes and warps
@@ -41,34 +43,60 @@ Only homes and warps import. Money, kit cooldowns and the rest of EssentialsX's 
 | EssentialsX node | Calcentials node |
 | --- | --- |
 | `essentials.home` | `calcentials.home` |
-| `essentials.sethome` | `calcentials.sethome` |
+| `essentials.home.others` | `calcentials.home.others` |
+| `essentials.sethome`, `essentials.delhome`, `essentials.renamehome` | `calcentials.sethome` |
+| `essentials.sethome.others`, `essentials.renamehome.others` | `calcentials.sethome.others` |
+| `essentials.delhome.others` | `calcentials.delhome.others` |
 | `essentials.sethome.multiple.unlimited` | `calcentials.sethome.unlimited` |
-| `essentials.warp`, `essentials.warps.*` | `calcentials.warp` |
+| `essentials.warp`, `essentials.warp.list` | `calcentials.warp` |
+| `essentials.warps.<name>` | `calcentials.warps.<name>`, with `warp_permissions = true` |
+| `essentials.warp.otherplayers` | `calcentials.warp.others` |
+| `essentials.warpinfo` | `calcentials.warpinfo` |
 | `essentials.setwarp`, `essentials.delwarp` | `calcentials.setwarp` |
 | `essentials.spawn` | `calcentials.spawn` |
+| `essentials.spawn.others` | `calcentials.spawn.others` |
 | `essentials.setspawn` | `calcentials.setspawn` |
 | `essentials.back`, `essentials.back.ondeath` | `calcentials.back` |
+| `essentials.back.others` | `calcentials.back.others` |
 | `essentials.tpa`, `essentials.tpahere`, `essentials.tpaccept`, `essentials.tpdeny` | `calcentials.tpa` |
 | `essentials.msg` (for `/r`) | `calcentials.reply` |
-| `essentials.heal`, `essentials.heal.others` | `calcentials.heal` |
-| `essentials.feed`, `essentials.feed.others` | `calcentials.feed` |
+| `essentials.heal` | `calcentials.heal` |
+| `essentials.heal.others` | `calcentials.heal.others` |
+| `essentials.feed` | `calcentials.feed` |
+| `essentials.feed.others` | `calcentials.feed.others` |
 | `essentials.broadcast` | `calcentials.broadcast` |
+| `essentials.broadcastworld` | `calcentials.broadcastworld` |
 | `essentials.afk` | `calcentials.afk` |
+| `essentials.afk.others` | `calcentials.afk.others` |
 | `essentials.god` | `calcentials.god` |
+| `essentials.god.others` | `calcentials.god.others` |
 | `essentials.fly` | `calcentials.fly` |
+| `essentials.fly.others` | `calcentials.fly.others` |
 | `essentials.speed`, `essentials.speed.fly`, `essentials.speed.walk` | `calcentials.speed` |
+| `essentials.speed.others` | `calcentials.speed.others` |
+| `essentials.speed.bypass` | `calcentials.speed.bypass` |
+| `essentials.repair`, `essentials.repair.all` | `calcentials.repair` |
 | `essentials.motd` | `calcentials.motd` |
-| `essentials.kit` | `calcentials.kit` |
+| `essentials.kit`, `essentials.kits` | `calcentials.kit` |
 | `essentials.kits.<name>` | `calcentials.kits.<name>`, with `kit_permissions = true` |
+| `essentials.kit.others` | `calcentials.kit.others` |
+| `essentials.kitreset` | `calcentials.kitreset` |
+| `essentials.kitreset.others` | `calcentials.kitreset.others` |
 | `essentials.tpaall` | `calcentials.tpaall` |
 | `essentials.tpacancel`, `essentials.tptoggle`, `essentials.tpauto` | `calcentials.tpa` |
+| `essentials.tptoggle.others`, `essentials.tpauto.others` | `calcentials.tptoggle.others` |
 | `essentials.tpr` | `calcentials.tpr` |
+| `essentials.settpr` | `calcentials.settpr` |
+| `essentials.tpoffline` | `calcentials.tpoffline` |
 | `essentials.teleport.cooldown.bypass`, `essentials.teleport.timer.bypass` | `calcentials.teleport.bypass` |
 | `essentials.mail`, `essentials.mail.send` | `calcentials.mail` |
 | `essentials.mail.sendall` | `calcentials.mail.sendall` |
+| `essentials.mail.clearall` | `calcentials.mail.clearall` |
 | `essentials.ignore` | `calcentials.ignore` |
 | `essentials.msgtoggle` | `calcentials.msgtoggle` |
+| `essentials.msgtoggle.others` | `calcentials.msgtoggle.others` |
 | `essentials.socialspy` | `calcentials.socialspy` |
+| `essentials.socialspy.others` | `calcentials.socialspy.others` |
 | `essentials.helpop` | `calcentials.helpop` |
 | `essentials.helpop.receive` | `calcentials.helpop.receive` |
 | `essentials.afk.kickexempt` | `calcentials.afk.kickexempt` |
@@ -76,6 +104,7 @@ Only homes and warps import. Money, kit cooldowns and the rest of EssentialsX's 
 | `essentials.balance` | `calcentials.balance` |
 | `essentials.balance.others` | `calcentials.balance.others` |
 | `essentials.pay`, `essentials.paytoggle` | `calcentials.pay` |
+| `essentials.paytoggle.others` | `calcentials.paytoggle.others` |
 | `essentials.balancetop` | `calcentials.baltop` |
 | `essentials.eco` | `calcentials.eco` |
 | `essentials.seen` | `calcentials.seen` |
@@ -83,6 +112,7 @@ Only homes and warps import. Money, kit cooldowns and the rest of EssentialsX's 
 | `essentials.playtime` | `calcentials.playtime` |
 | `essentials.near` | `calcentials.near` |
 | `essentials.getpos` | `calcentials.getpos` |
+| `essentials.getpos.others` | `calcentials.getpos.others` |
 | `essentials.compass` | `calcentials.compass` |
 | `essentials.depth` | `calcentials.depth` |
 | `essentials.mute` | `calcentials.mute` |
@@ -98,6 +128,7 @@ Only homes and warps import. Money, kit cooldowns and the rest of EssentialsX's 
 | `essentials.lightning` | `calcentials.lightning` |
 | `essentials.suicide` | `calcentials.suicide` |
 | `essentials.top` | `calcentials.top` |
+| `essentials.bottom` | `calcentials.bottom` |
 | `essentials.ping` | `calcentials.ping` |
 
 ## Commands Calcentials leaves to Calcite and vanilla
@@ -110,11 +141,11 @@ Calcite and vanilla Minecraft already have many EssentialsX commands. Calcential
 
 ## Not ported yet
 
-These EssentialsX features are not in Calcentials yet. Some can be built today and are a good place to start contributing. Others need something Calcite's plugin API doesn't have yet.
+These EssentialsX features are not in Calcentials yet. Some can be built today. Others need something Calcite's plugin API doesn't have yet.
 
 Can be built today:
 
-- `/bottom`, `/tpoffline`, `/renamehome`, `/warpinfo`, `/broadcastworld`
+- `/createkit` and `/delkit`, with kits that keep enchantments and names
 - An economy service other plugins can call
 - Importing EssentialsX balances (homes and warps import with `/calcentials import essentials`)
 - Per-world spawns
@@ -122,10 +153,12 @@ Can be built today:
 Needs Calcite first:
 
 - `/nick` and `/realname`: Calcite keeps signed chat as the player sent it ([D45](https://github.com/ellipog/calcite/blob/main/docs/decisions.md)), and has no call to change the name a player shows with. Chat formatting works: with `chat_format` set, Calcentials cancels each message and sends the formatted line itself, and `/ignore` then hides public chat too. A prefix placeholder needs a call to read a player's prefix.
-- `/sell hand`, `/worth` for the held item, `/hat`, `/repair`, `/more`, `/itemname`, `/itemlore`, `/powertool`, `/condense`, `/skull`, `/book`: there's no way to read which item a player holds yet.
+- `/sell hand`, `/worth` for the held item, `/repair hand` (`/repair all` works), `/hat`, `/more`, `/itemname`, `/itemlore`, `/powertool`, `/condense`, `/skull`, `/book`: there's no way to read which item a player holds yet.
 - `/workbench`, `/anvil`, `/enderchest`, `/invsee`, `/disposal`: virtual menus are plugin-run containers, without vanilla's crafting or a live view of another inventory.
 - `/vanish`, `/ptime`, `/pweather`: these need per-player visibility, time and weather.
 - `/sudo`: there's no call to run a command as a player.
+- `/burn` and `/ext`: Calcite can't change an entity's data for plugins yet, which setting a player's fire needs.
+- `/home` and `/sethome` for offline players: Calcite keeps a player's records only while they're online.
 - Signs (`[warp]`, `[kit]` and others): there's no call to read a sign's text.
 
-Before you start, [open an issue](https://github.com/TrygveDev/calcentials/issues/new/choose) so that others know what you are working on.
+Missing something you need? [Open an issue](https://github.com/TrygveDev/calcentials/issues/new/choose).
