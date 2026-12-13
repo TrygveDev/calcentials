@@ -13,7 +13,7 @@ The name is Calcite and Essentials put together. It is one native [Calx](https:/
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
 > [!IMPORTANT]
-> Calcentials targets the Calcite plugin API `calcite_v1`. Calcite's host does not run plugin commands, events and player calls yet; that work is in progress upstream. Calcentials builds and passes its tests today, and it will work on a server when Calcite's host supports these features. See [Status](docs/status.md).
+> Calcentials targets the Calcite plugin API `calcite_v1`. A live Calcite server runs its commands today, but Calcite's server doesn't do everything the API describes yet. Most of all, it can't name worlds for plugins yet, which homes, warps, spawn, `/back` and jails need. Calcentials builds and passes its tests, and each feature starts working as Calcite adds what it needs. See [Status](docs/status.md).
 
 ## Features
 
@@ -21,12 +21,12 @@ The name is Calcite and Essentials put together. It is one native [Calx](https:/
 | --- | --- |
 | **Homes** | `/sethome`, `/home`, `/delhome`, `/renamehome`, `/homes`, with a per-player limit, and `player:home` for other players' homes |
 | **Warps** | `/setwarp`, `/warp`, `/delwarp`, `/warps`, `/warpinfo`, with optional per-warp permissions |
-| **Spawn** | `/setspawn`, `/spawn`, first-join spawn, and respawning at spawn if you want it |
+| **Spawn** | `/setspawn`, `/spawn`, `/delspawn`, a spawn for each world if you want one, first-join spawn, and respawning at spawn |
 | **Teleporting** | `/back`, `/tpself` (zero-distance teleport), `/tpr` (random teleport) with `/settpr`, `/tpoffline`, `/top`, `/bottom`, `/jump`, and teleport delays and cooldowns |
 | **Teleport requests** | `/tpa`, `/tpahere`, `/tpaccept`, `/tpdeny`, `/tpacancel`, `/tptoggle`, `/tpauto`, `/tpaall` |
 | **Messages** | `/r` for vanilla `/msg`, `/mail` to offline players, `/ignore`, `/msgtoggle`, `/helpop`, `/socialspy` |
 | **Chat** | A chat format with the player's name and world, which hides chat from players who `/ignore` the sender |
-| **Money** | `/balance`, `/pay`, `/paytoggle`, `/baltop`, `/eco` |
+| **Money** | `/balance`, `/pay`, `/paytoggle`, `/baltop`, `/eco`, and an [economy service](docs/economy-service.md) other plugins can use, as Vault is used on Paper |
 | **Selling** | `/sell`, `/worth`, `/setworth`, with prices in the config |
 | **Moderation** | `/mute`, `/unmute`, `/tempban`, `/kickall` |
 | **Jails** | `/setjail`, `/deljail`, `/jails`, `/jail`, `/unjail`, with times and allowed commands |
@@ -52,7 +52,7 @@ A Calcite plugin runs in the server process, in each region's tick. Calcentials 
 - **It makes no cross-region calls.** A teleport request or a reply is a message to the other player's region.
 - **It reads each record once.** A command reads each record it needs once and writes it once at most.
 
-All of this fits in [`calcentials.calx`](calcentials.calx), about 4,800 lines. [Architecture](docs/architecture.md) has the details.
+All of this fits in [`calcentials.calx`](calcentials.calx), about 5,300 lines. [Architecture](docs/architecture.md) has the details.
 
 ## Install
 
@@ -74,6 +74,7 @@ You can also build Calcentials from source. See [Building](#building).
 - [Permissions](docs/permissions.md): nodes, defaults and which commands use them
 - [Configuration](docs/configuration.md): every option in `config.toml`
 - [Coming from EssentialsX](docs/migrating-from-essentialsx.md): what maps over and what is different
+- [Economy service](docs/economy-service.md): how other plugins read and change balances
 - [Architecture](docs/architecture.md): how the plugin is built and why
 - [Status](docs/status.md): what works on Calcite today
 - [Brand](docs/brand.md): the logo, colours and fonts

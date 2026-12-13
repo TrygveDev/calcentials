@@ -20,6 +20,7 @@ extern "C" fn test_host_config(p: *const u8, n: usize)
 extern "C" fn test_host_slot(slot: u32, p: *const u8, n: usize)
 extern "C" fn test_host_advance(ms: i64)
 extern "C" fn test_host_no_broadcast(off: i32)
+extern "C" fn test_host_output(out: *u8, cap: usize) -> usize
 
 const REGION: u64 = 0x0100000000000001
 const GLOBAL: u64 = 0x0200000000000001
@@ -63,6 +64,37 @@ fn run_as(label: str, token: u64, name: str, sender: str, player: u64, args: Lis
 }
 
 /// A command argument or event field that is text.
+/// Calls the economy service, the host's target 100, with fields in, and prints its answer's fields.
+fn economy(label: str, token: u64, fields: List<(str, Tag)>) {
+    var m = LinkedMap<String, Tag>()
+    for (k, v) in fields {
+        m.insert(String(k), v.copy())
+    }
+    var bytes: List<u8> = [0u8, 0u8, 0u8, 0u8]
+    bytes.extend(to_bytes(Tag.Compound(m)))
+    unsafe { test_host_input(bytes.as_ptr(), bytes.len()) }
+    let status = calcite_v1_on_call(token, CALL_KIND_SERVICE, 100, u32.wrap(u64(bytes.len())))
+    println("== {label} -> {status}")
+    print(notes())
+    var buf: List<u8> = [0u8; 4096]
+    let n = unsafe { test_host_output(buf.as_mut_ptr(), buf.len()) }
+    buf.truncate(n)
+    let answer = match from_bytes(buf) {
+        ok(Tag.Compound(a)) => a,
+        _ => LinkedMap<String, Tag>(),
+    }
+    var parts = List<String>()
+    for (k, v) in answer {
+        parts.push(match v {
+            Tag.Byte(b) => "{k}={b}",
+            Tag.Long(l) => "{k}={l}",
+            Tag.String(t) => "{k}={t}",
+            _ => "{k}=?",
+        })
+    }
+    println("answer {parts.join(" ")}")
+}
+
 fn arg(v: str) -> Tag {
     return Tag.String(String(v))
 }
@@ -275,6 +307,17 @@ fn main() {
     settle("/spawn Alex")
     run("/spawn (player)", GLOBAL, "spawn", "player", [])
     settle("/spawn")
+    // A world's own spawn: Alex stands at x 30.5, and /spawn in that world goes there.
+    run_as("/setspawn world (Alex)", REGION, "setspawn", "player", ALEX, [("scope", arg("world"))])
+    run("/setspawn bogus (player)", REGION, "setspawn", "player", [("scope", arg("bogus"))])
+    run("/spawn with a world spawn (player)", GLOBAL, "spawn", "player", [])
+    settle("/spawn with a world spawn")
+    run("/delspawn the_nether (console)", GLOBAL, "delspawn", "console", [("world", arg("the_nether"))])
+    run("/delspawn (console, no world)", GLOBAL, "delspawn", "console", [])
+    run("/delspawn (player)", GLOBAL, "delspawn", "player", [])
+    run("/delspawn again (player)", GLOBAL, "delspawn", "player", [])
+    run("/spawn after /delspawn (player)", GLOBAL, "spawn", "player", [])
+    settle("/spawn after /delspawn")
     run("/back Alex (player)", GLOBAL, "back", "player", [("target", Tag.Long(i64.wrap(ALEX)))])
     settle("/back Alex")
     run("/setwarp hub (player)", REGION, "setwarp", "player", [("name", arg("Hub"))])
@@ -346,6 +389,20 @@ fn main() {
     run("/balance Alex (console)", GLOBAL, "balance", "console", [("name", Tag.String(String("Alex")))])
     run("/paytoggle (player)", GLOBAL, "paytoggle", "player", [])
     run("/paytoggle Steve on (console)", GLOBAL, "paytoggle", "console", [("target", Tag.Long(i64.wrap(STEVE))), ("state", arg("on"))])
+    // The economy service other plugins call. Reads work anywhere, changes in the global phase.
+    let steve_id = Tag.String(String("00000000-0000-0001-0000-000000000001"))
+    let alex_id = Tag.String(String("00000000-0000-0002-0000-000000000002"))
+    economy("economy balance Steve (region)", REGION, [("op", arg("balance")), ("player", steve_id.copy())])
+    economy("economy has Steve 1000 (region)", REGION, [("op", arg("has")), ("player", steve_id.copy()), ("amount", Tag.Long(1000))])
+    economy("economy deposit from a region", REGION, [("op", arg("deposit")), ("player", steve_id.copy()), ("amount", Tag.Long(250))])
+    economy("economy deposit Steve 2.50 (global)", GLOBAL, [("op", arg("deposit")), ("player", steve_id.copy()), ("amount", Tag.Long(250))])
+    economy("economy withdraw Steve too much (global)", GLOBAL, [("op", arg("withdraw")), ("player", steve_id.copy()), ("amount", Tag.Long(100000))])
+    economy("economy transfer Steve to Alex 1.00 (global)", GLOBAL, [("op", arg("transfer")), ("player", steve_id.copy()), ("to", alex_id.copy()), ("amount", Tag.Long(100))])
+    economy("economy balance Alex (global)", GLOBAL, [("op", arg("balance")), ("player", alex_id.copy())])
+    economy("economy format 1234.56", REGION, [("op", arg("format")), ("amount", Tag.Long(123456))])
+    economy("economy negative amount", GLOBAL, [("op", arg("withdraw")), ("player", steve_id.copy()), ("amount", Tag.Long(-5))])
+    economy("economy bad player", GLOBAL, [("op", arg("balance")), ("player", arg("Steve"))])
+    economy("economy unknown op", GLOBAL, [("op", arg("steal")), ("player", steve_id.copy())])
     // Selling. Steve holds 3 and 2 diamonds, 64 dirt and 10 iron ingots.
     put_slot(0, item_stack("minecraft:diamond", 3))
     put_slot(1, item_stack("minecraft:dirt", 64))

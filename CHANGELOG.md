@@ -37,6 +37,8 @@ All notable changes to Calcentials are listed here. The format follows [Keep a C
 - Aliases from EssentialsX: `/godmode`, `/tgm`, `/strike`, `/thor` and `/bcast`
 - `/createkit` and `/delkit`. Kits made in game keep each item whole, with enchantments and names, and can have their own cooldown or be taken once.
 - `/calcentials import essentials` imports each player's balance with their homes, once
+- An economy service, `calcentials.economy`, so other plugins can read balances and make deposits, withdrawals and transfers, as Vault does on Paper. [Economy service](docs/economy-service.md) is the guide. Calcentials now asks for the `messaging` capability, and loads without the service where Calcite can't share services yet.
+- A spawn for each world: `/setspawn world` sets the spawn of the world you stand in, and `/delspawn [world]` removes it. `/spawn` and `respawn_at_spawn` use a world's own spawn where it has one.
 
 ### Changed
 

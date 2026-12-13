@@ -7,7 +7,9 @@ Calcentials is one file, [`calcentials.calx`](../calcentials.calx). This page ex
 Calcite splits the world into regions and ticks each region on its own thread. A plugin is a native library that the server loads into its own process. The server calls the plugin in one of two scopes:
 
 - **Region scope.** A player's command, or an event in a region. The plugin sees only that region's players, entities and blocks.
-- **Global scope.** Console commands, timers and service calls, between region ticks.
+- **Global scope.** Console commands, timers and messages to the global instance, between region ticks.
+
+A call to a service runs in the scope of whoever called it: a plugin's region code calls in region scope, and its global code in global scope.
 
 The Calx SDK makes these scopes types (`RegionCtx` and `GlobalCtx`). Code that tries to use a region-only call from global scope does not compile.
 
@@ -20,7 +22,7 @@ The file is in sections, in this order:
 3. **Stored data.** Records that the host owns:
    - `@save(per: Owner.Player) EssData` is saved for each player: homes, `/back`, kit cooldowns, `/tptoggle`, `/tpauto`, the last `/tpr` and where they were jailed from.
    - `@session(per: Owner.Player) EssLive` is kept in memory for each online player: AFK, god mode, the `/r` target, teleport requests, the last teleport and a waiting teleport delay.
-   - `@save(per: Owner.Global) ServerData` is saved for the server: the spawn, the warps and the jails.
+   - `@save(per: Owner.Global) ServerData` is saved for the server: the spawn, each world's own spawn, the warps and the jails.
    - `@save(per: Owner.Global) Directory` lists every player who has joined: name, UUID, first and last join, play time and where they left. `/seen`, `/whois`, `/playtime` and every command that takes an offline player's name read it.
    - `@save(per: Owner.Global) Bank` holds balances in cents, by UUID.
    - `@save(per: Owner.Global) Prices` holds the prices set with `/setworth`, in cents, by item ID.
@@ -32,7 +34,7 @@ The file is in sections, in this order:
    - `@save(per: Owner.Global) EssMoney` lists whose EssentialsX balance was imported, so a second import doesn't overwrite money earned since.
 4. **Permissions.** One `@permission` struct for each node.
 5. **Helpers.** Small functions that the commands share.
-6. **Features.** Each feature is in its own section with its commands, messages and events.
+6. **Features.** Each feature is in its own section with its commands, messages and events. The economy's section also has `EconomyService`, the part that answers other plugins (see below).
 7. **The player directory and the timer.** The `SeenJoin` and `SeenQuit` messages, and `heartbeat`, which runs every 20 seconds.
 8. **Events.** Join, quit, respawn, commands, teleport, chat, damage and death.
 
@@ -56,7 +58,9 @@ Jails follow the same rule. `/jail`, `/unjail` and the timer change who is jaile
 
 **The teleport handler runs late.** It used to observe. Observers can't cancel, and it cancels a jailed player's teleports away from their jail.
 
-**Config off the hot path.** Only commands, the join, quit, respawn and chat handlers and the timer read the config. The command handler reads it only for a jailed player. The damage, death and teleport handlers do not.
+**Other plugins reach the economy through a service.** `EconomyService` exports `calcentials.economy` when the plugin loads. [Economy service](economy-service.md) is the guide for plugin authors. Reads work in either scope. Changes follow the rule above: they only work when the caller is in its global phase, so the bank is still written one thing at a time. The part is written by hand instead of with `@export_service`, so that a Calcite that can't export services yet, or a server that didn't grant `messaging`, still loads the rest of Calcentials and logs why the economy isn't shared.
+
+**Config off the hot path.** Only commands, economy service calls, the join, quit, respawn and chat handlers and the timer read the config. The command handler reads it only for a jailed player. The damage, death and teleport handlers do not.
 
 ## The SDK
 

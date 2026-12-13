@@ -6,6 +6,7 @@ Calcentials is a port of the most-used parts of EssentialsX for Calcite. It is n
 
 - **Command names and aliases.** `/sethome`, `/home`, `/warp`, `/spawn`, `/back`, `/tpa`, `/tpaccept`, `/tpyes`, `/tpr`, `/r`, `/mail`, `/ignore`, `/bal`, `/pay`, `/baltop`, `/eco`, `/sell`, `/worth`, `/seen`, `/whois`, `/mute`, `/tempban`, `/jail`, `/jump`, `/kit`, `/bc` and the others work as in EssentialsX.
 - **Behaviour.** Homes are per player, warps are server-wide, `/back` covers teleports and deaths, teleport requests time out, teleports can have a delay and a cooldown, mail reaches offline players, jailed players stay in jail until their time is up, and players go AFK when they stand still.
+- **Spawns.** `/setspawn` and `/spawn` work as in EssentialsX. Calcentials also gives each world its own spawn if you want: `/setspawn world` sets one for the world you stand in, and `/delspawn` removes it. EssentialsX sets spawns per permission group, not per world, so this one is new.
 - **Other players and the console.** Staff with a `.others` node can use commands on someone else, as in EssentialsX: `/fly Alex`, `/god Alex off`, `/speed 5 Alex`, `/home Alex:base`, `/warp hub Alex`, `/kit starter Alex`, `/spawn Alex`, `/back Alex`, `/heal Alex` and the toggles such as `/tptoggle Alex off`. The console can run them with a player name, so vote and reward plugins can keep calling `/kit <kit> <player>`.
 
 ## What does not carry over
@@ -16,6 +17,7 @@ Calcentials is a port of the most-used parts of EssentialsX for Calcite. It is n
 - **Kits.** `kits.yml` doesn't import. Make each kit again in game: put its items in your inventory and run `/createkit <name> <delay>`, as in EssentialsX. These kits keep enchantments and names. Simple kits can also be lines in `config.toml`.
 - **Prices.** In Calcentials, prices are lines in `config.toml`, not `worth.yml`. `/setworth` works as in EssentialsX.
 - **Speed types.** EssentialsX's `/speed fly 5` is `/flyspeed 5`, and `/speed walk 5` is `/walkspeed 5`. Plain `/speed 5` works as in EssentialsX.
+- **Vault.** Plugins that took money through Vault and EssentialsX call Calcentials's economy service, `calcentials.economy`, instead. Amounts are whole cents. [Economy service](economy-service.md) maps Vault's calls to it.
 - **Chat format.** `chat_format` uses `%player%`, `%world%` and `%message%`, not `{DISPLAYNAME}`, `{WORLDNAME}` and `{MESSAGE}`. There is no prefix placeholder yet.
 
 ## Importing homes, warps and balances
@@ -144,14 +146,7 @@ Calcite and vanilla Minecraft already have many EssentialsX commands. Calcential
 
 ## Not ported yet
 
-These EssentialsX features are not in Calcentials yet. Some can be built today. Others need something Calcite's plugin API doesn't have yet.
-
-Can be built today:
-
-- An economy service other plugins can call
-- Per-world spawns
-
-Needs Calcite first:
+These EssentialsX features are not in Calcentials yet. Each needs something Calcite's plugin API doesn't have yet.
 
 - `/nick` and `/realname`: Calcite keeps signed chat as the player sent it ([D45](https://github.com/ellipog/calcite/blob/main/docs/decisions.md)), and has no call to change the name a player shows with. Chat formatting works: with `chat_format` set, Calcentials cancels each message and sends the formatted line itself, and `/ignore` then hides public chat too. A prefix placeholder needs a call to read a player's prefix.
 - `/sell hand`, `/worth` for the held item, `/repair hand` (`/repair all` works), `/hat`, `/more`, `/itemname`, `/itemlore`, `/powertool`, `/condense`, `/skull`, `/book`: there's no way to read which item a player holds yet.
@@ -159,6 +154,7 @@ Needs Calcite first:
 - `/vanish`, `/ptime`, `/pweather`: these need per-player visibility, time and weather.
 - `/sudo`: there's no call to run a command as a player.
 - `/burn` and `/ext`: Calcite can't change an entity's data for plugins yet, which setting a player's fire needs.
+- Spawns for each permission group (`/setspawn <group>`): plugins can check a player's permissions, but can't read which group they're in.
 - `/home` and `/sethome` for offline players: Calcite keeps a player's records only while they're online.
 - Signs (`[warp]`, `[kit]` and others): there's no call to read a sign's text.
 

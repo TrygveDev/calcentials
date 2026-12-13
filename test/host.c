@@ -167,7 +167,8 @@ static int32_t h_player_uuid(void* h, uint64_t ctx, uint64_t p, uint8_t* out, si
     return give(b, 16, out, cap);
 }
 static int32_t h_player_location(void* h, uint64_t ctx, uint64_t p, uint8_t* out, size_t cap) {
-    CalciteV1Location l = { 0x0300000100000001ull, 10.5, 64.0, -20.5, 135.0f, 0.0f };
+    /* Where the player list has them: Alex stands 20 blocks east of the others. */
+    CalciteV1Location l = { 0x0300000100000001ull, (p & 0xffull) == 2 ? 30.5 : 10.5, 64.0, -20.5, 135.0f, 0.0f };
     return give((const uint8_t*)&l, sizeof l, out, cap);
 }
 static int32_t h_world_name(void* h, uint64_t ctx, uint64_t w, uint8_t* out, size_t cap) { return give((const uint8_t*)"minecraft:overworld", 19, out, cap); }
