@@ -32,6 +32,8 @@ Calcite checks a node in this order. First it asks the permission provider, if a
 | `calcentials.afk` | Everyone | `/afk` |
 | `calcentials.afk.kickexempt` | Op 2 | Never kicked for being AFK |
 | `calcentials.god` | Op 2 | `/god` |
+| `calcentials.fly` | Op 2 | `/fly` |
+| `calcentials.speed` | Op 2 | `/speed` |
 | `calcentials.motd` | Everyone | `/motd` |
 | `calcentials.rules` | Everyone | `/rules` |
 | `calcentials.kit` | Everyone | `/kit`, `/kits`, `/showkit` |

@@ -179,6 +179,16 @@ static int32_t h_by_name(void* h, uint64_t ctx, const uint8_t* n, size_t len, ui
     return -9;
 }
 static int32_t h_online(void* h, uint64_t ctx, uint64_t p) { return 1; }
+/* Everyone plays survival, with vanilla's abilities until the plugin changes them. */
+static int32_t h_game_mode(void* h, uint64_t ctx, uint64_t p, uint32_t* out) { *out = 0; return 0; }
+static struct { uint32_t flags; float fly, walk; } abilities = { 0, 0.05f, 0.1f };
+static int32_t h_abilities(void* h, uint64_t ctx, uint64_t p, uint8_t* out, size_t cap) { return give((const uint8_t*)&abilities, 12, out, cap); }
+static int32_t h_set_abilities(void* h, uint64_t ctx, uint64_t p, const uint8_t* a, size_t n) {
+    if (n != 12) { return -5; }
+    memcpy(&abilities, a, 12);
+    note("abilities %u %.3f %.3f", abilities.flags, abilities.fly, abilities.walk);
+    return 0;
+}
 static int32_t h_event_cancelled(void* h, uint64_t ctx) { return 0; }
 static int32_t h_event_cancel(void* h, uint64_t ctx, uint32_t cancelled) { note("cancel %u", cancelled); return 0; }
 static int32_t h_console(void* h, uint64_t ctx, const uint8_t* l, size_t n) { note("console %.*s", (int)n, l); return 0; }
@@ -434,6 +444,9 @@ void test_host_bind(void) {
     table.block_state_name = h_block_state_name;
     table.id_resolve = h_id_resolve;
     table.player_inventory = h_player_inventory;
+    table.player_game_mode = h_game_mode;
+    table.player_abilities = h_abilities;
+    table.player_set_abilities = h_set_abilities;
     table.inventory_size = h_inventory_size;
     table.inventory_get = h_inventory_get;
     table.inventory_set = h_inventory_set;
