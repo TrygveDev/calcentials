@@ -9,12 +9,32 @@ Calcentials is a port of the most-used parts of EssentialsX for Calcite. It is n
 
 ## What does not carry over
 
-- **Data files.** Calcentials does not import EssentialsX `userdata/*.yml` or `warps/*.yml` yet. Players set their homes again, and balances start at `starting_balance`. An importer is welcome as a contribution ([#8](https://github.com/TrygveDev/calcentials/issues/8)).
+- **Data files.** Homes and warps import with `/calcentials import essentials` (see [below](#importing-homes-and-warps)). Everything else in EssentialsX's data files does not carry over, and balances start at `starting_balance`.
 - **Permission nodes.** Calcentials has its own `calcentials.*` nodes. Grant them in place of the EssentialsX ones. The table below maps them.
 - **Config.** EssentialsX's `config.yml` and Calcentials's `config.toml` have different formats. [Configuration](configuration.md) lists Calcentials's options.
 - **Kits.** In Calcentials, kits are lines in `config.toml`, not `kits.yml`. Items have no NBT, enchantments or names yet.
 - **Prices.** In Calcentials, prices are lines in `config.toml`, not `worth.yml`. `/setworth` works as in EssentialsX.
 - **Chat format.** `chat_format` uses `%player%`, `%world%` and `%message%`, not `{DISPLAYNAME}`, `{WORLDNAME}` and `{MESSAGE}`. There is no prefix placeholder yet.
+
+## Importing homes and warps
+
+Calcentials imports EssentialsX homes and warps with one command, which you run once:
+
+1. Copy EssentialsX's `userdata` and `warps` folders from `plugins/Essentials/` on the old server into `plugins/calcentials/files/essentials/`. Calcentials can only read files inside its own folder.
+2. If your Paper worlds had names other than `world`, `world_nether` and `world_the_end`, add them to `import_worlds` in `plugins/calcentials/config.toml`, one `old=new` line each.
+3. Run `/calcentials import essentials` from the console. Players with `calcentials.import` can run it too.
+
+The log says how many files it found. Then:
+
+- **Warps** import right away. Each gets the name of its EssentialsX file, which is the warp's name in lowercase with spaces and other symbols turned into `_`, so `Spawn Hub` becomes `spawn_hub`. Warps already set here keep their place.
+- **Homes** import for each player the next time they're online, because Calcite keeps a player's records only while they're online. Players online when you run the command get theirs at once. Each player's file is read once, their homes keep their names, and they get a message that their homes are here. Homes a player has already set here keep their place, and imported homes don't count against `max_homes`.
+- **Skipped entries** get a warning in the log. Usually the warning names a world this server doesn't have. Map it in `import_worlds` and run the command again.
+
+Keep the files where they are until your players have come back. Running the command again is safe: it reads every player's file once more, and only adds homes and warps that are missing, including ones deleted since.
+
+Players EssentialsX knew skip the first-join welcome, spawn teleport and first-join kit. For a player who is new here, those wait until the import has checked for their file, which takes a moment.
+
+Only homes and warps import. Money, kit cooldowns and the rest of EssentialsX's data stay behind.
 
 ## Permission nodes
 
@@ -96,7 +116,7 @@ Can be built today:
 
 - `/bottom`, `/tpoffline`, `/renamehome`, `/warpinfo`, `/broadcastworld`
 - An economy service other plugins can call
-- Importing EssentialsX homes, warps and balances ([#8](https://github.com/TrygveDev/calcentials/issues/8))
+- Importing EssentialsX balances (homes and warps import with `/calcentials import essentials`)
 - Per-world spawns
 
 Needs Calcite first:

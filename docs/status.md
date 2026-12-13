@@ -15,6 +15,7 @@ Calcentials is written against `calcite_v1`, the stable plugin API in Calcite. T
 | `player_quit` dispatch, changing join and quit messages | Join and quit messages, the directory | Merged in [ellipog/calcite#193](https://github.com/ellipog/calcite/pull/193) |
 | `player_inventory`, `inventory_size`, `inventory_get`, `inventory_set`, `id_resolve` | Kits, `/sell`, `/worth`, `/setworth` | Merged in [ellipog/calcite#192](https://github.com/ellipog/calcite/pull/192) |
 | Commands with no arguments in the SDK, `i64` and `f64` settings in `@config` | `/warps`, `/kits`, `starting_balance` | Merged in [ellipog/calcite#183](https://github.com/ellipog/calcite/pull/183) and [ellipog/calcite#190](https://github.com/ellipog/calcite/pull/190) |
+| Reading files off the tick (`async_file`) on a live server | The EssentialsX import | Merged in [ellipog/calcite#198](https://github.com/ellipog/calcite/pull/198) |
 | Plugin commands in the server's command tree | Every command | [ellipog/calcite#200](https://github.com/ellipog/calcite/pull/200) |
 | `world_by_name` | Saved places | [ellipog/calcite#207](https://github.com/ellipog/calcite/pull/207) |
 | `world_top_y`, `block_get`, `block_state_name`, `server_broadcast`, `item_make` | `/tpr`, `/top`, `/jump`, broadcasts, AFK and join announcements, chat formatting, kits | In progress |
@@ -27,5 +28,5 @@ This table changes as Calcite adds these features. To help, see Calcite's [plugi
 
 - `calx check --plugin` passes, so the plugin meets the safe-only rules for plugins
 - `calx fmt --check` passes
-- The smoke test passes against the mock host. It covers registration (66 commands and 15 aliases, 57 permissions, 8 events), the default config, sessions, `/r` linking from vanilla `/msg`, mutes blocking `/msg` and `/r`, the economy, `/sell` and `/worth`, mail, `/ignore`, moderation, jails, `/jump`, chat formatting, information commands, `/fly`, `/speed`, teleport requests, join, quit, the timer, console commands and broadcasts.
+- The smoke test passes against the mock host. It covers registration (67 commands and 15 aliases, 58 permissions, 8 events), the default config, sessions, `/r` linking from vanilla `/msg`, mutes blocking `/msg` and `/r`, the economy, `/sell` and `/worth`, mail, `/ignore`, moderation, jails, `/jump`, chat formatting, information commands, `/fly`, `/speed`, teleport requests, join, quit, the timer, console commands and broadcasts, and an EssentialsX import against canned files in old and new formats, with homes arriving as players join.
 - Release builds pass on Linux x64, Linux Arm64 and Windows x64 in CI. macOS builds do not link yet (see [#4](https://github.com/TrygveDev/calcentials/issues/4)).

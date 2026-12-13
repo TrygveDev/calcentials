@@ -117,10 +117,30 @@ static int32_t h_data_write(void* h, uint64_t ctx, uint32_t owner, uint64_t key,
     note("write %u %llu %u %.*s %zu", owner, (unsigned long long)(key & 0xffffffffull), life, (int)name_len, name, len);
     return 0;
 }
+static int32_t h_data_remove(void* h, uint64_t ctx, uint32_t owner, uint64_t key, uint32_t life, const uint8_t* name, size_t name_len) {
+    int i = find(key, life, name, name_len);
+    if (i >= 0) { rec_used[i] = 0; }
+    note("remove %llu %u %.*s", (unsigned long long)(key & 0xffffffffull), life, (int)name_len, name);
+    return 0;
+}
 static int32_t h_config_read(void* h, uint64_t ctx, uint8_t* out, size_t cap) { return give(config, config_len, out, cap); }
 static int32_t h_config_default(void* h, uint64_t ctx, const uint8_t* t, size_t n) { memcpy(config, t, n); config_len = n; note("config %zu", n); return 0; }
 static int32_t h_task(void* h, uint64_t ctx, uint32_t owner, uint64_t key, uint32_t delay, uint32_t period, uint32_t cb, const uint8_t* c, size_t cl, uint64_t* out) { note("task %u %u %u %u", owner, delay, period, cb); *out = next_handle++; return 0; }
-static int32_t h_message(void* h, uint64_t ctx, uint32_t target, uint64_t key, uint32_t channel, const uint8_t* p, size_t n, uint32_t flags) { note("message %u %u %zu %u", target, channel, n, flags); return 0; }
+/* Messages are only noted, unless the test asks the host to keep them for delivery. */
+#define MSGS 16
+static struct { uint32_t target, channel; uint8_t body[4096]; size_t len; } msgs[MSGS];
+static int msgs_count, msgs_keep;
+static int32_t h_message(void* h, uint64_t ctx, uint32_t target, uint64_t key, uint32_t channel, const uint8_t* p, size_t n, uint32_t flags) {
+    note("message %u %u %zu %u", target, channel, n, flags);
+    if (msgs_keep && msgs_count < MSGS && n <= sizeof msgs[0].body) {
+        msgs[msgs_count].target = target;
+        msgs[msgs_count].channel = channel;
+        memcpy(msgs[msgs_count].body, p, n);
+        msgs[msgs_count].len = n;
+        msgs_count++;
+    }
+    return 0;
+}
 static int32_t h_service(void* h, uint64_t ctx, const uint8_t* n, size_t nl, const uint8_t* v, size_t vl, uint64_t* out) { note("service %.*s %.*s", (int)nl, n, (int)vl, v); *out = nl == 12 ? 99 : 100; return 0; }
 static int32_t h_registry(void* h, uint64_t ctx, uint32_t r, const uint8_t* n, size_t nl, const uint8_t* d, size_t dl, uint64_t* out) { note("registry %u %.*s", r, (int)nl, n); *out = next_handle++; return 0; }
 static int32_t h_provider(void* h, uint64_t ctx, uint32_t p, const uint8_t* t, size_t tl, uint32_t mode, int32_t prio, uint64_t* out) { note("provider %u %.*s %u", p, (int)tl, t, mode); *out = tl == 16 ? 0x0f00000100000007ull : 0x0f00000100000008ull; return 0; }
@@ -134,6 +154,7 @@ static int32_t h_take(void* h, uint64_t ctx, uint8_t* out, size_t cap) {
 
 static int32_t h_player_name(void* h, uint64_t ctx, uint64_t p, uint8_t* out, size_t cap) {
     if ((p & 0xffull) == 2) { return give((const uint8_t*)"Alex", 4, out, cap); }
+    if ((p & 0xffull) == 3) { return give((const uint8_t*)"Newbie", 6, out, cap); }
     return give((const uint8_t*)"Steve", 5, out, cap);
 }
 /* Steve is handle ...01 with UUID 1-1, Alex ...02 with UUID 2-2. Both stand in the overworld. */
@@ -193,7 +214,6 @@ static int32_t h_teleport(void* h, uint64_t ctx, uint64_t p, const uint8_t* to, 
     note("teleport %llu %.2f %.2f %.2f", (unsigned long long)(p & 0xffffffffull), l.x, l.y, l.z);
     return 0;
 }
-static int32_t h_world_by_name(void* h, uint64_t ctx, const uint8_t* n, size_t len, uint64_t* out) { *out = 0x0300000100000001ull; return 0; }
 static int32_t h_set_field(void* h, uint64_t ctx, const uint8_t* f, size_t fl, const uint8_t* v, size_t vl) { note("set_field %.*s %zu", (int)fl, f, vl); return 0; }
 /* The world is air but for a wall of stone (state 1) at x <= 0, up to y 70. */
 static int32_t h_block_get(void* h, uint64_t ctx, uint64_t w, const uint8_t* pos, size_t n, uint32_t* out) {
@@ -231,6 +251,163 @@ static int32_t h_inventory_set(void* h, uint64_t ctx, uint64_t inv, uint32_t slo
     return 0;
 }
 
+// --- EssentialsX import fixtures ---------------------------------------------------------------
+// Canned files for /calcentials import essentials. Steve's file is in today's format (the world's
+// UUID in `world`, its name in `world-name`), with a `home` he has already set here, one home in the
+// older format (the name in `world`) and one in a world this server lacks. The second file's player
+// never comes online. Alex and Newbie have no file: they never played on the old server. Worlds
+// minecraft:overworld, minecraft:the_nether and minecraft:the_end are loaded.
+
+static const char ess_user_list[] =
+    "00000000-0000-0001-0000-000000000001.yml\n"
+    "11111111-2222-3333-4444-555555555555.yml\n"
+    "notes.txt\n";
+static const char ess_user_steve[] =
+    "money: 250.0\n"
+    "homes:\n"
+    "  home:\n"
+    "    world: 4b4ef3f2-6a3c-4a8c-9d0e-6f1c2a1b0c9d\n"
+    "    world-name: world\n"
+    "    x: 0.5\n"
+    "    y: 70.0\n"
+    "    z: 0.5\n"
+    "  farm:\n"
+    "    world: 4b4ef3f2-6a3c-4a8c-9d0e-6f1c2a1b0c9d\n"
+    "    world-name: world\n"
+    "    x: 10.5\n"
+    "    y: 64.0\n"
+    "    z: -20.25\n"
+    "    yaw: 90.0\n"
+    "    pitch: 15.0\n"
+    "  mine:\n"
+    "    world: world_nether\n"
+    "    x: 1\n"
+    "    y: 2\n"
+    "    z: 3\n"
+    "  lost:\n"
+    "    world: 0e2b6c1d-1111-2222-3333-444455556666\n"
+    "    world-name: custom_world\n"
+    "    x: 0.0\n"
+    "    y: 64.0\n"
+    "    z: 0.0\n";
+static const char ess_user_other[] =
+    "homes:\n"
+    "  base:\n"
+    "    world: world\n"
+    "    x: 5.0\n"
+    "    y: 65.0\n"
+    "    z: 5.0\n";
+static const char ess_warp_list[] = "spawn_hub.yml\nbroken.yml\n";
+static const char ess_warp_spawn[] =
+    "world: 7d1c2b3a-0000-4000-8000-000000000001\n"
+    "world-name: world_the_end\n"
+    "x: 100.0\n"
+    "y: 65.5\n"
+    "z: -100.0\n"
+    "yaw: 0.0\n"
+    "pitch: 0.0\n"
+    "name: Spawn Hub\n";
+static const char ess_warp_broken[] = "name: broken\nworld: world\n";
+
+#define OPS 24
+static struct {
+    uint64_t handle;
+    uint32_t callback;
+    int ok;
+    uint8_t body[4096];
+    size_t body_len;
+    char error[96];
+} ops[OPS];
+static int ops_count;
+static int ops_done;
+static uint64_t next_op_handle = 0x5000000000000001ull;
+
+static void op_give_body(int i, const char* text) {
+    size_t n = strlen(text);
+    if (n > sizeof(ops[i].body)) n = sizeof(ops[i].body);
+    memcpy(ops[i].body, text, n);
+    ops[i].body_len = n;
+    ops[i].ok = 1;
+}
+
+static int32_t h_player_by_uuid(void* h, uint64_t ctx, const uint8_t* uuid, size_t n, uint64_t* out) {
+    note("by_uuid");
+    if (n != 16) return CALCITE_V1_STATUS_NOT_FOUND;
+    uint64_t most = 0, least = 0;
+    for (int i = 0; i < 8; i++) {
+        most |= (uint64_t)uuid[i] << (8 * i);
+        least |= (uint64_t)uuid[8 + i] << (8 * i);
+    }
+    /* Steve, Alex and a new player, handles ...01 to ...03, are online. */
+    if (most == least && most >= 1 && most <= 3) { *out = 0x0100000100000000ull | most; return 0; }
+    return CALCITE_V1_STATUS_NOT_FOUND;
+}
+
+static int32_t h_world_by_name(void* h, uint64_t ctx, const uint8_t* n, size_t len, uint64_t* out) {
+    if ((len == 19 && memcmp(n, "minecraft:overworld", 19) == 0) ||
+        (len == 20 && memcmp(n, "minecraft:the_nether", 20) == 0) ||
+        (len == 17 && memcmp(n, "minecraft:the_end", 17) == 0)) {
+        *out = 0x0300000100000001ull;
+        return 0;
+    }
+    return CALCITE_V1_STATUS_NOT_FOUND;
+}
+
+static int32_t h_async_file(void* h, uint64_t ctx, uint32_t op, const uint8_t* path, size_t path_len, const uint8_t* data, size_t data_len, uint32_t callback, uint64_t* out) {
+    note("async_file %u %.*s", op, (int)path_len, path);
+    if (ops_count >= OPS) return -1;
+    int i = ops_count++;
+    char pbuf[160];
+    size_t pn = path_len < sizeof(pbuf) - 1 ? path_len : sizeof(pbuf) - 1;
+    memcpy(pbuf, path, pn);
+    pbuf[pn] = 0;
+    ops[i].handle = next_op_handle++;
+    ops[i].callback = callback;
+    ops[i].ok = 0;
+    ops[i].body_len = 0;
+    ops[i].error[0] = 0;
+    if (op == CALCITE_V1_FILE_OP_LIST && strcmp(pbuf, "essentials/userdata") == 0) {
+        op_give_body(i, ess_user_list);
+    } else if (op == CALCITE_V1_FILE_OP_LIST && strcmp(pbuf, "essentials/warps") == 0) {
+        op_give_body(i, ess_warp_list);
+    } else if (op == CALCITE_V1_FILE_OP_READ && strcmp(pbuf, "essentials/userdata/00000000-0000-0001-0000-000000000001.yml") == 0) {
+        op_give_body(i, ess_user_steve);
+    } else if (op == CALCITE_V1_FILE_OP_READ && strcmp(pbuf, "essentials/userdata/11111111-2222-3333-4444-555555555555.yml") == 0) {
+        op_give_body(i, ess_user_other);
+    } else if (op == CALCITE_V1_FILE_OP_READ && strcmp(pbuf, "essentials/warps/spawn_hub.yml") == 0) {
+        op_give_body(i, ess_warp_spawn);
+    } else if (op == CALCITE_V1_FILE_OP_READ && strcmp(pbuf, "essentials/warps/broken.yml") == 0) {
+        op_give_body(i, ess_warp_broken);
+    } else {
+        snprintf(ops[i].error, sizeof(ops[i].error), "not found: %s", pbuf);
+    }
+    *out = ops[i].handle;
+    return 0;
+}
+
+static void put_be16(uint8_t* buf, size_t* at, size_t v) { buf[(*at)++] = (uint8_t)(v >> 8); buf[(*at)++] = (uint8_t)v; }
+static void put_be32(uint8_t* buf, size_t* at, uint32_t v) { buf[(*at)++] = (uint8_t)(v >> 24); buf[(*at)++] = (uint8_t)(v >> 16); buf[(*at)++] = (uint8_t)(v >> 8); buf[(*at)++] = (uint8_t)v; }
+static void put_str(uint8_t* buf, size_t* at, const char* s) { size_t n = strlen(s); put_be16(buf, at, n); memcpy(buf + *at, s, n); *at += n; }
+
+static int32_t h_async_result(void* h, uint64_t ctx, uint64_t op_handle, uint8_t* out, size_t cap) {
+    int i = -1;
+    for (int j = 0; j < ops_count; j++) {
+        if (ops[j].handle == op_handle) { i = j; }
+    }
+    if (i < 0) return CALCITE_V1_STATUS_NOT_FOUND;
+    note("async_result %llu", (unsigned long long)(op_handle & 0xffffffffull));
+    static uint8_t res[8192];
+    size_t at = 0;
+    res[at++] = 10;
+    res[at++] = 1; put_str(res, &at, "ok"); res[at++] = ops[i].ok ? 1 : 0;
+    res[at++] = 8; put_str(res, &at, "error"); put_str(res, &at, ops[i].error);
+    res[at++] = 7; put_str(res, &at, "data"); put_be32(res, &at, (uint32_t)ops[i].body_len);
+    memcpy(res + at, ops[i].body, ops[i].body_len);
+    at += ops[i].body_len;
+    res[at++] = 0;
+    return give(res, at, out, cap);
+}
+
 void test_host_bind(void) {
     table.abi_major = CALCITE_V1_ABI_MAJOR;
     table.abi_minor = CALCITE_V1_ABI_MINOR;
@@ -251,6 +428,7 @@ void test_host_bind(void) {
     table.permission_register = h_permission_register;
     table.data_read = h_data_read;
     table.data_write = h_data_write;
+    table.data_remove = h_data_remove;
     table.config_read = h_config_read;
     table.config_write_default = h_config_default;
     table.task_schedule = h_task;
@@ -268,6 +446,9 @@ void test_host_bind(void) {
     table.event_cancelled = h_event_cancelled;
     table.event_cancel = h_event_cancel;
     table.player_online = h_online;
+    table.player_by_uuid = h_player_by_uuid;
+    table.async_file = h_async_file;
+    table.async_result = h_async_result;
     table.player_uuid = h_player_uuid;
     table.player_location = h_player_location;
     table.world_name = h_world_name;
@@ -296,3 +477,19 @@ void test_host_advance(int64_t ms) { now_ms += ms; }
 size_t test_host_notes(uint8_t* out, size_t cap) { size_t n = notes_len < cap ? notes_len : cap; memcpy(out, notes, n); notes_len = 0; return n; }
 size_t test_host_specs(uint8_t* out, size_t cap) { size_t n = specs_len < cap ? specs_len : cap; memcpy(out, specs, n); return n; }
 size_t test_host_output(uint8_t* out, size_t cap) { size_t n = output_len < cap ? output_len : cap; memcpy(out, output, n); return n; }
+size_t test_host_pending_ops(void) { return (size_t)(ops_count - ops_done); }
+uint64_t test_host_next_op(void) { if (ops_done >= ops_count) return 0; return ops[ops_done++].handle; }
+/* The callback the plugin started operation `handle` with. */
+void test_host_keep_messages(int keep) { msgs_keep = keep; msgs_count = 0; }
+/* Takes the oldest kept message, puts its payload in the input, and returns its target << 48, its
+   length << 32 and its channel; all ones when there is none. */
+uint64_t test_host_take_message(void) {
+    if (msgs_count == 0) return ~0ull;
+    memcpy(input, msgs[0].body, msgs[0].len);
+    input_len = msgs[0].len;
+    uint64_t r = ((uint64_t)msgs[0].target << 48) | ((uint64_t)msgs[0].len << 32) | msgs[0].channel;
+    memmove(&msgs[0], &msgs[1], sizeof msgs[0] * (size_t)(msgs_count - 1));
+    msgs_count--;
+    return r;
+}
+uint32_t test_host_op_callback(uint64_t handle) { for (int i = 0; i < ops_count; i++) { if (ops[i].handle == handle) return ops[i].callback; } return 0; }
