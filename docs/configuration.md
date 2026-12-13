@@ -7,7 +7,7 @@ Messages use Calcite's markup: colours such as `<green>` and `<gold>`, and style
 | Option | Default | What it does |
 | --- | --- | --- |
 | `max_homes` | `3` | How many homes a player can set. `calcentials.sethome.unlimited` removes the limit. |
-| `teleport_delay_seconds` | `0` | How long a player stands still before `/home`, `/warp`, `/spawn`, `/back`, `/tpr` or an accepted request teleports them. If they move, it's cancelled. `0` teleports at once. |
+| `teleport_delay_seconds` | `0` | How long a player stands still before `/home`, `/warp`, `/spawn`, `/back`, `/tpself`, `/tpr`, `/jump` or an accepted request teleports them. If they move, it's cancelled. `0` teleports at once. |
 | `teleport_cooldown_seconds` | `0` | How long a player waits between teleports. `0` means no wait. |
 | `tpa_timeout_seconds` | `120` | How long a teleport request stays open. |
 | `tpr_radius` | `5000` | How far from the middle of the world `/tpr` can send a player, in blocks. |

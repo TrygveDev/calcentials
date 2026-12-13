@@ -1,12 +1,12 @@
 load -> 0
-commands registered: 82
-permissions registered: 58
+commands registered: 83
+permissions registered: 59
 event subscriptions: 8
 --- default config.toml ---
 # How many homes a player may set, unless they have calcentials.sethome.unlimited.
 max_homes = 3
-# Seconds a player stands still before /home, /warp, /spawn, /back, /tpa or /tpr teleports
-# them. 0 teleports at once. calcentials.teleport.bypass skips it.
+# Seconds a player stands still before /home, /warp, /spawn, /back, /tpself, /tpa, /jump or
+# /tpr teleports them. 0 teleports at once. calcentials.teleport.bypass skips it.
 teleport_delay_seconds = 0
 # Seconds between a player's teleports. 0 means no limit. calcentials.teleport.bypass skips it.
 teleport_cooldown_seconds = 0
@@ -186,6 +186,19 @@ reply 1 <red>No kit called nope. Try /kits.
 write 1 1 0 EssData 222
 text <green>Home <white>home<green> set.
 reply 0 <green>Home <white>home<green> set.
+== /tpself (console) -> 0
+text <red>Only players can do that.
+reply 1 <red>Only players can do that.
+== /tpself (player) -> 0
+check calcentials.teleport.bypass
+teleport 1 10.50 64.00 -20.50
+write 1 1 1 EssLive 189
+text <green>You have arrived at your point of departure.
+reply 0 <green>You have arrived at your point of departure.
+== /tpself (return trip on cooldown) -> 0
+check calcentials.teleport.bypass
+text <red>Wait 5s before you teleport again.
+reply 1 <red>Wait 5s before you teleport again.
 == /getpos (player) -> 0
 text <gold>You're at <white>10, 64, -21<gold> in <white>minecraft:overworld<gold>.
 reply 0 <gold>You're at <white>10, 64, -21<gold> in <white>minecraft:overworld<gold>.

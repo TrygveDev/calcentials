@@ -9,7 +9,7 @@ Calcentials is written against `calcite_v1`, the stable plugin API in Calcite. T
 | Online-player directory, `player_join` dispatch, `player_name` | MOTD, first join, names | Merged in [ellipog/calcite#175](https://github.com/ellipog/calcite/pull/175) |
 | `player_by_name`, `player_by_uuid`, `player_online`, `player_location`, `player_game_mode` | `/tpa`, `/r`, `/top`, `/fly`, saving places | Merged in [ellipog/calcite#186](https://github.com/ellipog/calcite/pull/186) |
 | `player_send` | Feedback to other players, `/r`, teleport requests | Merged in [ellipog/calcite#187](https://github.com/ellipog/calcite/pull/187) |
-| `player_teleport` | Homes, warps, spawn, `/back`, `/tpa`, `/top` | Merged in [ellipog/calcite#189](https://github.com/ellipog/calcite/pull/189) |
+| `player_teleport` | Homes, warps, spawn, `/back`, `/tpself`, `/tpa`, `/top` | Merged in [ellipog/calcite#189](https://github.com/ellipog/calcite/pull/189) |
 | `player_abilities`, `player_set_abilities` | `/fly`, `/speed`, `/god` | Merged in [ellipog/calcite#185](https://github.com/ellipog/calcite/pull/185) |
 | Service calls (data, sessions, config, messages, tasks and timers) | Every feature, teleport delays, auto-AFK, temporary bans | Merged in [ellipog/calcite#191](https://github.com/ellipog/calcite/pull/191) |
 | `player_quit` dispatch, changing join and quit messages | Join and quit messages, the directory | Merged in [ellipog/calcite#193](https://github.com/ellipog/calcite/pull/193) |
@@ -28,5 +28,5 @@ This table changes as Calcite adds these features. To help, see Calcite's [plugi
 
 - `calx check --plugin` passes, so the plugin meets the safe-only rules for plugins
 - `calx fmt --check` passes
-- The smoke test passes against the mock host. It covers registration (67 commands and 15 aliases, 58 permissions, 8 events), the default config, sessions, `/r` linking from vanilla `/msg`, mutes blocking `/msg` and `/r`, the economy, `/sell` and `/worth`, mail, `/ignore`, moderation, jails, `/jump`, chat formatting, information commands, `/fly`, `/speed`, teleport requests, join, quit, the timer, console commands and broadcasts, and an EssentialsX import against canned files in old and new formats, with homes arriving as players join.
+- The smoke test passes against the mock host. It covers registration (68 commands and 15 aliases, 59 permissions, 8 events), the default config, sessions, `/r` linking from vanilla `/msg`, mutes blocking `/msg` and `/r`, the economy, `/sell` and `/worth`, mail, `/ignore`, moderation, jails, `/jump`, `/tpself` and its cooldown, chat formatting, information commands, `/fly`, `/speed`, teleport requests, join, quit, the timer, console commands and broadcasts, and an EssentialsX import against canned files in old and new formats, with homes arriving as players join.
 - Release builds pass on Linux x64, Linux Arm64 and Windows x64 in CI. macOS builds do not link yet (see [#4](https://github.com/TrygveDev/calcentials/issues/4)).

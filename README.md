@@ -22,7 +22,7 @@ The name is Calcite and Essentials put together. It is one native [Calx](https:/
 | **Homes** | `/sethome`, `/home`, `/delhome`, `/homes`, with a per-player limit |
 | **Warps** | `/setwarp`, `/warp`, `/delwarp`, `/warps` |
 | **Spawn** | `/setspawn`, `/spawn`, first-join spawn, and respawning at spawn if you want it |
-| **Teleporting** | `/back`, `/tpr` (random teleport), `/jump`, and teleport delays and cooldowns |
+| **Teleporting** | `/back`, `/tpself` (zero-distance teleport), `/tpr` (random teleport), `/jump`, and teleport delays and cooldowns |
 | **Teleport requests** | `/tpa`, `/tpahere`, `/tpaccept`, `/tpdeny`, `/tpacancel`, `/tptoggle`, `/tpauto`, `/tpaall` |
 | **Messages** | `/r` for vanilla `/msg`, `/mail` to offline players, `/ignore`, `/msgtoggle`, `/helpop`, social spy |
 | **Chat** | A chat format with the player's name and world, which hides chat from players who `/ignore` the sender |

@@ -65,6 +65,7 @@ pub struct Calcentials {
     p_spawn: PermSpawn
     p_setspawn: PermSetSpawn
     p_back: PermBack
+    p_tpself: PermTpSelf
     p_tpa: PermTpa
     p_tpaall: PermTpaAll
     p_tpr: PermTpr
@@ -128,6 +129,7 @@ pub struct Calcentials {
     c_setspawn: Setspawn
     c_spawn: Spawn
     c_back: Back
+    c_tpself: Tpself
     c_tpa: Tpa
     c_tpahere: Tpahere
     c_tpaccept: Tpaccept
@@ -232,8 +234,8 @@ pub struct Calcentials {
 pub struct Config {
     /// How many homes a player may set, unless they have calcentials.sethome.unlimited.
     pub max_homes: i32 = 3
-    /// Seconds a player stands still before /home, /warp, /spawn, /back, /tpa or /tpr teleports
-    /// them. 0 teleports at once. calcentials.teleport.bypass skips it.
+    /// Seconds a player stands still before /home, /warp, /spawn, /back, /tpself, /tpa, /jump or
+    /// /tpr teleports them. 0 teleports at once. calcentials.teleport.bypass skips it.
     pub teleport_delay_seconds: i32 = 0
     /// Seconds between a player's teleports. 0 means no limit. calcentials.teleport.bypass skips it.
     pub teleport_cooldown_seconds: i32 = 0
@@ -484,6 +486,9 @@ pub struct PermSetSpawn {}
 
 @permission("calcentials.back")
 pub struct PermBack {}
+
+@permission("calcentials.tpself")
+pub struct PermTpSelf {}
 
 @permission("calcentials.tpa")
 pub struct PermTpa {}
@@ -1124,6 +1129,14 @@ pub fn back(ctx: RegionCtx, src: Source) -> Text ! Text {
     let data = try EssData.of(ctx, p)
     let at = data.back else fail bad(String("There's nowhere to go back to."))
     return try go(ctx, p, at, String("Going back."))
+}
+
+/// `/tpself`: teleports you to where you already are.
+@command("tpself", requires: "calcentials.tpself")
+pub fn tpself(ctx: RegionCtx, src: Source) -> Text ! Text {
+    let p = try me(src)
+    let here = try place_of(ctx, p)
+    return try go(ctx, p, here, String("You have arrived at your point of departure."))
 }
 
 // --- teleport requests ---------------------------------------------------------------------------
