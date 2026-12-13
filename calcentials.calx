@@ -2793,20 +2793,25 @@ fn is_whisper(word: String) -> bool {
 }
 
 /// Why `p` can't send `target` a private message, or "" if they can. "-" means drop it quietly:
-/// the target ignores them.
-fn whisper_block(loc: Lang, ctx: RegionCtx, mods: Moderation, p: Player, target: Player) -> String ! AbiError {
+/// the target ignores them. Without `known`, `p`'s language is read only if there is a reason to
+/// give, so an ordinary whisper costs no extra read.
+fn whisper_block(known: Lang?, ctx: RegionCtx, mods: Moderation, p: Player, target: Player) -> String ! AbiError {
     let mine = uuid_key(try ctx.player_uuid(p))
-    if let why = muted(loc, mods, mine.copy(), try now_millis(ctx)) {
-        return match loc {
-            Lang.En => "You're muted{why}.",
-            Lang.Zh => "你已被禁言{why}。",
-            Lang.Ja => "ミュートされています{why}。",
-            Lang.Es => "No puedes hablar{why}.",
-            Lang.Pt => "Você não pode falar{why}.",
+    if mods.mutes.contains(mine.copy()) {
+        let loc = if let l = known { l } else { language(ctx, p.raw) }
+        if let why = muted(loc, mods, mine.copy(), try now_millis(ctx)) {
+            return match loc {
+                Lang.En => "You're muted{why}.",
+                Lang.Zh => "你已被禁言{why}。",
+                Lang.Ja => "ミュートされています{why}。",
+                Lang.Es => "No puedes hablar{why}.",
+                Lang.Pt => "Você não pode falar{why}.",
+            }
         }
     }
     let theirs = uuid_key(try ctx.player_uuid(target))
     if mods.no_msg.contains(theirs) {
+        let loc = if let l = known { l } else { language(ctx, p.raw) }
         let name = try ctx.player_name(target)
         return match loc {
             Lang.En => "{name} isn't taking private messages.",
@@ -2893,7 +2898,7 @@ pub fn on_command(ctx: RegionCtx, e: Event) ! AbiError {
     if target.raw == p.raw {
         return
     }
-    let why = try whisper_block(language(ctx, p.raw), ctx, mods, p, target)
+    let why = try whisper_block(none, ctx, mods, p, target)
     if not why.is_empty() {
         try Event.cancel(ctx, true)
         if why != "-" {
@@ -2960,7 +2965,7 @@ pub fn reply_to(ctx: RegionCtx, src: Source, text: Greedy) -> Text ! Text {
     let name = try ctx.player_name(p)
     let other = try ctx.player_name(target)
     let mods = try Moderation.of(ctx)
-    let why = try whisper_block(loc, ctx, mods, p, target)
+    let why = try whisper_block(some(loc), ctx, mods, p, target)
     if not why.is_empty() and why != "-" {
         fail bad(why)
     }
@@ -3134,13 +3139,15 @@ pub fn mail(ctx: GlobalCtx, src: Source, action: String?, rest: Greedy?) -> Text
                 })
             }
             try box.put(ctx)
-            try notify(ctx, to.player, match language(ctx, to.player) {
-                Lang.En => "<gold>New mail from <white>{name}<gold>. Read it with /mail read.",
-                Lang.Zh => "<gold>你收到了 <white>{name}<gold> 的新邮件。用 /mail read 查看。",
-                Lang.Ja => "<gold><white>{name}<gold> からメールが届きました。/mail read で読めます。",
-                Lang.Es => "<gold>Tienes correo de <white>{name}<gold>. Léelo con /mail read.",
-                Lang.Pt => "<gold>Você recebeu uma mensagem de <white>{name}<gold>. Use /mail read para ler.",
-            })
+            if to.player != 0 {
+                try notify(ctx, to.player, match language(ctx, to.player) {
+                    Lang.En => "<gold>New mail from <white>{name}<gold>. Read it with /mail read.",
+                    Lang.Zh => "<gold>你收到了 <white>{name}<gold> 的新邮件。用 /mail read 查看。",
+                    Lang.Ja => "<gold><white>{name}<gold> からメールが届きました。/mail read で読めます。",
+                    Lang.Es => "<gold>Tienes correo de <white>{name}<gold>. Léelo con /mail read.",
+                    Lang.Pt => "<gold>Você recebeu uma mensagem de <white>{name}<gold>. Use /mail read para ler.",
+                })
+            }
         }
         return good(match loc {
             Lang.En => "Mail sent to <white>{to.name}<green>.",
@@ -3532,7 +3539,11 @@ fn audience<C: TickCtx>(ctx: C, online: List<PlayerInfo>) -> List<Lang> {
         if not langs.is_empty() and loc != langs[0] { mixed = true }
         langs.push(loc)
     }
-    if not mixed and not langs.is_empty() { langs.truncate(1) }
+    if langs.is_empty() {
+        langs.push(server_lang(ctx))
+    } else if not mixed {
+        langs.truncate(1)
+    }
     return langs
 }
 
@@ -3551,6 +3562,7 @@ pub fn broadcast(ctx: GlobalCtx, text: Greedy) ! Text {
         try shout(ctx, notice.line(langs[0]), String())
         return
     }
+    try log(ctx, LOG_LEVEL_INFO, untagged(notice.line(Lang.parse(cfg.language) ?? Lang.En)))
     for i in 0..online.len() {
         try notify(ctx, online[i].player, notice.line(langs[i]))
     }
@@ -3650,6 +3662,7 @@ fn announce_notice(ctx: RegionCtx, notice: Notice) ! AbiError {
         try announce(ctx, notice.line(langs[0]))
         return
     }
+    try log(ctx, LOG_LEVEL_INFO, untagged(notice.line(server_lang(ctx))))
     for i in 0..online.len() {
         try notify_from(ctx, online[i].player, notice.line(langs[i]))
     }
@@ -5283,11 +5296,11 @@ pub struct JailFree {
 }
 
 fn on_jail_free(ctx: RegionCtx, m: JailFree) ! AbiError {
-    let loc = language(ctx, m.to)
     let p = Player { raw: m.to }
     if not (try ctx.player_online(p)) {
         return
     }
+    let loc = language(ctx, m.to)
     var data = try EssData.of(ctx, p)
     let to = try release_to(ctx, mut data)
     try data.put(ctx, p)
@@ -6723,11 +6736,11 @@ pub struct EssHomes {
 
 /// Adds the homes the player doesn't have, and welcomes a player who is new after all.
 fn on_ess_homes(ctx: RegionCtx, m: EssHomes) ! AbiError {
-    let loc = language(ctx, m.to)
     let p = Player { raw: m.to }
     if not try ctx.player_online(p) {
         return
     }
+    let loc = language(ctx, m.to)
     var data = try EssData.of(ctx, p)
     var added: i32 = 0
     for (name, at) in m.homes {
@@ -6863,11 +6876,13 @@ pub fn on_join(ctx: RegionCtx, e: Event) ! AbiError {
     let p = e.player("player") else return
     let cfg = try Config.get(ctx)
     let fallback = Lang.parse(cfg.language) ?? Lang.En
-    let loc = match ctx.player_locale(p) {
-        ok(code) => Lang.parse(code) ?? fallback,
-        err(_) => fallback,
+    let picked = match ctx.player_locale(p) {
+        ok(code) => Lang.parse(code),
+        err(_) => none,
     }
-    try Language { code: loc.text("en", "zh", "ja", "es", "pt") }.put(ctx, p)
+    let code = if let l = picked { l.text("en", "zh", "ja", "es", "pt") } else { String() }
+    try Language { code: code }.put(ctx, p)
+    let loc = picked ?? fallback
     let name = try ctx.player_name(p)
     let uuid = uuid_key(try ctx.player_uuid(p))
     let now = try now_millis(ctx)
