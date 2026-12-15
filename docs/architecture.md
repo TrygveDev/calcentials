@@ -37,7 +37,7 @@ The file is in sections, in this order:
 5. **Helpers.** Small functions that the commands share.
 6. **Features.** Each feature is in its own section with its commands, messages and events. The economy's section also has `EconomyService`, the part that answers other plugins (see below).
 7. **The player directory and the timer.** The `SeenJoin` and `SeenQuit` messages, and `heartbeat`, which runs every 20 seconds.
-8. **Events.** Join, quit, respawn, commands, teleport, chat, damage and death.
+8. **Events.** Join, quit, respawn, commands, teleport, chat and death.
 
 ## Rules the code follows
 
@@ -55,7 +55,7 @@ Jails follow the same rule. `/jail`, `/unjail` and the timer change who is jaile
 
 **Translate for the recipient.** Use `Lang.text` for fixed phrases in `en`, `zh`, `ja`, `es`, `pt` order. For sentences with values, match all five `Lang` variants so each language can put the values in its own order. A shared announcement uses one broadcast when everyone has the same language. Otherwise each player gets a `Notify` in their language, and the server log gets it in the `language` setting.
 
-**Few events, and no movement events by default.** While any plugin listens for `player_move_block`, Calcite does extra work for every block every player walks across. So auto-AFK compares positions from the player list every 20 seconds, in one global timer, and a teleport delay checks whether the player moved once, when it ends, in a task that follows the player. Only `cancel_afk_on_move` subscribes to walking, when Calcentials loads. That is why `MoveWatch` is written out instead of made with `@on`. Its handler reads one session record per step and writes only when it ends AFK or a teleport delay. The damage handler is the busiest one. For a mob, it costs one entity snapshot call. For a player, it also reads one session record. The chat handler reads the moderation record to check mutes, and the config for `chat_format`. The command, teleport and respawn handlers read the moderation record to check jails. The teleport handler also reads the player's session record, to leave `/back` alone when a waiting `/tpr` moves them. A `/tpr` whose place isn't loaded yet checks it every 2 ticks, in a task that follows the player, for 15 seconds at most.
+**Few events, and no movement events by default.** While any plugin listens for `player_move_block`, Calcite does extra work for every block every player walks across. So auto-AFK compares positions from the player list every 20 seconds, in one global timer, which writes `Idle` only when someone moved, left or went AFK, and a teleport delay checks whether the player moved once, when it ends, in a task that follows the player. Only `cancel_afk_on_move` subscribes to walking, when Calcentials loads. That is why `MoveWatch` is written out instead of made with `@on`. Its handler reads one session record per step and writes only when it ends AFK or a teleport delay. There is no damage handler, because damage is the busiest event: `/god` sets vanilla's invulnerable flag, which the server checks before plugins would hear of a hit, and saves with the player. The death handler costs one entity snapshot call for a mob. The chat handler reads the moderation record to check mutes and ignores, and the config for `chat_format`. It reads the player list only when chat is formatted or someone ignores someone. The command, teleport and respawn handlers read the moderation record to check jails. The teleport handler also reads the player's session record, to leave `/back` alone when a waiting `/tpr` moves them. A `/tpr` whose place isn't loaded yet checks it every 2 ticks, in a task that follows the player, for 15 seconds at most.
 
 **Chat formatting cancels and sends again.** Calcite never changes signed chat ([D45](https://github.com/ellipog/calcite/blob/main/docs/decisions.md)). With `chat_format` set, the chat handler cancels the message and sends the formatted line as a `Notify` message to each online player who doesn't ignore the sender.
 
@@ -63,7 +63,7 @@ Jails follow the same rule. `/jail`, `/unjail` and the timer change who is jaile
 
 **Other plugins reach the economy through a service.** `EconomyService` exports `calcentials.economy` when the plugin loads. [Economy service](economy-service.md) is the guide for plugin authors. Reads work in either scope. Changes follow the rule above: they only work when the caller is in its global phase, so the bank is still written one thing at a time. The part is written by hand instead of with `@export_service`, so that a Calcite that can't export services yet, or a server that didn't grant `messaging`, still loads the rest of Calcentials and logs why the economy isn't shared.
 
-**Config off the hot path.** Only commands, economy service calls, the join, quit, respawn and chat handlers and the timer read the config. The command handler reads it only for a jailed player. The damage, death and teleport handlers do not.
+**Config off the hot path.** Only commands, economy service calls, the join, quit, respawn and chat handlers and the timer read the config. The command handler reads it only for a jailed player. The death and teleport handlers do not.
 
 ## The SDK
 

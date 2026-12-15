@@ -100,7 +100,7 @@ Vanilla's `/msg`, `/tell` and `/w` send private messages. Calcentials watches th
 
 Social spy stays on until it's turned off, also across restarts. Spies don't see messages they send or get themselves.
 
-`/ignore` hides public chat only when `chat_format` is set. See [Chat](#chat).
+`/ignore` hides public chat too. See [Chat](#chat).
 
 Each player's mailbox holds 50 letters.
 
@@ -166,7 +166,7 @@ With `kit_permissions` on, each kit also needs its own node, `calcentials.kits.<
 | --- | --- | --- |
 | `/afk [player] [message]` | `calcentials.afk` | Marks you as away, or back, and tells everyone, with your message if you give one. With `calcentials.afk.others`, a first word that names an online player marks them instead. **console** |
 
-A player who chats or moves is back: at the next check, up to 20 seconds later, or as soon as they walk into another block with `cancel_afk_on_move` on. A player who stands still for `afk_after_minutes` is marked AFK automatically, and is kicked after `afk_kick_minutes` if that is set. Players with `calcentials.afk.kickexempt` are never kicked.
+A player who chats or moves is back: at the next check, up to 20 seconds later, or as soon as they walk into another block with `cancel_afk_on_move` on. A player who stands still for `afk_after_minutes` is marked AFK automatically, and is kicked after `afk_kick_minutes` if that is set. Players with `calcentials.afk.kickexempt` are never kicked. With [`afk_prefix`](configuration.md) set, AFK players have it before their name in the tab list, in chat and above their head.
 
 ## Moderation
 
@@ -199,7 +199,7 @@ Players with `calcentials.jail.exempt` can't be jailed while they're online.
 | `/feed [player]` | `calcentials.feed` | Fills hunger and saturation. Another player needs `calcentials.feed.others`. **console** |
 | `/broadcast <message>` (`/bc`, `/bcast`) | `calcentials.broadcast` | Sends a message to every player in `broadcast_format`. You can use markup in the message. **console** |
 | `/broadcastworld [world] <message>` (`/bcw`) | `calcentials.broadcastworld` | Sends a message to every player in one world: the one you name, such as `the_nether` or `world_nether`, or your own. **console** |
-| `/god [player] [on\|off]` (`/godmode`, `/tgm`) | `calcentials.god` | Turns damage off, or back on. It lasts until the player logs out. Another player needs `calcentials.god.others`. **console** |
+| `/god [player] [on\|off]` (`/godmode`, `/tgm`) | `calcentials.god` | Turns damage off, or back on, with vanilla's invulnerable flag, as creative does. The server saves it with the player, so it lasts until it's turned off, as in EssentialsX. Like creative, it doesn't save a player from the void or `/kill`. Another player needs `calcentials.god.others`. **console** |
 | `/fly [player] [on\|off]` | `calcentials.fly` | Lets a player fly, or takes it away. Changing game mode resets it, as in vanilla. Another player needs `calcentials.fly.others`. **console** |
 | `/speed <0-10> [player]` | `calcentials.speed` | Sets flying speed while the player flies, or walking speed otherwise. Another player needs `calcentials.speed.others`. **console** |
 | `/flyspeed <0-10> [player]` (`/fspeed`) | `calcentials.speed` | Sets flying speed. **console** |
@@ -217,7 +217,7 @@ Speeds work as in EssentialsX: 1 is vanilla's speed, below 1 is slower, and 10 i
 
 ## Chat
 
-Set `chat_format` in the [config](configuration.md) to format chat, such as `<gray>[%world%] <white>%player%<gray>: <white>%message%`. Calcite never changes a signed chat message, so Calcentials cancels each message and sends the formatted line to every player instead. Players who `/ignore` the sender don't see it. Muted players still can't chat.
+Set `chat_format` in the [config](configuration.md) to format chat, such as `<gray>[%world%] <white>%player%<gray>: <white>%message%`. Calcite never changes a signed chat message, so Calcentials cancels each message and sends the formatted line to every player instead. Players who `/ignore` the sender don't see it. Without `chat_format`, chat stays signed, unless an online player ignores the sender: then that message goes to everyone else as vanilla shows chat, `<name> message`. Muted players still can't chat.
 
 ## Not in Calcentials
 

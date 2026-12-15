@@ -1,7 +1,7 @@
 load -> 0
 commands registered: 110
 permissions registered: 89
-event subscriptions: 8
+event subscriptions: 7
 --- default config.toml ---
 # Language for the console and players without a supported client locale: en, zh, ja, es or pt.
 language = "en"
@@ -58,6 +58,10 @@ afk_kick_minutes = 0
 # cancels a teleport delay at once. While it's on, Calcite does extra work for every block
 # every player walks across. Takes effect when Calcentials loads.
 cancel_afk_on_move = false
+# Shown before an AFK player's name in the tab list, in chat and above their head, such as
+# `<gray>[AFK] `, as EssentialsX's afk-list-name. Empty shows nothing. A player has one prefix,
+# so while they're AFK this one takes the place of another plugin's, such as a rank.
+afk_prefix = ""
 # Kits, one item per line: `kit item count`.
 kits = [
     "starter minecraft:stone_sword 1",
@@ -140,6 +144,20 @@ send 1 <green>God mode on.
 == /tgm alias (player) -> 0
 message 1 1958463598 71 0
 == /tgm: message 1958463598 -> 0
+write 1 1 1 EssLive 207
+abilities 0 0.050 0.100
+text <green>God mode off.
+send 1 <green>God mode off.
+== /god (before leaving) (player) -> 0
+message 1 1958463598 71 0
+== /god before leaving: message 1958463598 -> 0
+write 1 1 1 EssLive 207
+abilities 1 0.050 0.100
+text <green>God mode on.
+send 1 <green>God mode on.
+== /god (after coming back) (player) -> 0
+message 1 1958463598 71 0
+== /god after coming back: message 1958463598 -> 0
 write 1 1 1 EssLive 207
 abilities 0 0.050 0.100
 text <green>God mode off.
@@ -548,6 +566,7 @@ text <gold>Welcome, <yellow>Console<gold>!
 reply 0 <gold>Welcome, <yellow>Console<gold>!
 <gray>Try <white>/spawn<gray>, <white>/sethome<gray> and <white>/tpa<gray>.
 == /bottom (player) -> 0
+blocks_read 10 -2032 -21 to 10 65 -21
 teleport 1 10.50 -59.00 -20.50
 text <green>Down you go.
 reply 0 <green>Down you go.
@@ -672,6 +691,7 @@ answer ok=0 error=bad_player
 == economy unknown op -> 0
 output 28
 answer ok=0 error=unknown_op
+== economy function 1 -> -9
 == /worth diamond (player) -> 0
 text <white>diamond<gold> is worth <white>$100.00<gold> each.
 reply 0 <white>diamond<gold> is worth <white>$100.00<gold> each.
@@ -1026,6 +1046,12 @@ by_name Steve
 write 0 0 0 Moderation 357
 text <green>You're ignoring <white>Steve<green>.
 reply 0 <green>You're ignoring <white>Steve<green>.
+== player_chat (vanilla format, ignored) -> 0
+cancel 1
+message 1 1073477479 50 0
+== chat to whoever doesn't ignore Steve: message 1073477479 -> 0
+text \<Steve> hello \<red>you
+send 1 \<Steve> hello \<red>you
 == player_chat (chat_format) -> 0
 cancel 1
 message 1 1073477479 81 0
@@ -1046,9 +1072,17 @@ inventory_set 5 36
 == player_quit -> 0
 message 0 966894330 126 0
 == heartbeat -> 0
-write 0 0 1 Idle 199
 message 1 1784846100 15 0
 write 0 0 0 Moderation 214
+== heartbeat -> 0
+== heartbeat -> 0
+check calcentials.afk.kickexempt
+console kick Steve You were AFK for too long.
+check calcentials.afk.kickexempt
+console kick Alex You were AFK for too long.
+== heartbeat -> 0
+check calcentials.afk.kickexempt
+check calcentials.afk.kickexempt
 == /calcentials import essentials (console) -> 0
 async_file 4 essentials/userdata
 write 0 0 1 EssImport 128
@@ -1489,3 +1523,73 @@ write 1 1 1 EssLive 207
 text <red>Teleport cancelled because you moved.
 send 1 <red>Teleport cancelled because you moved.
 == warmup_done (after walking) -> 0
+== /afk (with a prefix) (player) -> 0
+check calcentials.afk.others
+message 1 1588466250 41 0
+== /afk with a prefix: message 1588466250 -> 0
+write 1 1 1 EssLive 207
+prefix 1 <gray>[AFK] 
+log 2 * Steve is now AFK
+message 1 1073477479 50 0
+message 1 1073477479 61 0
+message 0 1810739809 38 0
+== /afk with a prefix: message 1073477479 -> 0
+text <gray>* Steve is now AFK
+send 1 <gray>* Steve is now AFK
+== /afk with a prefix: message 1073477479 -> 0
+text <gray>* Steve が離席しました
+send 2 <gray>* Steve が離席しました
+== /afk with a prefix: message 1810739809 -> 0
+write 0 0 1 Idle 199
+== /afk (back, with a prefix) (player) -> 0
+check calcentials.afk.others
+message 1 1588466250 41 0
+== /afk back with a prefix: message 1588466250 -> 0
+write 1 1 1 EssLive 207
+prefix 1 
+log 2 * Steve is no longer AFK.
+message 1 1073477479 57 0
+message 1 1073477479 61 0
+message 0 1810739809 38 0
+== /afk back with a prefix: message 1073477479 -> 0
+text <gray>* Steve is no longer AFK.
+send 1 <gray>* Steve is no longer AFK.
+== /afk back with a prefix: message 1073477479 -> 0
+text <gray>* Steve が戻りました。
+send 2 <gray>* Steve が戻りました。
+== /afk back with a prefix: message 1810739809 -> 0
+write 0 0 1 Idle 199
+== /afk (no virtual capability) (player) -> 0
+check calcentials.afk.others
+message 1 1588466250 41 0
+== /afk without virtual: message 1588466250 -> 0
+write 1 1 1 EssLive 207
+log 2 * Steve is now AFK
+message 1 1073477479 50 0
+message 1 1073477479 61 0
+message 0 1810739809 38 0
+== /afk without virtual: message 1073477479 -> 0
+text <gray>* Steve is now AFK
+send 1 <gray>* Steve is now AFK
+== /afk without virtual: message 1073477479 -> 0
+text <gray>* Steve が離席しました
+send 2 <gray>* Steve が離席しました
+== /afk without virtual: message 1810739809 -> 0
+write 0 0 1 Idle 199
+== /afk (back, no virtual capability) (player) -> 0
+check calcentials.afk.others
+message 1 1588466250 41 0
+== /afk back without virtual: message 1588466250 -> 0
+write 1 1 1 EssLive 207
+log 2 * Steve is no longer AFK.
+message 1 1073477479 57 0
+message 1 1073477479 61 0
+message 0 1810739809 38 0
+== /afk back without virtual: message 1073477479 -> 0
+text <gray>* Steve is no longer AFK.
+send 1 <gray>* Steve is no longer AFK.
+== /afk back without virtual: message 1073477479 -> 0
+text <gray>* Steve が戻りました。
+send 2 <gray>* Steve が戻りました。
+== /afk back without virtual: message 1810739809 -> 0
+write 0 0 1 Idle 199

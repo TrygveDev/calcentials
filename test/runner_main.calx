@@ -22,6 +22,9 @@ extern "C" fn test_host_advance(ms: i64)
 extern "C" fn test_host_no_broadcast(off: i32)
 extern "C" fn test_host_languages(mode: i32)
 extern "C" fn test_host_tops(mode: i32)
+extern "C" fn test_host_no_prefix(off: i32)
+extern "C" fn test_host_no_console(off: i32)
+extern "C" fn test_host_forget_sessions(key: u64)
 extern "C" fn test_host_follow(on: i32)
 extern "C" fn test_host_take_task() -> u64
 extern "C" fn test_host_output(out: *u8, cap: usize) -> usize
@@ -68,18 +71,24 @@ fn run_as(label: str, token: u64, name: str, sender: str, player: u64, args: Lis
 }
 
 /// A command argument or event field that is text.
-/// Calls the economy service, the host's target 100, with fields in, and prints its answer's fields.
-fn economy(label: str, token: u64, fields: List<(str, Tag)>) {
+/// Calls function `function` of the economy service, the host's target 100, as the plugin `shop`,
+/// with fields in, and prints its answer's fields. Calcite sends the function in 4 bytes, the
+/// caller's ID after its length in 1 byte, then the arguments.
+fn economy(label: str, token: u64, fields: List<(str, Tag)>, function: u8 = 0) {
     var m = LinkedMap<String, Tag>()
     for (k, v) in fields {
         m.insert(String(k), v.copy())
     }
-    var bytes: List<u8> = [0u8, 0u8, 0u8, 0u8]
+    var bytes: List<u8> = [function, 0u8, 0u8, 0u8, 4u8]
+    bytes.extend("shop".to_bytes())
     bytes.extend(to_bytes(Tag.Compound(m)))
     unsafe { test_host_input(bytes.as_ptr(), bytes.len()) }
     let status = calcite_v1_on_call(token, CALL_KIND_SERVICE, 100, u32.wrap(u64(bytes.len())))
     println("== {label} -> {status}")
     print(notes())
+    if status != 0 {
+        return
+    }
     var buf: List<u8> = [0u8; 4096]
     let n = unsafe { test_host_output(buf.as_mut_ptr(), buf.len()) }
     buf.truncate(n)
@@ -300,6 +309,13 @@ fn main() {
     settle("/god")
     run("/tgm alias (player)", GLOBAL, "tgm", "player", [])
     settle("/tgm")
+    // The server saves the invulnerable flag with the player, so god mode is still on when they come
+    // back without their session record, and /god turns it off.
+    run("/god (before leaving) (player)", GLOBAL, "god", "player", [])
+    settle("/god before leaving")
+    unsafe { test_host_forget_sessions(1) }
+    run("/god (after coming back) (player)", GLOBAL, "god", "player", [])
+    settle("/god after coming back")
     run("/fly (player)", GLOBAL, "fly", "player", [])
     settle("/fly")
     run("/speed 10 (player)", GLOBAL, "speed", "player", [("speed", arg("10"))])
@@ -455,6 +471,7 @@ fn main() {
     economy("economy negative amount", GLOBAL, [("op", arg("withdraw")), ("player", steve_id.copy()), ("amount", Tag.Long(-5))])
     economy("economy bad player", GLOBAL, [("op", arg("balance")), ("player", arg("Steve"))])
     economy("economy unknown op", GLOBAL, [("op", arg("steal")), ("player", steve_id.copy())])
+    economy("economy function 1", GLOBAL, [("op", arg("balance")), ("player", steve_id.copy())], function: 1)
     // Selling. Steve holds 3 and 2 diamonds, 64 dirt and 10 iron ingots.
     put_slot(0, item_stack("minecraft:diamond", 3))
     put_slot(1, item_stack("minecraft:dirt", 64))
@@ -573,8 +590,14 @@ fn main() {
     run("/suicide (player)", GLOBAL, "suicide", "player", [])
     run("/lightning Alex (console)", GLOBAL, "lightning", "console", [("target", Tag.Long(i64.wrap(ALEX)))])
     // Chat, plain and then formatted. Alex ignores Steve, so only Steve gets the formatted line.
+    // Without a format, Steve's chat stays as it is until Alex ignores him, then goes only to Steve
+    // in vanilla's format.
     fire_with("player_chat (vanilla format)", EVENT_PLAYER_CHAT, [("message", arg("hello"))])
     run_as("/ignore Steve (Alex)", GLOBAL, "ignore", "player", ALEX, [("target", arg("Steve"))])
+    unsafe { test_host_keep_messages(1) }
+    fire_with("player_chat (vanilla format, ignored)", EVENT_PLAYER_CHAT, [("message", arg("hello <red>you"))])
+    settle("chat to whoever doesn't ignore Steve")
+    unsafe { test_host_keep_messages(0) }
     set_config(Config.config_default_text().replace("chat_format = \"\"", "chat_format = \"<white>%player% <gray>in %world%: %message%\""))
     fire_with("player_chat (chat_format)", EVENT_PLAYER_CHAT, [("message", arg("hi <bold>all %player%"))])
     set_config(Config.config_default_text())
@@ -583,6 +606,19 @@ fn main() {
     fire("player_quit", EVENT_PLAYER_QUIT)
     unsafe { test_host_advance(360000) }
     heartbeat_once()
+    // Nobody moved and nothing ran out, so the timer writes nothing.
+    unsafe { test_host_advance(20000) }
+    heartbeat_once()
+    // With afk_kick_minutes set, players who stood still long enough are kicked by the console. A
+    // host that can't run console commands kicks nobody, and the rest of the timer still runs.
+    set_config(Config.config_default_text().replace("afk_kick_minutes = 0", "afk_kick_minutes = 5"))
+    unsafe { test_host_advance(300000) }
+    heartbeat_once()
+    unsafe { test_host_no_console(1) }
+    unsafe { test_host_advance(20000) }
+    heartbeat_once()
+    unsafe { test_host_no_console(0) }
+    set_config(Config.config_default_text())
     // Importing from EssentialsX. The host keeps the plugin's messages from here on and the test
     // delivers them, so the player's homes reach their region and joins reach the global instance.
     unsafe { test_host_keep_messages(1) }
@@ -697,5 +733,20 @@ fn main() {
     run("/home home (with a delay) (player)", REGION, "home", "player", [("name", arg("home"))])
     walk("player_move_block (waiting to teleport)")
     run_task("warmup_done (after walking)")
+    // With afk_prefix set, an AFK player's name has it, and loses it when they're back. A host that
+    // didn't grant `virtual` shows nothing, and AFK works as before.
+    set_config(Config.config_default_text().replace("afk_prefix = \"\"", "afk_prefix = \"<gray>[AFK] \""))
+    unsafe { test_host_keep_messages(1) }
+    run("/afk (with a prefix) (player)", GLOBAL, "afk", "player", [])
+    settle("/afk with a prefix")
+    run("/afk (back, with a prefix) (player)", GLOBAL, "afk", "player", [])
+    settle("/afk back with a prefix")
+    unsafe { test_host_no_prefix(1) }
+    run("/afk (no virtual capability) (player)", GLOBAL, "afk", "player", [])
+    settle("/afk without virtual")
+    run("/afk (back, no virtual capability) (player)", GLOBAL, "afk", "player", [])
+    settle("/afk back without virtual")
+    unsafe { test_host_no_prefix(0) }
+    unsafe { test_host_keep_messages(0) }
     set_config(Config.config_default_text())
 }

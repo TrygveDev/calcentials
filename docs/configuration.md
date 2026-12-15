@@ -27,6 +27,7 @@ Messages use Calcite's markup: colours such as `<green>` and `<gold>`, and style
 | `afk_after_minutes` | `5` | How long a player stands still before they're marked AFK. `0` turns auto-AFK off. |
 | `afk_kick_minutes` | `0` | How long a player stands still before they're kicked. `0` never kicks. It needs auto-AFK on. `calcentials.afk.kickexempt` is never kicked. |
 | `cancel_afk_on_move` | `false` | Brings an AFK player back as soon as they walk into another block, as EssentialsX's `cancel-afk-on-move` does, and cancels a teleport delay as soon as the player moves. Without it, both wait for a check: AFK every 20 seconds, a teleport delay when it ends. It's off by default because while it's on, Calcite does extra work for every block every player walks across. Restart Calcentials after changing it. |
+| `afk_prefix` | `""` | Shown before an AFK player's name in the tab list, in chat and above their head, such as `"<gray>[AFK] "`, as EssentialsX's `afk-list-name` does. `""` shows nothing. A player has one prefix, so while they're AFK this one takes the place of another plugin's, such as a rank prefix, which doesn't come back by itself. It needs the `virtual` capability. |
 | `kits` | a starter kit | The kits, one item on each line: `kit item count`. Kits made in game with `/createkit` are saved apart from the config. |
 | `kit_cooldown_seconds` | `86400` | How long a player waits before taking the same kit again. `0` means no wait. A kit made with `/createkit` can have its own cooldown. |
 | `kit_permissions` | `false` | Whether each kit also needs its own node, `calcentials.kits.<name>`. |
@@ -90,7 +91,7 @@ worth = [
 chat_format = "<gray>[%world%] <white>%player%<gray>: <white>%message%"
 ```
 
-`%world%` is the world's name without `minecraft:`, such as `overworld`. Markup in the message is shown as typed. Calcite never changes a signed chat message, so Calcentials cancels each one and sends the formatted line to every player who doesn't `/ignore` the sender. Calcite has no call to read a player's prefix yet, so there is no prefix placeholder.
+`%world%` is the world's name without `minecraft:`, such as `overworld`. Markup in the message is shown as typed. Calcite never changes a signed chat message, so Calcentials cancels each one and sends the formatted line to every player who doesn't `/ignore` the sender. Without `chat_format`, a message whose sender someone online ignores is sent the same way, as `<name> message`. Calcite has no call to read a player's prefix yet, so there is no prefix placeholder.
 
 ## Where data is stored
 

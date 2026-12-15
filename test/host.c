@@ -78,7 +78,7 @@ static int32_t h_scratch(void* h, uint64_t ctx, uint64_t buffer, uint64_t off, u
     if (buffer != 0x0800000100000000ull || off || len < targets_len) return -1;
     return give(targets, targets_len, out, cap);
 }
-static int32_t h_fire(void* h, uint64_t ctx, uint32_t ev, const uint8_t* data, size_t n) { note("fire %u", ev); return 0; }
+static int32_t h_fire(void* h, uint64_t ctx, uint32_t ev, const uint8_t* data, size_t n, uint8_t* out, size_t cap) { note("fire %u", ev); return 0; }
 static int32_t h_text_parse(void* h, uint64_t ctx, const uint8_t* m, size_t n, uint8_t* out, size_t cap) { note("text %.*s", (int)n, m); return give(m, n, out, cap); }
 static int32_t h_player_send(void* h, uint64_t ctx, uint64_t p, const uint8_t* t, size_t n, uint32_t overlay) { note("send %llu %.*s", (unsigned long long)(p & 0xffffffffull), (int)n, t); return 0; }
 static int32_t h_subscribe(void* h, uint64_t ctx, uint32_t ev, uint32_t prio, uint64_t* out) { note("subscribe %u %u", ev, prio); *out = next_handle++; return 0; }
@@ -211,13 +211,15 @@ static int32_t h_server_players(void* h, uint64_t ctx, uint8_t* out, size_t cap)
     ps[1].x = 30.5; ps[1].y = 64.0; ps[1].z = -20.5; ps[1].ping_ms = 7; ps[1].name_len = 4; memcpy(ps[1].name, "Alex", 4);
     return give((const uint8_t*)ps, sizeof ps, out, cap);
 }
-/* Everyone has every node but calcentials.jail.exempt and calcentials.teleport.bypass, so the test
-   can jail players and apply teleport cooldowns, and Alex has no `.others` node, so he can only use
-   commands on himself. */
+/* Everyone has every node but calcentials.jail.exempt, calcentials.teleport.bypass and
+   calcentials.afk.kickexempt, so the test can jail players, apply teleport cooldowns and kick AFK
+   players, and Alex has no `.others` node, so he can only use commands on himself. */
 static int32_t h_permission_check(void* h, uint64_t ctx, uint64_t p, const uint8_t* n, size_t len) {
     note("check %.*s", (int)len, n);
     static const char bypass[] = "calcentials.teleport.bypass";
     if (len == sizeof bypass - 1 && memcmp(n, bypass, len) == 0) { return 0; }
+    static const char kickexempt[] = "calcentials.afk.kickexempt";
+    if (len == sizeof kickexempt - 1 && memcmp(n, kickexempt, len) == 0) { return 0; }
     if ((p & 0xffull) == 2 && len > 7 && memcmp(n + len - 7, ".others", 7) == 0) { return 0; }
     return !(len == 23 && memcmp(n, "calcentials.jail.exempt", 23) == 0);
 }
@@ -258,7 +260,13 @@ static int32_t h_set_abilities(void* h, uint64_t ctx, uint64_t p, const uint8_t*
 }
 static int32_t h_event_cancelled(void* h, uint64_t ctx) { return 0; }
 static int32_t h_event_cancel(void* h, uint64_t ctx, uint32_t cancelled) { note("cancel %u", cancelled); return 0; }
-static int32_t h_console(void* h, uint64_t ctx, const uint8_t* l, size_t n) { note("console %.*s", (int)n, l); return 0; }
+/* Calcite's live server can't run console commands for plugins yet: the runner can turn it off too. */
+static int no_console = 0;
+static int32_t h_console(void* h, uint64_t ctx, const uint8_t* l, size_t n) {
+    if (no_console) { return CALCITE_V1_STATUS_UNSUPPORTED; }
+    note("console %.*s", (int)n, l);
+    return 0;
+}
 static int32_t h_teleport(void* h, uint64_t ctx, uint64_t p, const uint8_t* to, size_t n) {
     CalciteV1Location l;
     if (n != sizeof l) { return -4; }
@@ -267,19 +275,52 @@ static int32_t h_teleport(void* h, uint64_t ctx, uint64_t p, const uint8_t* to, 
     if (follow) { moved[p & 3] = l; moved_set[p & 3] = 1; }
     return 0;
 }
+/* Prefixes work unless the runner turns them off, as on a host that didn't grant `virtual`. */
+static int no_prefix = 0;
+static int32_t h_set_prefix(void* h, uint64_t ctx, uint64_t p, const uint8_t* t, size_t n) {
+    if (no_prefix) { return CALCITE_V1_STATUS_MISSING_CAPABILITY; }
+    note("prefix %llu %.*s", (unsigned long long)(p & 0xffffffffull), (int)n, t);
+    return 0;
+}
 static int32_t h_set_field(void* h, uint64_t ctx, const uint8_t* f, size_t fl, const uint8_t* v, size_t vl) { note("set_field %.*s %zu", (int)fl, f, vl); return 0; }
 /* The world is air but for a wall of stone (state 1) at x <= 0, up to y 70, and a floor of stone
    at the bottom, up to y -60. The runner can make every column one Calcite hasn't loaded (`tops`
    1), put water (state 2) on top of each (`tops` 2), or both: water at x <= 0 and columns past it
    not loaded (`tops` 3). */
 static int tops = 0;
+/* The world goes from y -64 to 319. Calcite reads blocks outside it as void air (state 3). */
+static uint32_t state_at(int32_t x, int32_t y, int32_t z) {
+    if (y < -64 || y > 319) { return 3u; }
+    if ((tops == 2 || (tops == 3 && x <= 0)) && y == (x <= 0 ? 70 : -60)) { return 2u; }
+    return (x <= 0 && y <= 70) || y <= -60 ? 1u : 0u;
+}
 static int32_t h_block_get(void* h, uint64_t ctx, uint64_t w, const uint8_t* pos, size_t n, uint32_t* out) {
     CalciteV1BlockPos b;
     if (n != sizeof b) { return -4; }
     memcpy(&b, pos, sizeof b);
-    if ((tops == 2 || (tops == 3 && b.x <= 0)) && b.y == (b.x <= 0 ? 70 : -60)) { *out = 2; return 0; }
-    *out = (b.x <= 0 && b.y <= 70) || b.y <= -60 ? 1u : 0u;
+    *out = state_at(b.x, b.y, b.z);
     return 0;
+}
+/* A box of at most 4,096 blocks, in Y, then Z, then X order, as little-endian states. */
+static int32_t h_blocks_read(void* h, uint64_t ctx, uint64_t w, const uint8_t* box, size_t n, uint8_t* out, size_t cap) {
+    CalciteV1BlockBox b;
+    if (n != sizeof b) { return -4; }
+    memcpy(&b, box, sizeof b);
+    if (b.min_x > b.max_x || b.min_y > b.max_y || b.min_z > b.max_z) { return CALCITE_V1_STATUS_BAD_ARGUMENT; }
+    int64_t count = (int64_t)(b.max_x - b.min_x + 1) * (b.max_y - b.min_y + 1) * (b.max_z - b.min_z + 1);
+    if (count > 4096) { return CALCITE_V1_STATUS_BAD_ARGUMENT; }
+    note("blocks_read %d %d %d to %d %d %d", b.min_x, b.min_y, b.min_z, b.max_x, b.max_y, b.max_z);
+    static uint8_t states[4096 * 4];
+    size_t at = 0;
+    for (int32_t y = b.min_y; y <= b.max_y; y++) {
+        for (int32_t z = b.min_z; z <= b.max_z; z++) {
+            for (int32_t x = b.min_x; x <= b.max_x; x++) {
+                uint32_t s = state_at(x, y, z);
+                states[at++] = (uint8_t)s; states[at++] = (uint8_t)(s >> 8); states[at++] = (uint8_t)(s >> 16); states[at++] = (uint8_t)(s >> 24);
+            }
+        }
+    }
+    return give(states, at, out, cap);
 }
 static int32_t h_world_top_y(void* h, uint64_t ctx, uint64_t w, int32_t x, int32_t z, uint32_t heightmap, int32_t* out) {
     note("top %d %d", x, z);
@@ -290,6 +331,7 @@ static int32_t h_world_top_y(void* h, uint64_t ctx, uint64_t w, int32_t x, int32
 static int32_t h_block_state_name(void* h, uint64_t ctx, uint32_t state, uint8_t* out, size_t cap) {
     if (state == 1) { return give((const uint8_t*)"minecraft:stone", 15, out, cap); }
     if (state == 2) { return give((const uint8_t*)"minecraft:water", 15, out, cap); }
+    if (state == 3) { return give((const uint8_t*)"minecraft:void_air", 18, out, cap); }
     return give((const uint8_t*)"minecraft:air", 13, out, cap);
 }
 /* The plugin's random stream: splitmix64 from a fixed seed, so each run draws the same values. */
@@ -531,7 +573,9 @@ void test_host_bind(void) {
     table.player_teleport = h_teleport;
     table.world_by_name = h_world_by_name;
     table.event_set_field = h_set_field;
+    table.player_set_prefix = h_set_prefix;
     table.block_get = h_block_get;
+    table.blocks_read = h_blocks_read;
     table.world_top_y = h_world_top_y;
     table.random_u64 = h_random;
     table.block_state_name = h_block_state_name;
@@ -553,6 +597,14 @@ void test_host_slot(uint32_t slot, const uint8_t* p, size_t n) { memcpy(slot_dat
 void test_host_advance(int64_t ms) { now_ms += ms; }
 void test_host_no_broadcast(int32_t off) { no_broadcast = off; }
 void test_host_tops(int32_t mode) { tops = mode; }
+void test_host_no_prefix(int32_t off) { no_prefix = off; }
+void test_host_no_console(int32_t off) { no_console = off; }
+/* Drops player `key`'s session records (lifetime 1), as Calcite does when they leave. */
+void test_host_forget_sessions(uint64_t key) {
+    for (int i = 0; i < RECORDS; i++) {
+        if (rec_used[i] && rec_life[i] == 1u && (rec_key[i] & 0xffffffffull) == key) { rec_used[i] = 0; }
+    }
+}
 void test_host_follow(int32_t on) { follow = on; memset(moved_set, 0, sizeof moved_set); }
 /* Puts the last task's captures in the input and returns their length << 32 and its callback; all
    ones when there is none. */
