@@ -66,6 +66,7 @@ All notable changes to Calcentials are listed here. The format follows [Keep a C
 - `/god` turned god mode on for a player who came back with it still on. It now goes by the player's invulnerable flag.
 - With `afk_kick_minutes` set, a server that can't run console commands stopped the 20-second timer at the kick, so auto-AFK and the end of mutes and jails stopped too. The timer now goes on, and a temporary ban the console can't lift yet is tried again.
 - `/bottom` on a server that can't read blocks says the server refused it, instead of that there's nowhere lower to stand
+- Broadcasts, `/helpop` and join messages show in the server log on servers that can't broadcast for plugins, as they would with a real broadcast. A `/broadcast` from the console with no one online showed nothing at all.
 - The economy service reads its calls as Calcite sends them now, with the calling plugin's ID before the arguments. A call to a function other than `0` fails with `not_found`.
 - `/tpr` works on a live server, where the random place is rarely loaded. The player waits above the place until it loads, then lands on the ground. If it's unsafe, they move above another place, and if nothing works out within 15 seconds, they go back. The landing doesn't change `/back`, and a player who leaves while waiting goes back where they started when they join.
 - A `/tpr` that the teleport cooldown stopped no longer starts the `/tpr` cooldown

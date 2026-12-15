@@ -3866,7 +3866,7 @@ pub fn broadcastworld(ctx: GlobalCtx, src: Source, text: Greedy) -> Text ! Text 
 
 /// Sends a line to every online player, or to those with permission `node` if it isn't empty.
 /// Calcite's live server can't broadcast for plugins yet, so then each player gets it as a message
-/// to their region.
+/// to their region, and the server log gets it as the console would see a broadcast.
 fn shout(ctx: GlobalCtx, markup: String, node: String) ! AbiError {
     match ctx.server_broadcast(try Text.parse(markup.copy()).component(ctx), node.copy()) {
         ok => return,
@@ -3876,6 +3876,7 @@ fn shout(ctx: GlobalCtx, markup: String, node: String) ! AbiError {
             }
         },
     }
+    try log(ctx, LOG_LEVEL_INFO, untagged(markup.copy()))
     for info in try ctx.server_players() {
         if node.is_empty() or (try has_permission(ctx, Player { raw: info.player }, node.copy())) {
             try notify(ctx, info.player, markup.copy())
@@ -3893,6 +3894,7 @@ fn announce(ctx: RegionCtx, markup: own String) ! AbiError {
             }
         },
     }
+    try log(ctx, LOG_LEVEL_INFO, untagged(markup.copy()))
     for info in try ctx.server_players() {
         try notify_from(ctx, info.player, markup.copy())
     }

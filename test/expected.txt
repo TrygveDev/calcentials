@@ -506,6 +506,7 @@ text <dark_red>[<red>Broadcast<dark_red>] <white><gold>Restart in 5 minutes
 broadcast <dark_red>[<red>Broadcast<dark_red>] <white><gold>Restart in 5 minutes
 == /bc without host broadcasts (console) -> 0
 text <dark_red>[<red>Broadcast<dark_red>] <white>Back in 5
+log 2 [Broadcast] Back in 5
 message 1 1073477479 79 0
 message 1 1073477479 79 0
 == /bc without host broadcasts: message 1073477479 -> 0
@@ -516,6 +517,7 @@ text <dark_red>[<red>Broadcast<dark_red>] <white>Back in 5
 send 2 <dark_red>[<red>Broadcast<dark_red>] <white>Back in 5
 == /helpop without host broadcasts (player) -> 0
 text <dark_red>[HelpOp] <red>Steve: <white>stuck
+log 2 [HelpOp] Steve: stuck
 check calcentials.helpop.receive
 message 1 1073477479 69 0
 check calcentials.helpop.receive
