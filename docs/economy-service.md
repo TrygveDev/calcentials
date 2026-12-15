@@ -3,7 +3,7 @@
 Calcentials shares its economy with other plugins as the service `calcentials.economy`. Shops, jobs, vote rewards and other plugins can read and change balances through it, the way Paper plugins use Vault with EssentialsX. This page is for plugin authors.
 
 > [!NOTE]
-> Calcite's live server can't share services between plugins yet. Until it can, Calcentials logs `Other plugins can't use the economy: this Calcite can't share services between plugins yet.` when it loads, and everything else works as usual. The smoke test calls the service through the mock host.
+> Calcite shares services between plugins since [ellipog/calcite#263](https://github.com/ellipog/calcite/pull/263). On an older Calcite, Calcentials logs `Other plugins can't use the economy: this Calcite can't share services between plugins yet.` when it loads, and everything else works as usual.
 
 ## Setting up
 
@@ -20,7 +20,7 @@ Calcentials needs `messaging` as well. If the server doesn't grant it, Calcentia
 
 ## Calling it
 
-Find the service with `service_lookup`, by Calcentials's plugin ID, the service's name and a version requirement. Then call function `0` with an NBT compound, written as the Calcite API passes NBT. The answer is an NBT compound too.
+Find the service with `service_lookup`, by Calcentials's plugin ID, the service's name and a version requirement. Then call function `0` with an NBT compound, written as the Calcite API passes NBT. The answer is an NBT compound too. The service has no other functions: a call to any other index fails with `STATUS_NOT_FOUND`.
 
 This example, in Calx, charges a player for a purchase:
 

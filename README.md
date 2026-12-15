@@ -13,7 +13,7 @@ The name is Calcite and Essentials put together. It is one native [Calx](https:/
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
 > [!IMPORTANT]
-> Calcentials targets the Calcite plugin API `calcite_v1`. A live Calcite server runs its commands today, but Calcite's server doesn't do everything the API describes yet. Most of all, it can't name worlds for plugins yet, which homes, warps, spawn, `/back` and jails need. Calcentials builds and passes its tests, and each feature starts working as Calcite adds what it needs. See [Status](docs/status.md).
+> Calcentials targets the Calcite plugin API `calcite_v1`. On a live Calcite server, homes, warps, the spawns, `/back`, teleport requests, jails, kits, the economy and chat formatting work today. Calcite's server doesn't do everything the API describes yet: it can't read blocks in commands, which `/tpr`, `/top`, `/bottom` and `/jump` need, or run console commands, which `/heal`, `/feed` and the kicks need. Each feature starts working as Calcite adds what it needs. See [Status](docs/status.md).
 
 ## Features
 
@@ -25,14 +25,14 @@ The name is Calcite and Essentials put together. It is one native [Calx](https:/
 | **Teleporting** | `/back`, `/tpself` (zero-distance teleport), `/tpr` (random teleport) with `/settpr`, `/tpoffline`, `/top`, `/bottom`, `/jump`, and teleport delays and cooldowns |
 | **Teleport requests** | `/tpa`, `/tpahere`, `/tpaccept`, `/tpdeny`, `/tpacancel`, `/tptoggle`, `/tpauto`, `/tpaall` |
 | **Messages** | `/r` for vanilla `/msg`, `/mail` to offline players, `/ignore`, `/msgtoggle`, `/helpop`, `/socialspy` |
-| **Chat** | A chat format with the player's name and world, which hides chat from players who `/ignore` the sender |
+| **Chat** | A chat format with the player's name and world, and chat hidden from players who `/ignore` the sender |
 | **Money** | `/balance`, `/pay`, `/paytoggle`, `/baltop`, `/eco`, and an [economy service](docs/economy-service.md) other plugins can use, as Vault is used on Paper |
 | **Selling** | `/sell`, `/worth`, `/setworth`, with prices in the config |
 | **Moderation** | `/mute`, `/unmute`, `/tempban`, `/kickall` |
 | **Jails** | `/setjail`, `/deljail`, `/jails`, `/jail`, `/unjail`, with times and allowed commands |
 | **Information** | `/seen`, `/playtime`, `/whois`, `/near`, `/getpos`, `/compass`, `/depth`, `/ping`, `/rules`, `/motd` |
 | **Kits** | `/kit`, `/kits`, `/showkit`, `/createkit`, `/delkit`, with cooldowns, per-kit permissions and a first-join kit. Kits made in game keep enchantments and names. |
-| **AFK** | `/afk [message]`, auto-AFK when a player stands still, and an optional AFK kick |
+| **AFK** | `/afk [message]`, auto-AFK when a player stands still, an optional AFK kick, and an optional `[AFK]` tag in the tab list |
 | **Admin** | `/heal`, `/feed`, `/broadcast`, `/broadcastworld`, `/god`, `/fly`, `/speed`, `/flyspeed`, `/walkspeed`, `/repair`, `/kitreset`, `/lightning`, `/suicide` |
 | **Import** | `/calcentials import essentials` brings warps over from EssentialsX, and each player's homes and balance when they're next online |
 | **Join and quit** | Custom join and quit messages, a first-join welcome and the message of the day |
@@ -49,7 +49,7 @@ Every permission node has the form `calcentials.<command>`. [Permissions](docs/p
 A Calcite plugin runs in the server process, in each region's tick. Calcentials follows Calcite's rules for fast plugins:
 
 - **It keeps no global state.** Data is in host-owned records: one saved record and two session records per player, and a few records for the server. Server records that many players change, such as balances and mail, are written only in the global phase, so regions never race.
-- **It handles no movement events.** It subscribes only to join, quit, respawn, command, teleport, chat, damage and death, so the movement path has no plugin code. Auto-AFK checks the player list every 20 seconds instead.
+- **It handles no movement or damage events.** It subscribes only to join, quit, respawn, command, teleport, chat and death, so the movement and combat paths have no plugin code. Auto-AFK checks the player list every 20 seconds instead, and god mode is vanilla's invulnerable flag.
 - **It makes no cross-region calls.** A teleport request or a reply is a message to the other player's region.
 - **It reads each record once.** A command reads each record it needs once and writes it once at most.
 

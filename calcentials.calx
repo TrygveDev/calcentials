@@ -20,9 +20,10 @@
 //   moderation, which holds the jailed players) are written only in the global phase, which runs one
 //   thing at a time, so two regions never race. Regions read them, and send a message to the global
 //   instance to change them.
-// - Only coarse events are subscribed: join, quit, respawn, commands, teleport, chat, damage and
-//   death. There is no per-move handler, the most common source of plugin lag. Auto-AFK compares
-//   positions from the player list every 20 seconds instead.
+// - Only coarse events are subscribed: join, quit, respawn, commands, teleport, chat and death.
+//   There is no per-move handler, the most common source of plugin lag, and no damage handler, the
+//   busiest event: god mode is vanilla's invulnerable flag. Auto-AFK compares positions from the
+//   player list every 20 seconds instead.
 // - Anything that touches a player in another region goes as a message to that player's region,
 //   never as a cross-region call. Commands that act on any player, or that the console can run,
 //   such as /fly, /god, /warp and /kit, run in the global phase and send the change to the
@@ -30,16 +31,16 @@
 module calcentials
 
 import calcite.{
-    AbiError, BlockPos, CALL_KIND_EVENT, CALL_KIND_SERVICE, EVENT_PLAYER_MOVE_BLOCK, Entity, GAME_MODE_CREATIVE,
+    AbiError, BlockBox, BlockPos, CALL_KIND_EVENT, CALL_KIND_SERVICE, EVENT_PLAYER_MOVE_BLOCK, Entity, GAME_MODE_CREATIVE,
     GAME_MODE_SPECTATOR, GlobalCtx, HEIGHTMAP_MOTION_BLOCKING, Inventory, LOG_LEVEL_INFO, LOG_LEVEL_WARN, Location,
     PRIORITY_OBSERVE, Player, PlayerInfo, REGISTRY_ITEM, RegionCtx, SCOPE_GLOBAL, STATUS_BAD_LAYOUT, STATUS_MISSING_CAPABILITY,
-    STATUS_OUT_OF_REGION, STATUS_UNSUPPORTED, Uuid, Vec3, World,
+    STATUS_NOT_FOUND, STATUS_OUT_OF_REGION, STATUS_UNSUPPORTED, Uuid, Vec3, World,
 }
 import calcite.attrs.{Access, Owner, Priority, command, config, every, io, message, nbt, on, permission, plugin, save, session, task}
 import calcite.kit.{
     Argument, Delivery, Event, FileOp, Greedy, IoResult, Nbt, Part, Place, Source, TaskOn, Text, TickCtx, To, compound, field,
-    file, from_bytes, has_permission, log, matches_target, nbt_str, now_millis, output, random_below, reply, str_field, tell,
-    to_bytes,
+    file, from_bytes, has_permission, log, matches_target, nbt_str, now_millis, output, random_below, reply, service_input, str_field,
+    tell, to_bytes,
 }
 import std.math.{PI, cos, sin}
 import std.nbt.{Tag}
@@ -249,7 +250,6 @@ pub struct Calcentials {
     e_command: OnCommand
     e_teleport: OnTeleport
     e_chat: OnChat
-    e_damage: OnDamage
     e_death: OnDeath
     e_move: MoveWatch
 
@@ -342,6 +342,10 @@ pub struct Config {
     /// cancels a teleport delay at once. While it's on, Calcite does extra work for every block
     /// every player walks across. Takes effect when Calcentials loads.
     pub cancel_afk_on_move: bool = false
+    /// Shown before an AFK player's name in the tab list, in chat and above their head, such as
+    /// `<gray>[AFK] `, as EssentialsX's afk-list-name. Empty shows nothing. A player has one prefix,
+    /// so while they're AFK this one takes the place of another plugin's, such as a rank.
+    pub afk_prefix: String = ""
     /// Kits, one item per line: `kit item count`.
     pub kits: List<String> = ["starter minecraft:stone_sword 1", "starter minecraft:stone_pickaxe 1", "starter minecraft:bread 16"]
     /// Seconds before a player can take the same kit again. 0 means no limit.
@@ -3862,7 +3866,7 @@ pub fn broadcastworld(ctx: GlobalCtx, src: Source, text: Greedy) -> Text ! Text 
 
 /// Sends a line to every online player, or to those with permission `node` if it isn't empty.
 /// Calcite's live server can't broadcast for plugins yet, so then each player gets it as a message
-/// to their region.
+/// to their region, and the server log gets it as the console would see a broadcast.
 fn shout(ctx: GlobalCtx, markup: String, node: String) ! AbiError {
     match ctx.server_broadcast(try Text.parse(markup.copy()).component(ctx), node.copy()) {
         ok => return,
@@ -3872,6 +3876,7 @@ fn shout(ctx: GlobalCtx, markup: String, node: String) ! AbiError {
             }
         },
     }
+    try log(ctx, LOG_LEVEL_INFO, untagged(markup.copy()))
     for info in try ctx.server_players() {
         if node.is_empty() or (try has_permission(ctx, Player { raw: info.player }, node.copy())) {
             try notify(ctx, info.player, markup.copy())
@@ -3889,6 +3894,7 @@ fn announce(ctx: RegionCtx, markup: own String) ! AbiError {
             }
         },
     }
+    try log(ctx, LOG_LEVEL_INFO, untagged(markup.copy()))
     for info in try ctx.server_players() {
         try notify_from(ctx, info.player, markup.copy())
     }
@@ -3915,6 +3921,7 @@ fn set_afk(ctx: RegionCtx, p: Player, away: bool, note: String) ! AbiError {
     }
     live.afk = away
     try live.put(ctx, p)
+    try afk_prefix(ctx, p, away)
     let name = try ctx.player_name(p)
     if away {
         let why = if note.is_empty() { String("") } else { ": {plain(note)}" }
@@ -3923,6 +3930,21 @@ fn set_afk(ctx: RegionCtx, p: Player, away: bool, note: String) ! AbiError {
         try announce_notice(ctx, Notice.Back(name.copy()))
     }
     try AfkSync { player: p.raw, uuid: uuid_key(try ctx.player_uuid(p)), afk: away }.send(ctx, To.Global, now_only())
+}
+
+/// Shows `afk_prefix` before an away player's name, and takes it off when they're back. A host that
+/// can't show prefixes, or didn't grant the `virtual` capability, shows nothing.
+fn afk_prefix(ctx: RegionCtx, p: Player, away: bool) ! AbiError {
+    let prefix = (try Config.get(ctx)).afk_prefix
+    if prefix.is_empty() {
+        return
+    }
+    match ctx.player_set_prefix(p, if away { prefix } else { String() }) {
+        ok => {},
+        err(e) => if e.code != STATUS_UNSUPPORTED and e.code != STATUS_MISSING_CAPABILITY {
+            fail e
+        },
+    }
 }
 
 /// Marks a player in this region away or back: from /afk, which turns it the other way, or from
@@ -4087,12 +4109,16 @@ fn change(ctx: RegionCtx, p: Player, m: Change, name: String) -> (Setting, bool)
     var a = try ctx.player_abilities(p)
     if m.what == CHANGE_GOD {
         var live = try EssLive.of(ctx, p)
-        live.god = switch_to(live.god, m.state)
+        // Vanilla's invulnerable flag, which creative also sets, so leave it on there. Outside
+        // those modes the flag is what counts: the server saves it with the player, so god mode
+        // outlasts the session record when they leave and come back.
+        let creative = try creative_like(ctx, p)
+        let now = if creative { live.god } else { (a.flags & ABILITY_INVULNERABLE) != 0 }
+        live.god = switch_to(now, m.state)
         try live.put(ctx, p)
-        // Vanilla's invulnerable flag, which creative also sets, so leave it on there.
         if live.god {
             a.flags = a.flags | ABILITY_INVULNERABLE
-        } else if not try creative_like(ctx, p) {
+        } else if not creative {
             a.flags = a.flags & ~ABILITY_INVULNERABLE
         }
         try ctx.player_set_abilities(p, a)
@@ -4131,7 +4157,8 @@ fn change(ctx: RegionCtx, p: Player, m: Change, name: String) -> (Setting, bool)
     return (if flying { Setting.FlySpeed } else { Setting.WalkSpeed }, true)
 }
 
-/// `/god [player] [on|off]`: turns damage off for a player, or back on, until they log out.
+/// `/god [player] [on|off]`: turns damage off for a player, or back on, with vanilla's
+/// invulnerable flag, which the server saves with the player.
 /// Another player takes calcentials.god.others.
 @command("god", requires: "calcentials.god", aliases: "godmode,tgm")
 pub fn god(ctx: GlobalCtx, src: Source, target: Player?, state: Switch?) ! Text {
@@ -4804,8 +4831,8 @@ pub fn top(ctx: RegionCtx, src: Source) -> Text ! Text {
     return good(loc.text("Up you go.", "已到达顶部。", "一番上に移動しました。", "Ya estás arriba.", "Você chegou ao topo."))
 }
 
-/// What a block is to stand in or on: 0 unknown or out of the world, 1 air, 2 ground, 3 liquid or
-/// fire, which isn't safe to stand in or on.
+/// What a block is to stand in or on: 1 air, 2 ground, 3 liquid or fire, which isn't safe to stand
+/// in or on.
 fn footing(name: String) -> i32 {
     if is_air(name.copy()) {
         return 1
@@ -4826,24 +4853,27 @@ pub fn bottom(ctx: RegionCtx, src: Source) -> Text ! Text {
     let bx = i32.saturate(here.x.floor())
     let bz = i32.saturate(here.z.floor())
     let feet_now = i32.saturate(here.y.floor())
-    // Up the column from the bottom of the world, keeping the last three blocks: the ground, the
-    // feet and the head. Blocks below the world read as unknown.
+    // The column from as low as a world goes up to the player's head, in one read of at most
+    // 4,096 blocks. Calcite reads blocks below the world as void air.
+    let high = feet_now + 1
+    let low = if high < WORLD_FLOOR { high } else if high - WORLD_FLOOR >= MAX_BLOCKS_READ { high - (MAX_BLOCKS_READ - 1) } else { WORLD_FLOOR }
+    let column = try ctx.blocks_read(world, BlockBox { min_x: bx, min_y: low, min_z: bz, max_x: bx, max_y: high, max_z: bz })
+    // Up the column, keeping the last three blocks: the ground, the feet and the head. Each state
+    // is named once, as it changes.
     var ground = 0
     var feet = 0
     var last_state = u32.MAX
     var last_kind = 0
-    var y: i32 = -64
-    while y <= feet_now + 1 {
-        let head = match ctx.block_get(world, BlockPos { x: bx, y: y, z: bz }) {
-            ok(state) => {
-                if state != last_state {
-                    last_state = state
-                    last_kind = footing(try ctx.block_state_name(state))
-                }
-                last_kind
-            },
-            err(_) => 0,
+    var y = low
+    var at: usize = 0
+    while y <= high and at + 4 <= column.len() {
+        let state = u32(column[at]) | (u32(column[at + 1]) << 8) | (u32(column[at + 2]) << 16) | (u32(column[at + 3]) << 24)
+        at += 4
+        if state != last_state {
+            last_state = state
+            last_kind = footing(try ctx.block_state_name(state))
         }
+        let head = last_kind
         if ground == 2 and feet == 1 and head == 1 {
             if y - 1 >= feet_now {
                 fail bad(loc.text(
@@ -4869,6 +4899,11 @@ pub fn bottom(ctx: RegionCtx, src: Source) -> Text ! Text {
         "Não há onde ficar de pé mais abaixo.",
     ))
 }
+
+/// The lowest Y a world can start at: vanilla's dimension types allow -2032 at most.
+const WORLD_FLOOR: i32 = -2032
+/// The most blocks one `blocks_read` takes.
+const MAX_BLOCKS_READ: i32 = 4096
 
 /// Whether a block state is air, by its name, such as `minecraft:air` or `minecraft:cave_air`.
 fn is_air(name: String) -> bool {
@@ -5981,18 +6016,23 @@ impl Part for EconomyService {
     }
 
     fn part_call(token: u64, kind: u32, target: u64, data: List<u8>) -> i32? {
-        if kind != CALL_KIND_SERVICE or not matches_target(token, String(ECONOMY_KEY), target) or data.len() < 4 {
+        if kind != CALL_KIND_SERVICE or not matches_target(token, String(ECONOMY_KEY), target) {
             return none
         }
-        // The first 4 bytes are the function, which is always 0: the operation is in the input.
+        // Calcite sends the function, the calling plugin's ID, then the arguments. The service has
+        // one function, 0: the operation is in the arguments.
+        let call = service_input(data) else return some(STATUS_BAD_LAYOUT)
+        if call.function != 0 {
+            return some(STATUS_NOT_FOUND)
+        }
         let global = ((token >> 56) & 15) == u64(SCOPE_GLOBAL)
         let answer = if global {
-            match economy_answer(GlobalCtx { token: token }, true, data[4..]) {
+            match economy_answer(GlobalCtx { token: token }, true, call.args) {
                 ok(tag) => tag,
                 err(fault) => return some(fault.code),
             }
         } else {
-            match economy_answer(RegionCtx { token: token }, false, data[4..]) {
+            match economy_answer(RegionCtx { token: token }, false, call.args) {
                 ok(tag) => tag,
                 err(fault) => return some(fault.code),
             }
@@ -6502,31 +6542,58 @@ fn check_idle(ctx: GlobalCtx, cfg: Config, now: i64) ! AbiError {
     let kick = i64(cfg.afk_kick_minutes) * 60000
     var idle = try Idle.of(ctx)
     var next = SortedMap<String, IdleMark>()
+    // The record is written only when a mark changed or a player left, not every 20 seconds.
+    var changed = false
     for info in try ctx.server_players() {
         let k = info_key(info)
         let fresh = IdleMark { player: info.player, x: info.x, y: info.y, z: info.z, since: now, afk: false }
-        var mark = idle.marks.get(k.copy()) ?? fresh
+        let known = idle.marks.get(k.copy())
+        var mark = known ?? fresh
+        if known == none {
+            changed = true
+        }
         let moved = (info.x - mark.x).abs() > 0.1 or (info.y - mark.y).abs() > 0.1 or (info.z - mark.z).abs() > 0.1
         if moved or mark.player != info.player {
             if mark.afk and mark.player == info.player {
                 try AfkSet { to: info.player, afk: false }.send(ctx, to_player(Player { raw: info.player }), now_only())
+            }
+            if known != none {
+                changed = true
             }
             mark = fresh
         } else {
             let still = now - mark.since
             if not mark.afk and still >= after {
                 mark.afk = true
+                changed = true
                 try AfkSet { to: info.player, afk: true }.send(ctx, to_player(Player { raw: info.player }), now_only())
             }
             if kick > 0 and still >= kick and not (try PermAfkKickExempt.check(ctx, Player { raw: info.player })) {
                 let why = language(ctx, info.player).text("You were AFK for too long.", "你挂机时间过长。", "離席時間が長すぎたため切断されました。", "Has estado ausente demasiado tiempo.", "Você ficou ausente por muito tempo.")
-                try ctx.command_run_console("kick {info_name(info)} {why}")
+                _ = try console_quietly(ctx, "kick {info_name(info)} {why}")
             }
         }
         next.insert(k, mark)
     }
-    idle.marks = next
-    try idle.put(ctx)
+    if changed or next.len() != idle.marks.len() {
+        idle.marks = next
+        try idle.put(ctx)
+    }
+}
+
+/// Runs a vanilla command as the console from the timer, where a host that can't run console
+/// commands, or a server that didn't grant `console`, mustn't stop the rest of the timer. Gives back
+/// whether it ran.
+fn console_quietly(ctx: GlobalCtx, line: String) -> bool ! AbiError {
+    match ctx.command_run_console(line) {
+        ok => return true,
+        err(e) => {
+            if e.code == STATUS_UNSUPPORTED or e.code == STATUS_MISSING_CAPABILITY {
+                return false
+            }
+            fail e
+        },
+    }
 }
 
 fn expire(ctx: GlobalCtx, now: i64) ! AbiError {
@@ -6554,8 +6621,10 @@ fn expire(ctx: GlobalCtx, now: i64) ! AbiError {
     }
     var next = mods.copy()
     for name in done {
-        try ctx.command_run_console("pardon {name}")
-        _ = next.bans.remove(name)
+        // A ban the console can't lift yet stays listed, and the timer tries again.
+        if try console_quietly(ctx, "pardon {name}") {
+            _ = next.bans.remove(name)
+        }
     }
     for uuid in stale {
         _ = next.mutes.remove(uuid)
@@ -7327,7 +7396,9 @@ fn chat_text(e: Event) -> String {
 
 /// Chat: muted players can't, and chatting brings an AFK player back. With `chat_format` set, the
 /// signed message is cancelled and sent again in that format to everyone who doesn't ignore the
-/// sender. Calcite never changes signed chat (D45), so this is how a plugin formats it.
+/// sender. Calcite never changes signed chat (D45), so this is how a plugin formats it. Without
+/// it, chat stays signed unless someone online ignores the sender: then the message goes to
+/// everyone else as vanilla shows chat, `<name> message`, as EssentialsX hides it from them.
 @on("player_chat")
 pub fn on_chat(ctx: RegionCtx, e: Event) ! AbiError {
     let p = e.player("player") else return
@@ -7348,34 +7419,37 @@ pub fn on_chat(ctx: RegionCtx, e: Event) ! AbiError {
         }
     }
     let cfg = try Config.get(ctx)
-    if not cfg.chat_format.is_empty() {
+    let formatted = not cfg.chat_format.is_empty()
+    // The player list is read only when it's needed: to format chat, or when anyone ignores anyone.
+    var online = List<PlayerInfo>()
+    var ignored = false
+    if formatted or not mods.ignores.is_empty() {
+        online = try ctx.server_players()
+        for info in online {
+            if ignores(mods, info_key(info), mine.copy()) {
+                ignored = true
+                break
+            }
+        }
+    }
+    if formatted or ignored {
         try Event.cancel(ctx, true)
         let text = chat_text(e)
         let name = try ctx.player_name(p)
-        let world = try ctx.world_name(World { raw: (try ctx.player_location(p)).world })
-        // The message goes in last, so a message that contains `%player%` stays as typed.
-        let line = fill(cfg.chat_format, name).replace("%world%", item_label(world)).replace("%message%", plain(text))
-        for info in try ctx.server_players() {
+        let line = if formatted {
+            let world = try ctx.world_name(World { raw: (try ctx.player_location(p)).world })
+            // The message goes in last, so a message that contains `%player%` stays as typed.
+            fill(cfg.chat_format, name).replace("%world%", item_label(world)).replace("%message%", plain(text))
+        } else {
+            plain("<{name}> {text}")
+        }
+        for info in online {
             if not ignores(mods, info_key(info), mine.copy()) {
                 try notify_from(ctx, info.player, line.copy())
             }
         }
     }
     try set_afk(ctx, p, false, String())
-}
-
-/// God mode: cancels damage to players who have it on. Mobs cost one snapshot call.
-@on("entity_damage", priority: Priority.Early)
-pub fn on_damage(ctx: RegionCtx, e: Event) ! AbiError {
-    let entity: u64 = e.get("entity") ?? 0
-    if entity == 0 {
-        return
-    }
-    let p = (try player_of_entity(ctx, entity)) else return
-    let live = try EssLive.of(ctx, p)
-    if live.god {
-        try Event.cancel(ctx, true)
-    }
 }
 
 /// A player's death becomes their /back.

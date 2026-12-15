@@ -40,11 +40,16 @@ All notable changes to Calcentials are listed here. The format follows [Keep a C
 - `/calcentials import essentials` imports each player's balance with their homes, once
 - An economy service, `calcentials.economy`, so other plugins can read balances and make deposits, withdrawals and transfers, as Vault does on Paper. [Economy service](docs/economy-service.md) is the guide. Calcentials now asks for the `messaging` capability, and loads without the service where Calcite can't share services yet.
 - A spawn for each world: `/setspawn world` sets the spawn of the world you stand in, and `/delspawn [world]` removes it. `/spawn` and `respawn_at_spawn` use a world's own spawn where it has one.
+- `afk_prefix`, as EssentialsX's `afk-list-name`: shown before an AFK player's name in the tab list, in chat and above their head. It's off by default, because a player has one prefix and it takes the place of another plugin's while they're AFK. Calcentials now asks for the `virtual` capability for it.
 - `cancel_afk_on_move`, as in EssentialsX: an AFK player is back as soon as they walk into another block, and moving cancels a teleport delay at once. It's off by default, because Calcite does extra work for every step while a plugin listens for walking.
 
 ### Changed
 
-- Calcentials builds against Calcite main from 2026-12-14, which has world names and player languages on a live server ([ellipog/calcite#207](https://github.com/ellipog/calcite/pull/207)), so homes, warps, the spawns, `/tpa` and sending players to jail work there
+- `/god` is vanilla's invulnerable flag alone, and Calcentials no longer listens for damage, the busiest event, so hits cost no plugin call. The server saves the flag with the player, so god mode now lasts until it's turned off, as in EssentialsX. As in creative, it doesn't save a player from the void or `/kill`.
+- `/ignore` hides public chat without `chat_format` too. Chat stays signed unless an online player ignores the sender, and then that message goes to everyone else as `<name> message`.
+- `/bottom` reads the column below the player in one call instead of a call for each block, and finds places in worlds that go lower than y -64
+- The 20-second timer writes the auto-AFK record only when someone moved, left or went AFK
+- Calcentials builds against Calcite main from 2026-12-15, with Calx `0.1.0-nightly.202612151309`. On a live server, that Calcite has world names and player languages ([ellipog/calcite#207](https://github.com/ellipog/calcite/pull/207)), so homes, warps, the spawns, `/tpa` and sending players to jail work there. It shares services between plugins ([ellipog/calcite#263](https://github.com/ellipog/calcite/pull/263)), so the economy service works, and sends chat to plugins ([ellipog/calcite#503](https://github.com/ellipog/calcite/pull/503)), so `chat_format`, mutes and `/ignore` work for chat.
 - Calcentials's own teleports set `/back` themselves, so `/back` works on a live server, where Calcite doesn't send `player_teleport` to plugins yet. `/top` and `/bottom` now set `/back` too.
 - `starting_balance` is a number, such as `12.5`, instead of text. Change `starting_balance = "12.50"` to `starting_balance = 12.5` in `config.toml`.
 - The `player_teleport` handler runs at `Late` priority instead of `Observe`, so it can cancel a jailed player's teleports
@@ -58,6 +63,11 @@ All notable changes to Calcentials are listed here. The format follows [Keep a C
 
 ### Fixed
 
+- `/god` turned god mode on for a player who came back with it still on. It now goes by the player's invulnerable flag.
+- With `afk_kick_minutes` set, a server that can't run console commands stopped the 20-second timer at the kick, so auto-AFK and the end of mutes and jails stopped too. The timer now goes on, and a temporary ban the console can't lift yet is tried again.
+- `/bottom` on a server that can't read blocks says the server refused it, instead of that there's nowhere lower to stand
+- Broadcasts, `/helpop` and join messages show in the server log on servers that can't broadcast for plugins, as they would with a real broadcast. A `/broadcast` from the console with no one online showed nothing at all.
+- The economy service reads its calls as Calcite sends them now, with the calling plugin's ID before the arguments. A call to a function other than `0` fails with `not_found`.
 - `/tpr` works on a live server, where the random place is rarely loaded. The player waits above the place until it loads, then lands on the ground. If it's unsafe, they move above another place, and if nothing works out within 15 seconds, they go back. The landing doesn't change `/back`, and a player who leaves while waiting goes back where they started when they join.
 - A `/tpr` that the teleport cooldown stopped no longer starts the `/tpr` cooldown
 - macOS builds link, so releases include macOS on Apple Silicon. The SDK's C shim is compiled without LTO, which made ld64 drop its functions ([#4](https://github.com/TrygveDev/calcentials/issues/4)).
