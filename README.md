@@ -13,7 +13,7 @@ The name is Calcite and Essentials put together. It is one native [Calx](https:/
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
 > [!IMPORTANT]
-> Calcentials targets the Calcite plugin API `calcite_v1`. On a live Calcite server, homes, warps, the spawns, `/back`, teleport requests, jails, kits, the economy and chat formatting work today. Calcite's server doesn't do everything the API describes yet: it can't read blocks in commands, which `/tpr`, `/top`, `/bottom` and `/jump` need, or run console commands, which `/heal`, `/feed` and the kicks need. Each feature starts working as Calcite adds what it needs. See [Status](docs/status.md).
+> Calcentials targets the Calcite plugin API `calcite_v1`. On a live Calcite server from the 2026-12-16 nightly on, homes, warps, the spawns, `/back`, teleport requests, `/tpr`, `/top`, `/bottom`, `/jump`, jails, kits, the economy, chat formatting and respawning at spawn work today. Calcite's server doesn't do everything the API describes yet: it can't run console commands for plugins, which `/feed`, the kicks and the hunger and effects part of `/heal` need. Each feature starts working as Calcite adds what it needs. See [Status](docs/status.md).
 
 ## Features
 
@@ -49,7 +49,7 @@ Every permission node has the form `calcentials.<command>`. [Permissions](docs/p
 A Calcite plugin runs in the server process, in each region's tick. Calcentials follows Calcite's rules for fast plugins:
 
 - **It keeps no global state.** Data is in host-owned records: one saved record and two session records per player, and a few records for the server. Server records that many players change, such as balances and mail, are written only in the global phase, so regions never race.
-- **It handles no movement or damage events.** It subscribes only to join, quit, respawn, command, teleport, chat and death, so the movement and combat paths have no plugin code. Auto-AFK checks the player list every 20 seconds instead, and god mode is vanilla's invulnerable flag.
+- **It handles no movement, damage or death events.** It subscribes only to join, quit, respawn, command, teleport and chat, so the movement, combat and mob death paths have no plugin code. Auto-AFK checks the player list every 20 seconds instead, god mode is vanilla's invulnerable flag, and respawning sets `/back` to where the player died.
 - **It makes no cross-region calls.** A teleport request or a reply is a message to the other player's region.
 - **It reads each record once.** A command reads each record it needs once and writes it once at most.
 
@@ -59,7 +59,7 @@ All of this fits in [`calcentials.calx`](calcentials.calx). [Architecture](docs/
 
 1. Download `calcentials.calcite` from the [latest release](https://github.com/TrygveDev/calcentials/releases/latest).
 2. Stop the server. Put `calcentials.calcite` in its `plugins/` folder. Do not unpack the file.
-3. Add `calcentials` to `trusted-plugins` in `calcite.properties`. Calcite needs this for every prebuilt plugin. `/heal` and `/feed` also need it, because they run console commands.
+3. Add `calcentials` to `trusted-plugins` in `calcite.properties`. Calcite needs this for every prebuilt plugin. `/heal` and `/feed` also need it, because they run console commands for hunger and effects.
 
    ```properties
    trusted-plugins=calcentials
