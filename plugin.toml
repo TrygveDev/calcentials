@@ -4,7 +4,8 @@ version = "0.1.0"
 api_version = "1.0"
 main = "calcentials.calx"
 # commands and events for what players run and do, persistence for homes, warps and kit cooldowns,
-# world_write to teleport players and fill kits, console for /heal and /feed, files to read
-# EssentialsX's userdata and warps for /calcentials import essentials, messaging to share the
-# economy with other plugins as the service calcentials.economy, and virtual to show afk_prefix.
+# world_write to teleport and heal players and fill kits, console for /feed and /heal's hunger and
+# effects, files to read EssentialsX's userdata and warps for /calcentials import essentials,
+# messaging to share the economy with other plugins as the service calcentials.economy, and virtual
+# to show afk_prefix.
 capabilities = ["commands", "events", "persistence", "world_write", "console", "files", "messaging", "virtual"]

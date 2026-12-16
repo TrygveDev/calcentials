@@ -352,6 +352,13 @@ fn main() {
     run("/heal (console, no target)", GLOBAL, "heal", "console", [])
     run("/heal Steve (console)", GLOBAL, "heal", "console", [("target", Tag.Long(i64.wrap(STEVE)))])
     settle("/heal Steve")
+    run("/heal (player)", GLOBAL, "heal", "player", [])
+    settle("/heal")
+    // Without console commands, /heal still fills health, in the player's region.
+    unsafe { test_host_no_console(1) }
+    run("/heal (player, no console)", GLOBAL, "heal", "player", [])
+    settle("/heal without console")
+    unsafe { test_host_no_console(0) }
     run_as("/feed Steve (Alex, without .others)", GLOBAL, "feed", "player", ALEX, [("target", Tag.Long(i64.wrap(STEVE)))])
     // Homes, spawn, warps and /back for someone else, sent to their region.
     run("/sethome (player)", REGION, "sethome", "player", [])
@@ -577,6 +584,15 @@ fn main() {
     })
     run("/unjail Steve again (console)", GLOBAL, "unjail", "console", [("target", arg("Steve"))])
     preprocess("/spawn after jail", "spawn")
+    // Respawning: where Steve died, on top of the wall /top took him to, becomes his /back, and with
+    // respawn_at_spawn he respawns at the spawn.
+    unsafe { test_host_follow(1) }
+    run("/top (before dying) (player)", REGION, "top", "player", [])
+    fire("player_respawn", EVENT_PLAYER_RESPAWN)
+    unsafe { test_host_follow(0) }
+    set_config(Config.config_default_text().replace("respawn_at_spawn = false", "respawn_at_spawn = true"))
+    fire("player_respawn (respawn_at_spawn)", EVENT_PLAYER_RESPAWN)
+    set_config(Config.config_default_text())
     run("/jail Alex cell 5m (console)", GLOBAL, "jail", "console", [("target", arg("Alex")), ("name", arg("cell")), ("time", arg("5m"))])
     run("/deljail cell (player)", REGION, "deljail", "player", [("name", arg("cell"))])
     run("/deljail cell again (player)", REGION, "deljail", "player", [("name", arg("cell"))])
@@ -711,6 +727,15 @@ fn main() {
     unsafe { test_host_tops(1) }
     run("/tpr (never loads) (player)", REGION, "tpr", "player", [])
     run_task_out("tpr_landing (never loads)")
+    // A column in the player's own region that isn't loaded yet is `not_found`, and they wait above
+    // it the same way.
+    unsafe { test_host_advance(301000) }
+    unsafe { test_host_tops(4) }
+    run("/tpr (loading in this region) (player)", REGION, "tpr", "player", [])
+    run_task("tpr_landing (still loading in this region)")
+    unsafe { test_host_tops(0) }
+    run_task("tpr_landing (loaded in this region)")
+    unsafe { test_host_tops(1) }
     // A player who leaves while they wait goes back where they started when they join.
     unsafe { test_host_advance(301000) }
     run("/tpr (leaving while it loads) (player)", REGION, "tpr", "player", [])

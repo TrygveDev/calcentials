@@ -267,6 +267,12 @@ static int32_t h_console(void* h, uint64_t ctx, const uint8_t* l, size_t n) {
     note("console %.*s", (int)n, l);
     return 0;
 }
+/* Heals as Calcite does, up to the player's maximum, which the mock doesn't track. */
+static int32_t h_player_heal(void* h, uint64_t ctx, uint64_t p, float amount) {
+    if (!(amount >= 0.0f)) { return CALCITE_V1_STATUS_BAD_ARGUMENT; }
+    note("heal %llu %.1f", (unsigned long long)(p & 0xffffffffull), amount);
+    return 0;
+}
 static int32_t h_teleport(void* h, uint64_t ctx, uint64_t p, const uint8_t* to, size_t n) {
     CalciteV1Location l;
     if (n != sizeof l) { return -4; }
@@ -286,7 +292,8 @@ static int32_t h_set_field(void* h, uint64_t ctx, const uint8_t* f, size_t fl, c
 /* The world is air but for a wall of stone (state 1) at x <= 0, up to y 70, and a floor of stone
    at the bottom, up to y -60. The runner can make every column one Calcite hasn't loaded (`tops`
    1), put water (state 2) on top of each (`tops` 2), or both: water at x <= 0 and columns past it
-   not loaded (`tops` 3). */
+   not loaded (`tops` 3). A column that isn't loaded is in another region, `out_of_region`, or with
+   `tops` 4 in this one, where Calcite says `not_found` until its chunk loads. */
 static int tops = 0;
 /* The world goes from y -64 to 319. Calcite reads blocks outside it as void air (state 3). */
 static uint32_t state_at(int32_t x, int32_t y, int32_t z) {
@@ -324,7 +331,8 @@ static int32_t h_blocks_read(void* h, uint64_t ctx, uint64_t w, const uint8_t* b
 }
 static int32_t h_world_top_y(void* h, uint64_t ctx, uint64_t w, int32_t x, int32_t z, uint32_t heightmap, int32_t* out) {
     note("top %d %d", x, z);
-    if (tops == 1 || (tops == 3 && x > 0)) { return -11; }
+    if (tops == 1 || (tops == 3 && x > 0)) { return CALCITE_V1_STATUS_OUT_OF_REGION; }
+    if (tops == 4) { return CALCITE_V1_STATUS_NOT_FOUND; }
     *out = x <= 0 ? 71 : -59;
     return 0;
 }
@@ -571,6 +579,7 @@ void test_host_bind(void) {
     table.world_name = h_world_name;
     table.server_players = h_server_players;
     table.player_teleport = h_teleport;
+    table.player_heal = h_player_heal;
     table.world_by_name = h_world_by_name;
     table.event_set_field = h_set_field;
     table.player_set_prefix = h_set_prefix;

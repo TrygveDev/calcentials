@@ -60,7 +60,7 @@ A place far from everyone usually isn't loaded yet. Then `/tpr` sends the player
 
 When staff or the console send another player somewhere, that player goes at once, without a delay or cooldown.
 
-`/back` remembers teleports from Calcentials, vanilla `/tp` and other plugins. Calcentials records them in the `player_teleport` event.
+`/back` remembers teleports from Calcentials, vanilla `/tp` and other plugins. Calcentials records them in the `player_teleport` event, and its own teleports record themselves, as Calcite's live server doesn't send that event yet. A death becomes `/back` when the player respawns.
 
 ## Teleport delays and cooldowns
 
@@ -195,7 +195,7 @@ Players with `calcentials.jail.exempt` can't be jailed while they're online.
 
 | Command | Permission | What it does |
 | --- | --- | --- |
-| `/heal [player]` | `calcentials.heal` | Restores health and hunger and clears effects. Another player needs `calcentials.heal.others`. **console** |
+| `/heal [player]` | `calcentials.heal` | Restores health and hunger and clears effects. Where the server can't run console commands, it restores health only. Another player needs `calcentials.heal.others`. **console** |
 | `/feed [player]` | `calcentials.feed` | Fills hunger and saturation. Another player needs `calcentials.feed.others`. **console** |
 | `/broadcast <message>` (`/bc`, `/bcast`) | `calcentials.broadcast` | Sends a message to every player in `broadcast_format`. You can use markup in the message. **console** |
 | `/broadcastworld [world] <message>` (`/bcw`) | `calcentials.broadcastworld` | Sends a message to every player in one world: the one you name, such as `the_nether` or `world_nether`, or your own. **console** |
@@ -213,7 +213,7 @@ Speeds work as in EssentialsX: 1 is vanilla's speed, below 1 is slower, and 10 i
 
 `/repair` repairs everything at once, because Calcite can't tell a plugin which item a player is holding yet.
 
-`/heal`, `/feed`, `/suicide`, `/lightning`, `/tempban`, `/kickall` and the auto-AFK kick run vanilla commands as the console, so Calcentials must be in `trusted-plugins`.
+`/feed`, `/suicide`, `/lightning`, `/tempban`, `/kickall`, the auto-AFK kick and `/heal`'s hunger and effects run vanilla commands as the console, so Calcentials must be in `trusted-plugins`. Calcite's live server can't run console commands for plugins yet ([Status](status.md)).
 
 ## Chat
 

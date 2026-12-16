@@ -1,7 +1,7 @@
 load -> 0
 commands registered: 110
 permissions registered: 89
-event subscriptions: 7
+event subscriptions: 6
 --- default config.toml ---
 # Language for the console and players without a supported client locale: en, zh, ja, es or pt.
 language = "en"
@@ -286,12 +286,25 @@ text <red>Name a player when you run this from the console.
 reply 1 <red>Name a player when you run this from the console.
 == /heal Steve (console) -> 0
 console effect clear Steve
-console effect give Steve minecraft:instant_health 1 10 true
 console effect give Steve minecraft:saturation 1 10 true
-message 1 1073477479 52 0
-text <green>Healed <white>Steve<green>.
-reply 0 <green>Healed <white>Steve<green>.
-== /heal Steve: message 1073477479 -> 0
+message 1 1958463598 71 0
+== /heal Steve: message 1958463598 -> 0
+heal 1 1024.0
+text <green>You've been healed.
+send 1 <green>You've been healed.
+log 2 Healed Steve.
+== /heal (player) -> 0
+console effect clear Steve
+console effect give Steve minecraft:saturation 1 10 true
+message 1 1958463598 71 0
+== /heal: message 1958463598 -> 0
+heal 1 1024.0
+text <green>You've been healed.
+send 1 <green>You've been healed.
+== /heal (player, no console) -> 0
+message 1 1958463598 71 0
+== /heal without console: message 1958463598 -> 0
+heal 1 1024.0
 text <green>You've been healed.
 send 1 <green>You've been healed.
 == /feed Steve (Alex, without .others) -> 0
@@ -995,6 +1008,17 @@ by_name Steve
 text <red>Steve isn't jailed.
 reply 1 <red>Steve isn't jailed.
 == /spawn after jail -> 0
+== /top (before dying) (player) -> 0
+top 10 -21
+teleport 1 10.50 -59.00 -20.50
+text <green>Up you go.
+reply 0 <green>Up you go.
+== player_respawn -> 0
+write 1 1 0 EssData 334
+== player_respawn (respawn_at_spawn) -> 0
+write 1 1 0 EssData 334
+set_field world 9
+set_field at 30
 == /jail Alex cell 5m (console) -> 0
 by_name Alex
 check calcentials.jail.exempt
@@ -1459,7 +1483,7 @@ write 1 1 1 EssLive 207
 teleport 1 38.50 -59.00 -15.50
 text <red>That place didn't load in time. Try /tpr again.
 send 1 <red>That place didn't load in time. Try /tpr again.
-== /tpr (leaving while it loads) (player) -> 0
+== /tpr (loading in this region) (player) -> 0
 check calcentials.teleport.bypass
 top 33 -85
 write 1 1 0 EssData 627
@@ -1468,6 +1492,24 @@ write 1 1 1 EssLive 207
 task 1 2 0 1584840768
 text <green>Teleporting to <white>33, -85<green>.
 reply 0 <green>Teleporting to <white>33, -85<green>.
+== tpr_landing (still loading in this region) -> 0
+top 33 -85
+task 1 2 0 1584840768
+== tpr_landing (loaded in this region) -> 0
+top 33 -85
+write 1 1 0 EssData 527
+write 1 1 1 EssLive 207
+teleport 1 33.50 -59.00 -84.50
+== /tpr (leaving while it loads) (player) -> 0
+check calcentials.teleport.bypass
+top 39 31
+write 1 1 0 EssData 627
+teleport 1 39.50 320.00 31.50
+write 1 1 0 EssData 627
+write 1 1 1 EssLive 207
+task 1 2 0 1584840768
+text <green>Teleporting to <white>39, 31<green>.
+reply 0 <green>Teleporting to <white>39, 31<green>.
 == player_join (left while /tpr waited) -> 0
 write 1 1 1 Language 33
 message 0 2117415469 79 0
@@ -1477,7 +1519,7 @@ send 1 <gold>Welcome, <yellow>Steve<gold>!
 <gray>Try <white>/spawn<gray>, <white>/sethome<gray> and <white>/tpa<gray>.
 write 1 1 0 EssData 527
 write 1 1 1 EssLive 207
-teleport 1 38.50 -59.00 -15.50
+teleport 1 33.50 -59.00 -84.50
 == tpr_landing (after the join) -> 0
 == player_move_block subscription (off) -> ok
 == player_move_block subscription (on) -> ok

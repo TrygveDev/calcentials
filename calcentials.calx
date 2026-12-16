@@ -20,10 +20,10 @@
 //   moderation, which holds the jailed players) are written only in the global phase, which runs one
 //   thing at a time, so two regions never race. Regions read them, and send a message to the global
 //   instance to change them.
-// - Only coarse events are subscribed: join, quit, respawn, commands, teleport, chat and death.
-//   There is no per-move handler, the most common source of plugin lag, and no damage handler, the
-//   busiest event: god mode is vanilla's invulnerable flag. Auto-AFK compares positions from the
-//   player list every 20 seconds instead.
+// - Only coarse events are subscribed: join, quit, respawn, commands, teleport and chat. There is
+//   no per-move handler, the most common source of plugin lag, no damage handler, the busiest
+//   event, as god mode is vanilla's invulnerable flag, and no death handler, as respawning sets
+//   /back. Auto-AFK compares positions from the player list every 20 seconds instead.
 // - Anything that touches a player in another region goes as a message to that player's region,
 //   never as a cross-region call. Commands that act on any player, or that the console can run,
 //   such as /fly, /god, /warp and /kit, run in the global phase and send the change to the
@@ -31,7 +31,7 @@
 module calcentials
 
 import calcite.{
-    AbiError, BlockBox, BlockPos, CALL_KIND_EVENT, CALL_KIND_SERVICE, EVENT_PLAYER_MOVE_BLOCK, Entity, GAME_MODE_CREATIVE,
+    AbiError, BlockBox, BlockPos, CALL_KIND_EVENT, CALL_KIND_SERVICE, EVENT_PLAYER_MOVE_BLOCK, GAME_MODE_CREATIVE,
     GAME_MODE_SPECTATOR, GlobalCtx, HEIGHTMAP_MOTION_BLOCKING, Inventory, LOG_LEVEL_INFO, LOG_LEVEL_WARN, Location,
     PRIORITY_OBSERVE, Player, PlayerInfo, REGISTRY_ITEM, RegionCtx, SCOPE_GLOBAL, STATUS_BAD_LAYOUT, STATUS_MISSING_CAPABILITY,
     STATUS_NOT_FOUND, STATUS_OUT_OF_REGION, STATUS_UNSUPPORTED, Uuid, Vec3, World,
@@ -250,7 +250,6 @@ pub struct Calcentials {
     e_command: OnCommand
     e_teleport: OnTeleport
     e_chat: OnChat
-    e_death: OnDeath
     e_move: MoveWatch
 
     // Messages between regions and the global instance.
@@ -1060,20 +1059,6 @@ fn to_player(to: Player) -> To {
 /// Delivery for messages: dropped if the player is offline.
 fn now_only() -> Delivery {
     return Delivery { offline_keep: false, load: false }
-}
-
-/// Whether a player handle is in the snapshot flags of an entity: bit 128 is a player.
-fn is_player_flags(flags: u32) -> bool {
-    return flags & 128 != 0
-}
-
-/// The player an entity handle is, if it's one, found by UUID.
-fn player_of_entity(ctx: RegionCtx, entity: u64) -> Player? ! AbiError {
-    let snap = try ctx.entity_snapshot(Entity { raw: entity })
-    if not is_player_flags(snap.flags) {
-        return none
-    }
-    return some(try ctx.player_by_uuid(Uuid { most: snap.uuid_most, least: snap.uuid_least }))
 }
 
 /// A line of markup for a player in any region, dropped if they're offline or `to` is 0.
@@ -2623,12 +2608,18 @@ pub enum TprSpot {
     Unknown
 }
 
+/// Whether a block read failed only because the column isn't loaded here yet: it's in another
+/// region (`out_of_region`), or in this one but its chunk isn't loaded (`not_found`).
+fn not_loaded(code: i32) -> bool {
+    return code == STATUS_OUT_OF_REGION or code == STATUS_NOT_FOUND
+}
+
 /// The top of the column at `x`, `z`, and whether a player can land on it.
 fn tpr_spot(ctx: RegionCtx, world: World, x: i32, z: i32) -> TprSpot ! AbiError {
     let y = match ctx.world_top_y(world, x, z, HEIGHTMAP_MOTION_BLOCKING) {
         ok(v) => v,
         err(e) => {
-            if e.code == STATUS_OUT_OF_REGION {
+            if not_loaded(e.code) {
                 return TprSpot.Unknown
             }
             fail e
@@ -2637,7 +2628,7 @@ fn tpr_spot(ctx: RegionCtx, world: World, x: i32, z: i32) -> TprSpot ! AbiError 
     // Below a column with nothing in it, such as the End's void, is outside the world.
     let state = match ctx.block_get(world, BlockPos { x: x, y: y - 1, z: z }) {
         ok(s) => s,
-        err(e) => return if e.code == STATUS_OUT_OF_REGION { TprSpot.Unknown } else { TprSpot.Unsafe },
+        err(e) => return if not_loaded(e.code) { TprSpot.Unknown } else { TprSpot.Unsafe },
     }
     let ground = try ctx.block_state_name(state)
     if is_air(ground.copy()) or ground.contains("water") or ground.contains("lava") or ground.contains("fire") {
@@ -3592,24 +3583,31 @@ fn told(ctx: GlobalCtx, src: Source, p: Player, setting: Setting, enabled: bool)
     return good(setting_line(language(ctx, asker_of(src)), setting, enabled, String(), try ctx.player_name(p)))
 }
 
+/// What /heal or /feed says: to the player, with `name` empty, or to whoever asked, about `name`.
+fn cared_line(loc: Lang, healed: bool, name: String) -> String {
+    if name.is_empty() {
+        return if healed {
+            loc.text("You've been healed.", "你的生命值已恢复。", "体力が回復しました。", "Has recuperado la salud.", "Sua vida foi restaurada.")
+        } else {
+            loc.text("You've been fed.", "你的饥饿值已补满。", "満腹になりました。", "Ya no tienes hambre.", "Sua barra de fome foi preenchida.")
+        }
+    }
+    let shown = "<white>{name}<green>"
+    return match loc {
+        Lang.En => if healed { "Healed {shown}." } else { "Fed {shown}." },
+        Lang.Zh => if healed { "已恢复 {shown} 的生命值。" } else { "已补满 {shown} 的饥饿值。" },
+        Lang.Ja => if healed { "{shown} の体力を回復しました。" } else { "{shown} を満腹にしました。" },
+        Lang.Es => if healed { "Has curado a {shown}." } else { "Has alimentado a {shown}." },
+        Lang.Pt => if healed { "Você curou {shown}." } else { "Você alimentou {shown}." },
+    }
+}
+
 /// Tells the player they were healed or fed, and the asker who they healed or fed.
 fn done_to(ctx: GlobalCtx, src: Source, p: Player, healed: bool) -> Text ! Text {
-    let loc = language(ctx, p.raw)
-    let you = if healed {
-        loc.text("You've been healed.", "你的生命值已恢复。", "体力が回復しました。", "Has recuperado la salud.", "Sua vida foi restaurada.")
-    } else {
-        loc.text("You've been fed.", "你的饥饿值已补满。", "満腹になりました。", "Ya no tienes hambre.", "Sua barra de fome foi preenchida.")
-    }
+    let you = cared_line(language(ctx, p.raw), healed, String())
     if asker_of(src) == p.raw { return good(you) }
     try notify(ctx, p.raw, "<green>{you}")
-    let name = "<white>{try ctx.player_name(p)}<green>"
-    return good(match language(ctx, asker_of(src)) {
-        Lang.En => if healed { "Healed {name}." } else { "Fed {name}." },
-        Lang.Zh => if healed { "已恢复 {name} 的生命值。" } else { "已补满 {name} 的饥饿值。" },
-        Lang.Ja => if healed { "{name} の体力を回復しました。" } else { "{name} を満腹にしました。" },
-        Lang.Es => if healed { "Has curado a {name}." } else { "Has alimentado a {name}." },
-        Lang.Pt => if healed { "Você curou {name}." } else { "Você alimentou {name}." },
-    })
+    return good(cared_line(language(ctx, asker_of(src)), healed, try ctx.player_name(p)))
 }
 
 /// A switch for a list of who turned something off: on takes them out, off puts them in.
@@ -3686,18 +3684,19 @@ pub fn rules(ctx: GlobalCtx, src: Source) -> Text ! Text {
 
 // --- heal, feed, suicide, lightning (the console runs these too) ---------------------------------
 // These run vanilla commands as the console, so the plugin needs the `console` capability: add
-// `calcentials` to `trusted-plugins` in calcite.properties.
+// `calcentials` to `trusted-plugins` in calcite.properties. /heal fills health with `player_heal`,
+// in the player's region, and uses the console only for hunger and effects.
 
 /// `/heal [player]`: restores health and hunger and clears effects. Another player takes
-/// calcentials.heal.others.
+/// calcentials.heal.others. Where the server can't run console commands, it restores health only.
 @command("heal", requires: "calcentials.heal")
-pub fn heal(ctx: GlobalCtx, src: Source, target: Player?) -> Text ! Text {
+pub fn heal(ctx: GlobalCtx, src: Source, target: Player?) ! Text {
     let p = try subject(ctx, src, target, PermHealOthers.node())
     let name = try ctx.player_name(p)
-    try ctx.command_run_console("effect clear {name}")
-    try ctx.command_run_console("effect give {name} minecraft:instant_health 1 10 true")
-    try ctx.command_run_console("effect give {name} minecraft:saturation 1 10 true")
-    return try done_to(ctx, src, p, true)
+    if try console_quietly(ctx, "effect clear {name}") {
+        try ctx.command_run_console("effect give {name} minecraft:saturation 1 10 true")
+    }
+    try Change { to: p.raw, by: asker_of(src), what: CHANGE_HEAL }.send(ctx, to_player(p), now_only())
 }
 
 /// `/feed [player]`: fills hunger and saturation. Another player takes calcentials.feed.others.
@@ -4040,6 +4039,12 @@ const CHANGE_FLY_SPEED: i32 = 3
 const CHANGE_WALK_SPEED: i32 = 4
 const CHANGE_TPA: i32 = 5
 const CHANGE_TPA_AUTO: i32 = 6
+/// Full health, for /heal.
+const CHANGE_HEAL: i32 = 7
+
+/// More health than any player has: vanilla caps `max_health` at 1,024, and `player_heal` stops at
+/// the player's maximum.
+const FULL_HEAL: f32 = 1024.0f32
 
 /// A change to a player in this region, from a command in the global phase.
 @message(region: "on_change")
@@ -4062,6 +4067,10 @@ fn on_change(ctx: RegionCtx, m: Change) ! AbiError {
         return
     }
     let name = try ctx.player_name(p)
+    if m.what == CHANGE_HEAL {
+        try heal_here(ctx, p, m, name)
+        return
+    }
     match change(ctx, p, m, name.copy()) {
         ok(result) => {
             let (setting, enabled) = result
@@ -4079,6 +4088,30 @@ fn on_change(ctx: RegionCtx, m: Change) ! AbiError {
             }
         },
     }
+}
+
+/// Restores `p`'s health, for /heal, and tells them and whoever asked.
+fn heal_here(ctx: RegionCtx, p: Player, m: Change, name: String) ! AbiError {
+    match heal_fully(ctx, p) {
+        ok => {
+            try tell(ctx, p, good(cared_line(language(ctx, m.to), true, String())))
+            if m.by != m.to {
+                try report(ctx, m.by, p, "<green>{cared_line(language(ctx, m.by), true, name)}")
+            }
+        },
+        err(why) => {
+            if m.by == m.to {
+                try tell(ctx, p, why)
+            } else {
+                try report(ctx, m.by, p, why.markup.copy())
+            }
+        },
+    }
+}
+
+/// Fills `p`'s health, or fails with why the server refused.
+fn heal_fully(ctx: RegionCtx, p: Player) ! Text {
+    try ctx.player_heal(p, FULL_HEAL)
 }
 
 /// Whether `p` is in creative or spectator, where the game mode itself sets these abilities.
@@ -6581,8 +6614,8 @@ fn check_idle(ctx: GlobalCtx, cfg: Config, now: i64) ! AbiError {
     }
 }
 
-/// Runs a vanilla command as the console from the timer, where a host that can't run console
-/// commands, or a server that didn't grant `console`, mustn't stop the rest of the timer. Gives back
+/// Runs a vanilla command as the console where a host that can't run console commands, or a server
+/// that didn't grant `console`, mustn't stop the rest: the timer, or /heal's health. Gives back
 /// whether it ran.
 fn console_quietly(ctx: GlobalCtx, line: String) -> bool ! AbiError {
     match ctx.command_run_console(line) {
@@ -7324,11 +7357,15 @@ fn respawn_at(ctx: RegionCtx, at: Place) ! AbiError {
     try ctx.event_set_field(String("at"), to_bytes(Vec3 { x: at.x, y: at.y, z: at.z }.to_nbt()))
 }
 
-/// On respawn: jailed players respawn in their jail, and others at the spawn if `respawn_at_spawn`
-/// is on.
+/// On respawn: where the player died becomes their /back. Then jailed players respawn in their
+/// jail, and others at the spawn if `respawn_at_spawn` is on. Calcite sends plugins `entity_death`
+/// for mobs but not for players, and a player is still where they died until they respawn, so
+/// /back is set here. This also spares a plugin call for every mob that dies.
 @on("player_respawn")
 pub fn on_respawn(ctx: RegionCtx, e: Event) ! AbiError {
     let p = e.player("player") else return
+    let died = try place_of(ctx, p)
+    try remember_back(ctx, p, died.copy())
     let mods = try Moderation.of(ctx)
     if not mods.jailed.is_empty() {
         if let j = mods.jailed.find(uuid_key(try ctx.player_uuid(p))) {
@@ -7342,7 +7379,7 @@ pub fn on_respawn(ctx: RegionCtx, e: Event) ! AbiError {
     }
     // The spawn of the world they died in, if it has its own.
     let server = try ServerData.of(ctx)
-    let world = if server.world_spawns.is_empty() { String() } else { (try place_of(ctx, p)).world }
+    let world = if server.world_spawns.is_empty() { String() } else { died.world }
     let at = spawn_for(server, world) else return
     try respawn_at(ctx, at)
 }
@@ -7450,19 +7487,6 @@ pub fn on_chat(ctx: RegionCtx, e: Event) ! AbiError {
         }
     }
     try set_afk(ctx, p, false, String())
-}
-
-/// A player's death becomes their /back.
-@on("entity_death", priority: Priority.Observe)
-pub fn on_death(ctx: RegionCtx, e: Event) ! AbiError {
-    let entity: u64 = e.get("entity") ?? 0
-    if entity == 0 {
-        return
-    }
-    let p = (try player_of_entity(ctx, entity)) else return
-    var data = try EssData.of(ctx, p)
-    data.back = some(try place_of(ctx, p))
-    try data.put(ctx, p)
 }
 
 /// Walking into another block, which Calcentials listens for only with `cancel_afk_on_move` on. It's

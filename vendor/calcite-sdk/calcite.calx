@@ -20,11 +20,11 @@ pub const ABI_VERSION: u32 = 0x10000
 /// The first ID `event_define` gives a plugin event.
 pub const PLUGIN_EVENT_BASE: u32 = 65536
 /// How many functions the ABI has, which is also the native host table's slot count.
-pub const FN_COUNT: u32 = 162
+pub const FN_COUNT: u32 = 171
 /// How many events the ABI defines.
-pub const EVENT_COUNT: u32 = 52
+pub const EVENT_COUNT: u32 = 53
 /// How many providers the ABI defines.
-pub const PROVIDER_COUNT: u32 = 14
+pub const PROVIDER_COUNT: u32 = 15
 
 /// The call succeeded.
 pub const STATUS_OK: i32 = 0
@@ -115,9 +115,9 @@ pub const FEATURE_CUSTOM_REGISTRIES: u32 = 3
 /// authentication, permissions and per-player views.
 pub const FEATURE_PROVIDERS: u32 = 4
 /// The `virtual` feature's bit, for `has_feature`. Packet-only objects shown to chosen players:
-/// fake blocks and entities, holograms, boss bars, scoreboards, tab lists, dialogs, cameras, world
-/// borders and virtual containers. Fake blocks are built; `virtual_create` returns `unsupported`
-/// for the other kinds, and `inventory_open_virtual` returns it too.
+/// fake blocks and entities, holograms, boss bars, sidebar scoreboards, teams, tab list entries,
+/// cameras and player-only world borders. Other kinds and `inventory_open_virtual` return
+/// `unsupported`.
 pub const FEATURE_VIRTUAL: u32 = 5
 /// The `async_io` feature's bit, for `has_feature`. Off-tick HTTP, files in the plugin's folder, a
 /// per-plugin SQLite database and sockets, whose results enter the tick as recorded inputs (D21).
@@ -327,6 +327,13 @@ pub const BLOCK_UPDATE_KNOWN_SHAPE: u32 = 16
 pub const BLOCK_UPDATE_SUPPRESS_DROPS: u32 = 32
 /// `BlockUpdate.move_by_piston`: The block is being moved by a piston.
 pub const BLOCK_UPDATE_MOVE_BY_PISTON: u32 = 64
+/// `BlockUpdate.skip_shape_update_on_wire`: Skip redstone wire's shape updates around the block.
+pub const BLOCK_UPDATE_SKIP_SHAPE_UPDATE_ON_WIRE: u32 = 128
+/// `BlockUpdate.skip_block_entity_sideeffects`: The block entity taken away does nothing as it
+/// goes: a container doesn't drop what it holds.
+pub const BLOCK_UPDATE_SKIP_BLOCK_ENTITY_SIDEEFFECTS: u32 = 256
+/// `BlockUpdate.skip_on_place`: Don't run the new block's `onPlace`.
+pub const BLOCK_UPDATE_SKIP_ON_PLACE: u32 = 512
 /// `Priority.early`: First. Can change and cancel the outcome.
 pub const PRIORITY_EARLY: u32 = 0
 /// `Priority.normal`: The default. Can change and cancel the outcome.
@@ -384,6 +391,12 @@ pub const PROVIDER_MODE_WRAP: u32 = 0
 /// `ProviderMode.replace`: Replaces the system for its target outright. One plugin wins each
 /// target, and a conflict is logged and told to operators in chat.
 pub const PROVIDER_MODE_REPLACE: u32 = 1
+/// `WorldOpenState.pending`: Not published yet.
+pub const WORLD_OPEN_STATE_PENDING: u32 = 0
+/// `WorldOpenState.ready`: Published and usable.
+pub const WORLD_OPEN_STATE_READY: u32 = 1
+/// `WorldOpenState.failed`: The world did not open.
+pub const WORLD_OPEN_STATE_FAILED: u32 = 2
 /// `VirtualKind.fake_block`: Blocks shown in place of the real ones.
 pub const VIRTUAL_KIND_FAKE_BLOCK: u32 = 0
 /// `VirtualKind.fake_entity`: An entity, including display entities, that exists only in packets.
@@ -392,9 +405,10 @@ pub const VIRTUAL_KIND_FAKE_ENTITY: u32 = 1
 pub const VIRTUAL_KIND_HOLOGRAM: u32 = 2
 /// `VirtualKind.boss_bar`: A boss bar.
 pub const VIRTUAL_KIND_BOSS_BAR: u32 = 3
-/// `VirtualKind.scoreboard`: A sidebar, below-name or list objective.
+/// `VirtualKind.scoreboard`: A sidebar objective or a team, shown without changing the world's
+/// scoreboard.
 pub const VIRTUAL_KIND_SCOREBOARD: u32 = 4
-/// `VirtualKind.tab_list`: The tab list's header, footer and entries.
+/// `VirtualKind.tab_list`: One synthetic entry in the player's tab list.
 pub const VIRTUAL_KIND_TAB_LIST: u32 = 5
 /// `VirtualKind.dialog`: A dialog screen.
 pub const VIRTUAL_KIND_DIALOG: u32 = 6
@@ -484,6 +498,11 @@ pub const CALL_KIND_RPC: u32 = 10
 /// which schedules a tick at the block's position when the block there is still that state. Any
 /// other answer is a failure, and a call that fails does nothing more.
 pub const CALL_KIND_CALLBACK: u32 = 11
+/// `CallKind.dialog`: The player's first valid answer to a virtual dialog, sent only to its owner
+/// on the client budget. The target is the virtual object handle. Input is an NBT compound with
+/// player (a Long player handle), button (an Int, zero-based) and fields (a compound of untrusted
+/// Strings). Its return value is a status, not a packet.
+pub const CALL_KIND_DIALOG: u32 = 12
 /// `BlockCallback.neighbor`: `neighborChanged`: a block beside it changed. After the template's
 /// own, while the block is still that state. Input `BlockNeighborCall`.
 pub const BLOCK_CALLBACK_NEIGHBOR: u32 = 1
@@ -546,6 +565,10 @@ pub const ADOPTION_TRANSFERRED: u32 = 2
 pub const HAND_MAIN: u32 = 0
 /// `Hand.off`: The off hand.
 pub const HAND_OFF: u32 = 1
+/// `VirtualInteractAction.attack`: An attack.
+pub const VIRTUAL_INTERACT_ACTION_ATTACK: u32 = 0
+/// `VirtualInteractAction.interact`: A use with either hand.
+pub const VIRTUAL_INTERACT_ACTION_INTERACT: u32 = 1
 /// `Face.down`: -Y.
 pub const FACE_DOWN: u32 = 0
 /// `Face.up`: +Y.
@@ -598,13 +621,13 @@ pub const WORLDGEN_STAGE_STRUCTURE_STARTS: u32 = 0
 pub const WORLDGEN_STAGE_BIOMES: u32 = 1
 /// `WorldgenStage.terrain`: Fills the block-state buffers with the base terrain.
 pub const WORLDGEN_STAGE_TERRAIN: u32 = 2
-/// `WorldgenStage.surface`: Applies surface rules.
-pub const WORLDGEN_STAGE_SURFACE: u32 = 3
-/// `WorldgenStage.carvers`: Carves caves and canyons.
-pub const WORLDGEN_STAGE_CARVERS: u32 = 4
+/// `WorldgenStage.surface_and_carvers`: Applies the fused surface rules and carves caves and
+/// canyons. Value 4 is not a separate stage.
+pub const WORLDGEN_STAGE_SURFACE_AND_CARVERS: u32 = 3
 /// `WorldgenStage.features`: Places features and structure pieces.
 pub const WORLDGEN_STAGE_FEATURES: u32 = 5
-/// `WorldgenStage.initial_mobs`: Spawns the chunk's first mobs.
+/// `WorldgenStage.initial_mobs`: Spawns the chunk's first mobs. A wrapper can keep or suppress
+/// vanilla spawning and add entities, but cannot inspect or rewrite vanilla's mobs.
 pub const WORLDGEN_STAGE_INITIAL_MOBS: u32 = 6
 /// `PathType.blocked`: `BLOCKED`, a block a mob can't pass (-1).
 pub const PATH_TYPE_BLOCKED: u32 = 0
@@ -682,6 +705,12 @@ pub const KNOCKBACK_KIND_SHIELD: u32 = 3
 pub const KNOCKBACK_KIND_PROJECTILE: u32 = 4
 /// `KnockbackKind.explosion`: An explosion's push.
 pub const KNOCKBACK_KIND_EXPLOSION: u32 = 5
+/// `BlockRuleAction.vanilla`: Its own code runs, as with no claim.
+pub const BLOCK_RULE_ACTION_VANILLA: u32 = 0
+/// `BlockRuleAction.keep`: Nothing runs, and the block stays as it is.
+pub const BLOCK_RULE_ACTION_KEEP: u32 = 1
+/// `BlockRuleAction.set`: The block becomes the answer's state, and nothing else runs.
+pub const BLOCK_RULE_ACTION_SET: u32 = 2
 
 /// The `status_ping` event. A client pinged the server list. Changing the fields changes the reply.
 pub const EVENT_STATUS_PING: u32 = 0
@@ -753,7 +782,7 @@ pub const EVENT_ENTITY_SPAWN: u32 = 23
 pub const EVENT_ENTITY_REMOVE: u32 = 24
 /// The `entity_damage` event. An entity is about to take damage.
 pub const EVENT_ENTITY_DAMAGE: u32 = 25
-/// The `entity_death` event. A living entity died.
+/// The `entity_death` event. A mob died.
 pub const EVENT_ENTITY_DEATH: u32 = 26
 /// The `entity_heal` event. A living entity is about to heal.
 pub const EVENT_ENTITY_HEAL: u32 = 27
@@ -814,6 +843,10 @@ pub const EVENT_PLAYER_MOVE: u32 = 50
 /// The `tab_complete` event. A player asked for a command's suggestions. The host sends the first
 /// 1000 left after the handlers.
 pub const EVENT_TAB_COMPLETE: u32 = 51
+/// The `virtual_interact` event. A player attacked or used a spawned fake entity. Only its owning
+/// plugin receives this event, on the client budget. There is no vanilla entity action. The hand,
+/// hit and secondary fields are client-supplied.
+pub const EVENT_VIRTUAL_INTERACT: u32 = 52
 
 /// The `worldgen` provider. Chunk generation for a dimension, whole or by stage, on chunk worker
 /// threads. A replacement of one stage leaves the rest to vanilla.
@@ -824,8 +857,8 @@ pub const PROVIDER_WORLDGEN_OP_STAGE: u32 = 0
 pub const PROVIDER_WORLDGEN_OP_SPAWN_POSITION: u32 = 1
 /// The `worldgen` provider's `locate_structure` op. Finds the nearest structure for `/locate`.
 pub const PROVIDER_WORLDGEN_OP_LOCATE_STRUCTURE: u32 = 2
-/// The `chunk_storage` provider. Where a world's chunks are kept: in memory for ephemeral worlds,
-/// or a custom store. Calls come off the tick, like vanilla's chunk I/O.
+/// The `chunk_storage` provider. The legacy whole-chunk ABI. It cannot open a pinned world. Use
+/// `storage_claim` to offer a negotiated format.
 pub const PROVIDER_CHUNK_STORAGE: u32 = 1
 /// The `chunk_storage` provider's `load` op. Loads a chunk.
 pub const PROVIDER_CHUNK_STORAGE_OP_LOAD: u32 = 0
@@ -951,10 +984,22 @@ pub const PROVIDER_COMBAT_OP_KNOCKBACK: u32 = 3
 pub const PROVIDER_PHYSICS: u32 = 6
 /// The `physics` provider's `move` op. Moves an entity for a tick.
 pub const PROVIDER_PHYSICS_OP_MOVE: u32 = 0
-/// The `block_rules` provider. Block behavior: neighbor updates, random ticks, redstone, fluid flow
-/// and explosion resistance, for custom and vanilla blocks.
+/// The `block_rules` provider. Block behavior, for vanilla and custom blocks. A claim's target is
+/// one block's ID, never `*`; a custom block can be claimed before its plugin registers it, and a
+/// target that is no block once every plugin's registries are in claims nothing. Each op runs the
+/// block's chain where vanilla's own code for it would run: its wraps, the highest priority first,
+/// then the first loaded; then the replacement, which `[block_rules]` in `plugins/overrides.toml`
+/// picks among plugins; then vanilla. The claims a tick runs are those of the plugins enabled as it
+/// starts, or for a task between ticks, as the task starts. This server runs `neighbor_changed`;
+/// claims of the other ops are kept and not called. Vanilla's answer runs nothing in the call, and
+/// the block's own code runs once the chain returns, so a chain that hands every op on changes
+/// nothing. A call that faults, runs out of time, returns an error or answers out of range gets
+/// vanilla's answer.
 pub const PROVIDER_BLOCK_RULES: u32 = 7
-/// The `block_rules` provider's `neighbor_changed` op. A block's neighbor changed.
+/// The `block_rules` provider's `neighbor_changed` op. A block's neighbor changed: vanilla's
+/// `neighborChanged`, for every neighbor update. `set` sets the block as `setBlock` does with flags
+/// 3. A custom block's template and then its `neighbor` callback run only for `vanilla`; after
+/// `keep` or `set`, neither runs.
 pub const PROVIDER_BLOCK_RULES_OP_NEIGHBOR_CHANGED: u32 = 0
 /// The `block_rules` provider's `random_tick` op. A block got a random tick.
 pub const PROVIDER_BLOCK_RULES_OP_RANDOM_TICK: u32 = 1
@@ -990,6 +1035,16 @@ pub const PROVIDER_VIEW: u32 = 13
 pub const PROVIDER_VIEW_OP_CHUNK: u32 = 0
 /// The `view` provider's `entity` op. Decides how a player sees an entity.
 pub const PROVIDER_VIEW_OP_ENTITY: u32 = 1
+/// The `fluid_rules` provider. Scheduled spreading of water and lava. Claim `minecraft:water` or
+/// `minecraft:lava`. Wraps run by descending priority then load order, before the winning
+/// replacement and vanilla. Calls are read-only. Faults and invalid answers use vanilla.
+pub const PROVIDER_FLUID_RULES: u32 = 14
+/// The `fluid_rules` provider's `scheduled_tick` op. Runs after checking the live fluid and before
+/// any mutation or random draw.
+pub const PROVIDER_FLUID_RULES_OP_SCHEDULED_TICK: u32 = 0
+/// The `fluid_rules` provider's `spread` op. Runs before a selected placement. Skipping it does not
+/// repeat the slope search.
+pub const PROVIDER_FLUID_RULES_OP_SPREAD: u32 = 1
 
 /// A status code's name, such as `stale_handle`, or `unknown` for one this version doesn't define.
 pub fn status_name(code: i32) -> str {
@@ -3139,6 +3194,321 @@ impl KnockbackIn {
     }
 }
 
+/// The size of a `BlockRuleAnswer` record, in bytes.
+pub const BLOCK_RULE_ANSWER_SIZE: usize = 8
+
+/// What `block_rules`' `neighbor_changed` op answers.
+pub struct BlockRuleAnswer {
+    /// The `BlockRuleAction`.
+    pub action: u32 = 0
+    /// For `set`, the runtime block-state ID the block becomes. Ignored otherwise.
+    pub state: u32 = 0
+}
+
+impl BlockRuleAnswer {
+    /// The record as its little-endian bytes.
+    pub fn encode(self) -> List<u8> {
+        var out: List<u8> = []
+        self.put(mut out)
+        return out
+    }
+
+    /// Adds the record's bytes to the end of `out`.
+    pub fn put(self, out: mut List<u8>) {
+        bytes.put_u32_le(mut out, self.action)
+        bytes.put_u32_le(mut out, self.state)
+    }
+
+    /// The record at byte `at` of `b`, which must hold all 8 of its bytes.
+    pub fn read(b: List<u8>, at: usize) -> BlockRuleAnswer {
+        return BlockRuleAnswer { action: bytes.u32_le(b, at + 0), state: bytes.u32_le(b, at + 4) }
+    }
+
+    /// The record `b` holds, or none if `b` isn't exactly one record long.
+    pub fn decode(b: List<u8>) -> BlockRuleAnswer? {
+        if b.len() != BLOCK_RULE_ANSWER_SIZE {
+            return none
+        }
+        return some(BlockRuleAnswer.read(b, 0))
+    }
+
+    /// Every record `b` holds, or none if its length isn't a whole number of records.
+    pub fn decode_all(b: List<u8>) -> List<BlockRuleAnswer>? {
+        if b.len() % BLOCK_RULE_ANSWER_SIZE != 0 {
+            return none
+        }
+        var out: List<BlockRuleAnswer> = []
+        var at: usize = 0
+        while at < b.len() {
+            out.push(BlockRuleAnswer.read(b, at))
+            at += BLOCK_RULE_ANSWER_SIZE
+        }
+        return some(out)
+    }
+
+    /// The records as their bytes, one after another.
+    pub fn encode_all(records: List<BlockRuleAnswer>) -> List<u8> {
+        var out: List<u8> = []
+        out.reserve(records.len() * BLOCK_RULE_ANSWER_SIZE)
+        for r in records {
+            r.put(mut out)
+        }
+        return out
+    }
+}
+
+/// The size of a `FluidTickCall` record, in bytes.
+pub const FLUID_TICK_CALL_SIZE: usize = 40
+
+/// A live, matching scheduled fluid tick.
+pub struct FluidTickCall {
+    /// World handle.
+    pub world: u64 = 0
+    /// Block X.
+    pub x: i32 = 0
+    /// Block Y.
+    pub y: i32 = 0
+    /// Block Z.
+    pub z: i32 = 0
+    /// Runtime block state ID.
+    pub state: u32 = 0
+    /// Fluid registry ID.
+    pub fluid: u32 = 0
+    /// Fluid amount, 1 through 8.
+    pub amount: i32 = 0
+    /// Bit 0: source. A non-source at amount 8 is falling.
+    pub flags: u32 = 0
+    /// Zero.
+    pub reserved: u32 = 0
+}
+
+impl FluidTickCall {
+    /// The record as its little-endian bytes.
+    pub fn encode(self) -> List<u8> {
+        var out: List<u8> = []
+        self.put(mut out)
+        return out
+    }
+
+    /// Adds the record's bytes to the end of `out`.
+    pub fn put(self, out: mut List<u8>) {
+        bytes.put_u64_le(mut out, self.world)
+        bytes.put_i32_le(mut out, self.x)
+        bytes.put_i32_le(mut out, self.y)
+        bytes.put_i32_le(mut out, self.z)
+        bytes.put_u32_le(mut out, self.state)
+        bytes.put_u32_le(mut out, self.fluid)
+        bytes.put_i32_le(mut out, self.amount)
+        bytes.put_u32_le(mut out, self.flags)
+        bytes.put_u32_le(mut out, self.reserved)
+    }
+
+    /// The record at byte `at` of `b`, which must hold all 40 of its bytes.
+    pub fn read(b: List<u8>, at: usize) -> FluidTickCall {
+        return FluidTickCall { world: bytes.u64_le(b, at + 0), x: bytes.i32_le(b, at + 8), y: bytes.i32_le(b, at + 12), z: bytes.i32_le(b, at + 16), state: bytes.u32_le(b, at + 20), fluid: bytes.u32_le(b, at + 24), amount: bytes.i32_le(b, at + 28), flags: bytes.u32_le(b, at + 32), reserved: bytes.u32_le(b, at + 36) }
+    }
+
+    /// The record `b` holds, or none if `b` isn't exactly one record long.
+    pub fn decode(b: List<u8>) -> FluidTickCall? {
+        if b.len() != FLUID_TICK_CALL_SIZE {
+            return none
+        }
+        return some(FluidTickCall.read(b, 0))
+    }
+
+    /// Every record `b` holds, or none if its length isn't a whole number of records.
+    pub fn decode_all(b: List<u8>) -> List<FluidTickCall>? {
+        if b.len() % FLUID_TICK_CALL_SIZE != 0 {
+            return none
+        }
+        var out: List<FluidTickCall> = []
+        var at: usize = 0
+        while at < b.len() {
+            out.push(FluidTickCall.read(b, at))
+            at += FLUID_TICK_CALL_SIZE
+        }
+        return some(out)
+    }
+
+    /// The records as their bytes, one after another.
+    pub fn encode_all(records: List<FluidTickCall>) -> List<u8> {
+        var out: List<u8> = []
+        out.reserve(records.len() * FLUID_TICK_CALL_SIZE)
+        for r in records {
+            r.put(mut out)
+        }
+        return out
+    }
+}
+
+/// The size of a `FluidSpreadCall` record, in bytes.
+pub const FLUID_SPREAD_CALL_SIZE: usize = 56
+
+/// A destination selected for spread during a scheduled fluid tick.
+pub struct FluidSpreadCall {
+    /// World handle.
+    pub world: u64 = 0
+    /// Origin X.
+    pub x: i32 = 0
+    /// Origin Y.
+    pub y: i32 = 0
+    /// Origin Z.
+    pub z: i32 = 0
+    /// Destination X.
+    pub to_x: i32 = 0
+    /// Destination Y.
+    pub to_y: i32 = 0
+    /// Destination Z.
+    pub to_z: i32 = 0
+    /// Origin runtime block state ID.
+    pub state: u32 = 0
+    /// Destination runtime block state ID.
+    pub to_state: u32 = 0
+    /// Proposed fluid registry ID.
+    pub fluid: u32 = 0
+    /// Proposed fluid amount.
+    pub amount: i32 = 0
+    /// Bit 0: proposed source.
+    pub flags: u32 = 0
+    /// Direction: 0 down, 2 north, 3 south, 4 west, 5 east.
+    pub direction: u32 = 0
+}
+
+impl FluidSpreadCall {
+    /// The record as its little-endian bytes.
+    pub fn encode(self) -> List<u8> {
+        var out: List<u8> = []
+        self.put(mut out)
+        return out
+    }
+
+    /// Adds the record's bytes to the end of `out`.
+    pub fn put(self, out: mut List<u8>) {
+        bytes.put_u64_le(mut out, self.world)
+        bytes.put_i32_le(mut out, self.x)
+        bytes.put_i32_le(mut out, self.y)
+        bytes.put_i32_le(mut out, self.z)
+        bytes.put_i32_le(mut out, self.to_x)
+        bytes.put_i32_le(mut out, self.to_y)
+        bytes.put_i32_le(mut out, self.to_z)
+        bytes.put_u32_le(mut out, self.state)
+        bytes.put_u32_le(mut out, self.to_state)
+        bytes.put_u32_le(mut out, self.fluid)
+        bytes.put_i32_le(mut out, self.amount)
+        bytes.put_u32_le(mut out, self.flags)
+        bytes.put_u32_le(mut out, self.direction)
+    }
+
+    /// The record at byte `at` of `b`, which must hold all 56 of its bytes.
+    pub fn read(b: List<u8>, at: usize) -> FluidSpreadCall {
+        return FluidSpreadCall { world: bytes.u64_le(b, at + 0), x: bytes.i32_le(b, at + 8), y: bytes.i32_le(b, at + 12), z: bytes.i32_le(b, at + 16), to_x: bytes.i32_le(b, at + 20), to_y: bytes.i32_le(b, at + 24), to_z: bytes.i32_le(b, at + 28), state: bytes.u32_le(b, at + 32), to_state: bytes.u32_le(b, at + 36), fluid: bytes.u32_le(b, at + 40), amount: bytes.i32_le(b, at + 44), flags: bytes.u32_le(b, at + 48), direction: bytes.u32_le(b, at + 52) }
+    }
+
+    /// The record `b` holds, or none if `b` isn't exactly one record long.
+    pub fn decode(b: List<u8>) -> FluidSpreadCall? {
+        if b.len() != FLUID_SPREAD_CALL_SIZE {
+            return none
+        }
+        return some(FluidSpreadCall.read(b, 0))
+    }
+
+    /// Every record `b` holds, or none if its length isn't a whole number of records.
+    pub fn decode_all(b: List<u8>) -> List<FluidSpreadCall>? {
+        if b.len() % FLUID_SPREAD_CALL_SIZE != 0 {
+            return none
+        }
+        var out: List<FluidSpreadCall> = []
+        var at: usize = 0
+        while at < b.len() {
+            out.push(FluidSpreadCall.read(b, at))
+            at += FLUID_SPREAD_CALL_SIZE
+        }
+        return some(out)
+    }
+
+    /// The records as their bytes, one after another.
+    pub fn encode_all(records: List<FluidSpreadCall>) -> List<u8> {
+        var out: List<u8> = []
+        out.reserve(records.len() * FLUID_SPREAD_CALL_SIZE)
+        for r in records {
+            r.put(mut out)
+        }
+        return out
+    }
+}
+
+/// The size of a `FluidTickAnswer` record, in bytes.
+pub const FLUID_TICK_ANSWER_SIZE: usize = 20
+
+/// The decision for a scheduled fluid tick.
+pub struct FluidTickAnswer {
+    /// 0 vanilla, 1 keep, 2 override. Other fields are ignored unless overriding.
+    pub action: u32 = 0
+    /// Amount lost per block, 1 through 8.
+    pub drop_off: i32 = 0
+    /// Maximum slope search distance, 1 through 4.
+    pub slope: i32 = 0
+    /// Base delay, 1 through 1200 ticks. Vanilla's lava multiplier still applies.
+    pub delay: i32 = 0
+    /// 0 or 1: whether two neighboring sources can make a source.
+    pub converts: u32 = 0
+}
+
+impl FluidTickAnswer {
+    /// The record as its little-endian bytes.
+    pub fn encode(self) -> List<u8> {
+        var out: List<u8> = []
+        self.put(mut out)
+        return out
+    }
+
+    /// Adds the record's bytes to the end of `out`.
+    pub fn put(self, out: mut List<u8>) {
+        bytes.put_u32_le(mut out, self.action)
+        bytes.put_i32_le(mut out, self.drop_off)
+        bytes.put_i32_le(mut out, self.slope)
+        bytes.put_i32_le(mut out, self.delay)
+        bytes.put_u32_le(mut out, self.converts)
+    }
+
+    /// The record at byte `at` of `b`, which must hold all 20 of its bytes.
+    pub fn read(b: List<u8>, at: usize) -> FluidTickAnswer {
+        return FluidTickAnswer { action: bytes.u32_le(b, at + 0), drop_off: bytes.i32_le(b, at + 4), slope: bytes.i32_le(b, at + 8), delay: bytes.i32_le(b, at + 12), converts: bytes.u32_le(b, at + 16) }
+    }
+
+    /// The record `b` holds, or none if `b` isn't exactly one record long.
+    pub fn decode(b: List<u8>) -> FluidTickAnswer? {
+        if b.len() != FLUID_TICK_ANSWER_SIZE {
+            return none
+        }
+        return some(FluidTickAnswer.read(b, 0))
+    }
+
+    /// Every record `b` holds, or none if its length isn't a whole number of records.
+    pub fn decode_all(b: List<u8>) -> List<FluidTickAnswer>? {
+        if b.len() % FLUID_TICK_ANSWER_SIZE != 0 {
+            return none
+        }
+        var out: List<FluidTickAnswer> = []
+        var at: usize = 0
+        while at < b.len() {
+            out.push(FluidTickAnswer.read(b, at))
+            at += FLUID_TICK_ANSWER_SIZE
+        }
+        return some(out)
+    }
+
+    /// The records as their bytes, one after another.
+    pub fn encode_all(records: List<FluidTickAnswer>) -> List<u8> {
+        var out: List<u8> = []
+        out.reserve(records.len() * FLUID_TICK_ANSWER_SIZE)
+        for r in records {
+            r.put(mut out)
+        }
+        return out
+    }
+}
+
 /// A context in the `region` scope. A region's tick: events, player commands, tasks on players,
 /// entities and chunks, and messages to a position. Views of anything in the region are valid until
 /// the handler returns (D16, D50).
@@ -4530,6 +4900,77 @@ fn do_provider_claim_ops(token: u64, provider: Provider, ops: u32) ! AbiError {
     }
 }
 
+fn do_worldgen_sections_read(token: u64) -> List<u8> ! AbiError {
+    var out: List<u8> = []
+    let status = abi.worldgen_sections_read(token, mut out)
+    if status < 0 {
+        fail AbiError { code: status }
+    }
+    return out
+}
+
+fn do_worldgen_sections_write(token: u64, sections: List<u8>) ! AbiError {
+    let status = abi.worldgen_sections_write(token, sections)
+    if status < 0 {
+        fail AbiError { code: status }
+    }
+}
+
+fn do_player_heal(token: u64, player: Player, amount: f32) ! AbiError {
+    let status = abi.player_heal(token, player.raw, amount)
+    if status < 0 {
+        fail AbiError { code: status }
+    }
+}
+
+fn do_container_set_loot_table(token: u64, world: World, pos: BlockPos, table: String, seed: i64) ! AbiError {
+    let status = abi.container_set_loot_table(token, world.raw, pos.encode(), table, seed)
+    if status < 0 {
+        fail AbiError { code: status }
+    }
+}
+
+fn do_player_play_sound(token: u64, player: Player, sound: RegistryEntry, at: Vec3, volume: f32, pitch: f32) ! AbiError {
+    let status = abi.player_play_sound(token, player.raw, sound.raw, at.encode(), volume, pitch)
+    if status < 0 {
+        fail AbiError { code: status }
+    }
+}
+
+fn do_player_particles(token: u64, player: Player, particle: RegistryEntry, at: Vec3, spread: Vec3, count: i32, speed: f32) ! AbiError {
+    let status = abi.player_particles(token, player.raw, particle.raw, at.encode(), spread.encode(), count, speed)
+    if status < 0 {
+        fail AbiError { code: status }
+    }
+}
+
+fn do_worldgen_claim(token: u64, target: String, mode: u32, priority: i32, stages: u32) -> Provider ! AbiError {
+    var out: u64 = 0
+    let status = abi.worldgen_claim(token, target, mode, priority, stages, mut out)
+    if status < 0 {
+        fail AbiError { code: status }
+    }
+    return Provider { raw: out }
+}
+
+fn do_storage_claim(token: u64, target: String, format: u32) -> Provider ! AbiError {
+    var out: u64 = 0
+    let status = abi.storage_claim(token, target, format, mut out)
+    if status < 0 {
+        fail AbiError { code: status }
+    }
+    return Provider { raw: out }
+}
+
+fn do_world_open_state(token: u64, world: World) -> u32 ! AbiError {
+    var out: u32 = 0
+    let status = abi.world_open_state(token, world.raw, mut out)
+    if status < 0 {
+        fail AbiError { code: status }
+    }
+    return out
+}
+
 impl RegionCtx {
     /// The host's ABI version. A plugin built against a later minor version checks features before
     /// using functions added since.
@@ -4833,54 +5274,66 @@ impl RegionCtx {
         return try do_world_name(self.token, world)
     }
 
-    /// The top of a column by one of vanilla's heightmaps. Served in `mob_ai` and `combat` calls
-    /// and custom blocks' and entities' callbacks, from the world as it is while the call runs, as
-    /// `block_get` reads it. A chunk keeps four heightmaps, so `world_surface_wg` and
+    /// The top of a column by one of vanilla's heightmaps, from the world as it is while the call
+    /// runs, as `block_get` reads it. A chunk keeps four heightmaps, so `world_surface_wg` and
     /// `ocean_floor_wg`, which only a generating chunk has, return `bad_argument`. Returns
     /// `out_of_region` for another world or a column outside the calling region, `not_found` where
-    /// the column's chunk isn't fully loaded, and `unsupported` in other calls.
+    /// the column's chunk isn't fully loaded, and `wrong_phase` in a permission provider's call.
     pub fn world_top_y(self, world: World, x: i32, z: i32, heightmap: u32) -> i32 ! AbiError {
         return try do_world_top_y(self.token, world, x, z, heightmap)
     }
 
-    /// Plays a sound to the players in range, as vanilla does.
+    /// Plays a sound in the calling region's world for players in vanilla sound range. The position
+    /// must be in the calling region.
     pub fn world_play_sound(self, world: World, sound: RegistryEntry, at: Vec3, volume: f32, pitch: f32) ! AbiError {
         try do_world_play_sound(self.token, world, sound, at, volume, pitch)
     }
 
-    /// Shows particles to the players in range, as `/particle` does.
+    /// Shows particles within vanilla's normal 32-block range. The position must be in the calling
+    /// region. Particle types that need options return `unsupported`.
     pub fn world_particles(self, world: World, particle: RegistryEntry, at: Vec3, spread: Vec3, count: i32, speed: f32) ! AbiError {
         try do_world_particles(self.token, world, particle, at, spread, count, speed)
     }
 
-    /// The block state at a position. Served in `mob_ai` and `combat` calls, from the world as it
-    /// is while the call runs: in `sense` as it is before any entity moves this tick, in `act` as
-    /// it is when the mob's turn begins, with what the turns before it changed, in `goal` as it is
-    /// at that point of the mob's turn, and in `combat` as it is at the hit. Served too in custom
-    /// blocks' and entities' callbacks, as the world is when the callback runs. Above and below the
-    /// world it's `minecraft:void_air`, as in vanilla. Returns `out_of_region` for another world or
-    /// a position outside the calling region, `not_found` where its chunk isn't fully loaded, and
-    /// `unsupported` in other calls.
+    /// The block state at a position, from the world as it is while the call runs. In `mob_ai`'s
+    /// `sense` that's as it is before any entity moves this tick, in `act` as it is when the mob's
+    /// turn begins, with what the turns before it changed, in `goal` as it is at that point of the
+    /// mob's turn, and in `combat` as it is at the hit. What `block_set` and `blocks_write` set
+    /// isn't there yet: it's set when the step that made the call ends. Above and below the world
+    /// it's `minecraft:void_air`, as in vanilla. Returns `out_of_region` for another world or a
+    /// position outside the calling region, `not_found` where its chunk isn't fully loaded, and
+    /// `wrong_phase` in a permission provider's call.
     pub fn block_get(self, world: World, pos: BlockPos) -> u32 ! AbiError {
         return try do_block_get(self.token, world, pos)
     }
 
-    /// Sets the block state at a position, as vanilla's `setBlock` does.
+    /// Sets the block state at a position, as vanilla's `setBlock` does with `flags`, when the step
+    /// that made the call ends, and only if the call succeeds: one that returns an error, faults or
+    /// runs out of time sets nothing. A step's calls set their blocks in the order they made them,
+    /// so neither the call nor the handlers after it in the step read them back. Returns
+    /// `out_of_region` for another world or a position outside the calling region, `bad_argument`
+    /// for a position above or below the world, a state that isn't one or an unknown flag,
+    /// `not_found` where its chunk isn't fully loaded, `budget_exceeded` past 32,768 blocks in one
+    /// call, its services' included, and `wrong_phase` in a `mob_ai`, `combat` or `block_rules`
+    /// call or a permission provider's call.
     pub fn block_set(self, world: World, pos: BlockPos, state: u32, flags: u32) ! AbiError {
         try do_block_set(self.token, world, pos, state, flags)
     }
 
-    /// Every block state in a box, in one call. Served in `mob_ai` and `combat` calls and custom
-    /// blocks' and entities' callbacks, each block as `block_get` reads it. A box holds at most
-    /// 4,096 blocks, such as a 16 by 16 by 16 cube; a bigger one, or one with a side the wrong way
-    /// round, returns `bad_argument`. Returns `out_of_region` for another world or where a chunk
-    /// the box is in is outside the calling region, `not_found`, with nothing read, where one isn't
-    /// fully loaded, and `unsupported` in other calls.
+    /// Every block state in a box, in one call, each block as `block_get` reads it. A box holds at
+    /// most 4,096 blocks, such as a 16 by 16 by 16 cube; a bigger one, or one with a side the wrong
+    /// way round, returns `bad_argument`. Returns `out_of_region` for another world or where a
+    /// chunk the box is in is outside the calling region, `not_found`, with nothing read, where one
+    /// isn't fully loaded, and `wrong_phase` in a permission provider's call.
     pub fn blocks_read(self, world: World, box: BlockBox) -> List<u8> ! AbiError {
         return try do_blocks_read(self.token, world, box)
     }
 
-    /// Sets every block state in a box, in one call.
+    /// Sets every block state in a box, in one call, each as `block_set` sets it, in Y, then Z,
+    /// then X order. A box holds at most 4,096 blocks, as `blocks_read` reads; a bigger one, one
+    /// with a side the wrong way round, or states that aren't 4 bytes a block return
+    /// `bad_argument`. Any refusal `block_set` gives a block refuses the whole box, and nothing is
+    /// set.
     pub fn blocks_write(self, world: World, box: BlockBox, states: List<u8>, flags: u32) ! AbiError {
         try do_blocks_write(self.token, world, box, states, flags)
     }
@@ -5279,6 +5732,32 @@ impl RegionCtx {
     pub fn packet_intercept_for(self, subscription: Subscription, connection: u64, on: bool) ! AbiError {
         try do_packet_intercept_for(self.token, subscription, connection, on)
     }
+
+    /// Heals a living player in this region after a successful call, clamped to their current
+    /// maximum health. The normal player tick sends any changed health to the client.
+    pub fn player_heal(self, player: Player, amount: f32) ! AbiError {
+        try do_player_heal(self.token, player, amount)
+    }
+
+    /// Sets the unrolled loot table and seed of a loaded block container in this region. Applies as
+    /// a block entity data change in block write order after a successful call, replacing its
+    /// stored items. Loot is rolled normally on first access. The same call may place the container
+    /// first with block_set.
+    pub fn container_set_loot_table(self, world: World, pos: BlockPos, table: String, seed: i64) ! AbiError {
+        try do_container_set_loot_table(self.token, world, pos, table, seed)
+    }
+
+    /// Sends a sound only to this player in the calling region, without a server-side distance
+    /// check.
+    pub fn player_play_sound(self, player: Player, sound: RegistryEntry, at: Vec3, volume: f32, pitch: f32) ! AbiError {
+        try do_player_play_sound(self.token, player, sound, at, volume, pitch)
+    }
+
+    /// Sends particles only to this player in the calling region, without a server-side distance
+    /// check. Particle types that need options return `unsupported`.
+    pub fn player_particles(self, player: Player, particle: RegistryEntry, at: Vec3, spread: Vec3, count: i32, speed: f32) ! AbiError {
+        try do_player_particles(self.token, player, particle, at, spread, count, speed)
+    }
 }
 
 impl GlobalCtx {
@@ -5450,12 +5929,16 @@ impl GlobalCtx {
         return try do_world_name(self.token, world)
     }
 
-    /// Creates or loads a world at run time. It is ready from the next tick.
+    /// Creates or loads a world at run time. The returned handle starts pending. Query it with
+    /// `world_open_state`; the world is published at the first tick barrier after a successful
+    /// open.
     pub fn world_create(self, name: String, settings: List<u8>) -> World ! AbiError {
         return try do_world_create(self.token, name, settings)
     }
 
-    /// Unloads a world the plugin created, moving its players to the overworld's spawn first.
+    /// Queues unload of a world the plugin created at the tick barrier and returns pending. Poll
+    /// this call for the result. Conflict means the world is occupied or busy; the plugin can
+    /// teleport players out and retry. No player is moved, and success requires a durable flush.
     pub fn world_unload(self, world: World, save: bool) ! AbiError {
         try do_world_unload(self.token, world, save)
     }
@@ -5878,12 +6361,33 @@ impl GlobalCtx {
         try do_packet_intercept_for(self.token, subscription, connection, on)
     }
 
-    /// Limits one of this plugin's `combat` claims to some of the provider's ops. Its plugin isn't
-    /// called for the others, which run the rest of the chain as if it weren't there. Without it a
-    /// claim covers every op. Another provider's claim returns `unsupported`, and one that isn't
-    /// this plugin's returns `stale_handle`.
+    /// Limits one of this plugin's `combat`, `block_rules` or `fluid_rules` claims to some of the
+    /// provider's ops. Its plugin isn't called for the others, which run the rest of the chain as
+    /// if it weren't there. Without it a claim covers every op. Another provider's claim returns
+    /// `unsupported`, and one that isn't this plugin's returns `stale_handle`.
     pub fn provider_claim_ops(self, provider: Provider, ops: u32) ! AbiError {
         try do_provider_claim_ops(self.token, provider, ops)
+    }
+
+    /// Wraps or replaces selected chunk stages for a dimension. Spawn position and structure lookup
+    /// are replace-only; a wrap mask containing either operation returns `bad_argument`. Use the
+    /// same mask for a whole generator across dimensions, with an empty target or `*`. A legacy
+    /// worldgen claim only covers terrain.
+    pub fn worldgen_claim(self, target: String, mode: u32, priority: i32, stages: u32) -> Provider ! AbiError {
+        return try do_worldgen_claim(self.token, target, mode, priority, stages)
+    }
+
+    /// Offers negotiated storage for a named target. The host refuses an empty target and the
+    /// reserved targets `anvil` and `memory`. A legacy `chunk_storage` claim cannot open a pinned
+    /// world.
+    pub fn storage_claim(self, target: String, format: u32) -> Provider ! AbiError {
+        return try do_storage_claim(self.token, target, format)
+    }
+
+    /// Reports whether the requested world is pending, published or failed. A pending or failed
+    /// world cannot be looked up by name.
+    pub fn world_open_state(self, world: World) -> u32 ! AbiError {
+        return try do_world_open_state(self.token, world)
     }
 }
 
@@ -6081,6 +6585,17 @@ impl WorldgenCtx {
     /// when the invocation ends.
     pub fn take_result(self) -> List<u8> ! AbiError {
         return try do_take_result(self.token)
+    }
+
+    /// Reads every section of the chunk stage in one call, including the stage's pending writes.
+    pub fn worldgen_sections_read(self) -> List<u8> ! AbiError {
+        return try do_worldgen_sections_read(self.token)
+    }
+
+    /// Stages a replacement for every section in one call. An invalid record leaves all pending
+    /// writes unchanged.
+    pub fn worldgen_sections_write(self, sections: List<u8>) ! AbiError {
+        try do_worldgen_sections_write(self.token, sections)
     }
 }
 
