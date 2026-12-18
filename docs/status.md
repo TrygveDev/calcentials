@@ -9,7 +9,7 @@ The 2026-12-16 nightly adds more of what Calcentials needs:
 - Plugins can heal players ([ellipog/calcite#542](https://github.com/ellipog/calcite/pull/542)), so `/heal` restores health.
 - Calcite tells plugins when a player respawns, and lets them choose where ([ellipog/calcite#529](https://github.com/ellipog/calcite/pull/529)). So `respawn_at_spawn` works, jailed players respawn in their jail, and `/back` returns to where a player died.
 
-Calcite's live server doesn't do everything the API describes yet, so some commands still fail there with "unsupported". The biggest gap is running console commands, for `/feed`, `/suicide`, `/lightning`, `/tempban`, `/kickall`, the AFK kick, and the hunger and effects part of `/heal`.
+Calcite's live server doesn't do everything the API describes yet, so some commands still fail there with "unsupported". The biggest gap is running console commands, for `/feed`, `/suicide`, `/lightning`, `/kickall`, the AFK kick, and the hunger and effects part of `/heal`.
 
 Where Calcentials can do the same thing with calls that work today, it does. Broadcasts fall back to a message to each player, kits put items in the inventory as plain stacks, Calcentials's own teleports set `/back` themselves, and `/heal` restores health without the console, so none of these waits for Calcite.
 
@@ -23,7 +23,7 @@ Where Calcentials can do the same thing with calls that work today, it does. Bro
 | `player_locale` | Select each player's language at join | Merged in [ellipog/calcite#207](https://github.com/ellipog/calcite/pull/207). On hosts that return "unsupported", players get [the fallback language](configuration.md#language) from `config.toml`. |
 | `player_teleport` | Homes, warps, spawn, `/back`, `/tpself`, `/tpa`, `/top` | Merged in [ellipog/calcite#189](https://github.com/ellipog/calcite/pull/189) |
 | `player_abilities`, `player_set_abilities` | `/fly`, `/speed`, `/god` | Merged in [ellipog/calcite#185](https://github.com/ellipog/calcite/pull/185) |
-| Service calls (data, sessions, config, messages, tasks and timers) | Every feature, teleport delays, auto-AFK, temporary bans | Merged in [ellipog/calcite#191](https://github.com/ellipog/calcite/pull/191) |
+| Service calls (data, sessions, config, messages, tasks and timers) | Every feature, teleport delays, auto-AFK | Merged in [ellipog/calcite#191](https://github.com/ellipog/calcite/pull/191) |
 | `player_quit` dispatch, changing join and quit messages | Join and quit messages, the directory | Merged in [ellipog/calcite#193](https://github.com/ellipog/calcite/pull/193) |
 | `player_inventory`, `inventory_size`, `inventory_get`, `inventory_set`, `id_resolve` | Kits, `/sell`, `/worth`, `/setworth` | Merged in [ellipog/calcite#192](https://github.com/ellipog/calcite/pull/192) |
 | Commands with no arguments in the SDK, `i64` and `f64` settings in `@config` | `/warps`, `/kits`, `starting_balance` | Merged in [ellipog/calcite#183](https://github.com/ellipog/calcite/pull/183) and [ellipog/calcite#190](https://github.com/ellipog/calcite/pull/190) |
@@ -38,7 +38,8 @@ Where Calcentials can do the same thing with calls that work today, it does. Bro
 | `player_heal` | `/heal`'s health | Merged in [ellipog/calcite#542](https://github.com/ellipog/calcite/pull/542), in the 2026-12-16 nightly |
 | `player_respawn` dispatch and choosing where a player respawns | `respawn_at_spawn`, jailed players respawning in jail, `/back` after a death | Merged in [ellipog/calcite#529](https://github.com/ellipog/calcite/pull/529), in the 2026-12-16 nightly. Calcite's `entity_death` ([ellipog/calcite#566](https://github.com/ellipog/calcite/pull/566)) is for mobs only, so Calcentials sets `/back` when a player respawns, to where they died. |
 | `server_broadcast` | Broadcasts, `/helpop`, AFK and join announcements | Not in the live server yet. Until then, each online player gets the line as a message and the server log gets it too, which works today. |
-| `command_run_console` | `/feed`, `/suicide`, `/lightning`, `/tempban`, `/kickall`, the AFK kick, and `/heal`'s hunger and effects | Not in the live server yet. `/heal` restores health without it. |
+| `player_ban_create` | `/tempban` | [ellipog/calcite#1209](https://github.com/ellipog/calcite/pull/1209) |
+| `command_run_console` | `/feed`, `/suicide`, `/lightning`, `/kickall`, the AFK kick, and `/heal`'s hunger and effects | Not in the live server yet. `/heal` restores health without it. |
 | Other event dispatch (`command_preprocess`, `player_teleport`) and cancelling them | `/r` after vanilla `/msg`, mutes and `/ignore` for `/msg`, `/back` after vanilla teleports, keeping jailed players in | Not started |
 | The item a player holds | `/sell hand`, `/worth` for the held item | Not started. A player's entity ([ellipog/calcite#184](https://github.com/ellipog/calcite/pull/184)) doesn't say which hotbar slot is selected. |
 

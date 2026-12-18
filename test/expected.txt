@@ -663,11 +663,11 @@ by_name Alex
 text <white>Alex<gold>'s balance: <white>$5.50
 reply 0 <white>Alex<gold>'s balance: <white>$5.50
 == /paytoggle (player) -> 0
-write 0 0 0 Moderation 108
+write 0 0 0 Moderation 100
 text <green>Payments off.
 reply 0 <green>Payments off.
 == /paytoggle Steve on (console) -> 0
-write 0 0 0 Moderation 103
+write 0 0 0 Moderation 95
 message 1 1073477479 45 0
 text <green>Payments on for <white>Steve<green>.
 reply 0 <green>Payments on for <white>Steve<green>.
@@ -839,7 +839,7 @@ text <red>You have no letter 3.
 reply 1 <red>You have no letter 3.
 == /ignore Alex (player) -> 0
 by_name Alex
-write 0 0 0 Moderation 119
+write 0 0 0 Moderation 111
 text <green>You're ignoring <white>Alex<green>.
 reply 0 <green>You're ignoring <white>Alex<green>.
 == /ignore Steve (player) -> 0
@@ -850,16 +850,16 @@ reply 1 <red>You can't ignore yourself.
 text <gold>Ignoring (1): <white>Alex
 reply 0 <gold>Ignoring (1): <white>Alex
 == /msgtoggle (player) -> 0
-write 0 0 0 Moderation 124
+write 0 0 0 Moderation 116
 text <green>Private messages off.
 reply 0 <green>Private messages off.
 == /msgtoggle Alex off (console) -> 0
-write 0 0 0 Moderation 129
+write 0 0 0 Moderation 121
 message 1 1073477479 54 0
 text <green>Private messages off for <white>Alex<green>.
 reply 0 <green>Private messages off for <white>Alex<green>.
 == /socialspy (player) -> 0
-write 0 0 0 Moderation 134
+write 0 0 0 Moderation 126
 text <green>Social spy on.
 reply 0 <green>Social spy on.
 == /socialspy Steve (Alex, without .others) -> 0
@@ -867,7 +867,7 @@ check calcentials.socialspy.others
 text <red>You can only do that to yourself.
 reply 1 <red>You can only do that to yourself.
 == /socialspy (Alex) -> 0
-write 0 0 0 Moderation 139
+write 0 0 0 Moderation 131
 text <green>Social spy on.
 reply 0 <green>Social spy on.
 == /msg Newbie with spies -> 0
@@ -887,7 +887,7 @@ text <green>Sent to the staff.
 reply 0 <green>Sent to the staff.
 == /mute Steve 10m spam (console) -> 0
 by_name Steve
-write 0 0 0 Moderation 177
+write 0 0 0 Moderation 169
 message 1 1073477479 62 0
 text <green>Muted <white>Steve<green> for 10m.
 reply 0 <green>Muted <white>Steve<green> for 10m.
@@ -901,22 +901,25 @@ text <red>You're muted for 10m: spam.
 reply 1 <red>You're muted for 10m: spam.
 == /unmute Steve (console) -> 0
 by_name Steve
-write 0 0 0 Moderation 139
+write 0 0 0 Moderation 131
 message 1 1073477479 52 0
 text <green>Unmuted <white>Steve<green>.
 reply 0 <green>Unmuted <white>Steve<green>.
 == /mute Alex rude words (console) -> 0
 by_name Alex
-write 0 0 0 Moderation 183
+write 0 0 0 Moderation 175
 message 1 1073477479 74 0
 text <green>Muted <white>Alex<green> until unmuted.
 reply 0 <green>Muted <white>Alex<green> until unmuted.
-== /tempban Alex 1d griefing (console) -> 0
+== /tempban Alex 15s griefing (console) -> 0
 by_name Alex
-console ban Alex griefing
-write 0 0 0 Moderation 198
-text <green>Banned <white>Alex<green> for 1d.
-reply 0 <green>Banned <white>Alex<green> for 1d.
+ban Alex for 15000ms: griefing
+text <green>Banned <white>Alex<green> for 15s.
+reply 0 <green>Banned <white>Alex<green> for 15s.
+== /tempban Alex while banned (console) -> 0
+by_name Alex
+text <red>That player is already banned or has a pending ban change.
+reply 1 <red>That player is already banned or has a pending ban change.
 == /tempban Alex soon (console) -> 0
 text <red>Give a time such as 30m, 12h or 7d.
 reply 1 <red>Give a time such as 30m, 12h or 7d.
@@ -954,7 +957,7 @@ reply 1 <red>No jail called nowhere. Try /jails.
 == /jail Steve cell 10m swearing (console) -> 0
 by_name Steve
 check calcentials.jail.exempt
-write 0 0 0 Moderation 349
+write 0 0 0 Moderation 326
 message 1 992135692 161 0
 text <green>Jailed <white>Steve<green> in <white>cell<green> for 10m.
 reply 0 <green>Jailed <white>Steve<green> in <white>cell<green> for 10m.
@@ -994,7 +997,7 @@ reply 0 <gold>Whois <white>Steve
 <gold>Jailed: <white>in cell for 10m: swearing
 == /unjail Steve (console) -> 0
 by_name Steve
-write 0 0 0 Moderation 198
+write 0 0 0 Moderation 175
 message 1 1784846100 15 0
 text <green>Released <white>Steve<green>.
 reply 0 <green>Released <white>Steve<green>.
@@ -1022,7 +1025,7 @@ set_field at 30
 == /jail Alex cell 5m (console) -> 0
 by_name Alex
 check calcentials.jail.exempt
-write 0 0 0 Moderation 341
+write 0 0 0 Moderation 318
 message 1 992135692 150 0
 text <green>Jailed <white>Alex<green> in <white>cell<green> for 5m.
 reply 0 <green>Jailed <white>Alex<green> in <white>cell<green> for 5m.
@@ -1069,7 +1072,7 @@ broadcast <gray>* Steve is no longer AFK.
 message 0 1810739809 38 0
 == /ignore Steve (Alex) -> 0
 by_name Steve
-write 0 0 0 Moderation 357
+write 0 0 0 Moderation 334
 text <green>You're ignoring <white>Steve<green>.
 reply 0 <green>You're ignoring <white>Steve<green>.
 == player_chat (vanilla format, ignored) -> 0
@@ -1099,8 +1102,9 @@ inventory_set 5 36
 message 0 966894330 126 0
 == heartbeat -> 0
 message 1 1784846100 15 0
-write 0 0 0 Moderation 214
+write 0 0 0 Moderation 191
 == heartbeat -> 0
+write 0 0 0 Moderation 191
 == heartbeat -> 0
 check calcentials.afk.kickexempt
 console kick Steve You were AFK for too long.
@@ -1255,7 +1259,7 @@ reply 0 <gold>1. <white>Respeite os outros jogadores.
 <gold>3. <white>Precisa de ajuda? Fale com a equipe pelo /helpop.
 == /mute Alex (es to pt) -> 0
 by_name Alex
-write 0 0 0 Moderation 218
+write 0 0 0 Moderation 195
 message 1 1073477479 83 0
 text <green>Has silenciado a <white>Alex<green> durante 1 min 30 s.
 reply 0 <green>Has silenciado a <white>Alex<green> durante 1 min 30 s.
@@ -1309,7 +1313,7 @@ text <gray>ホームがありません。/sethome で設定してください。
 reply 0 <gray>ホームがありません。/sethome で設定してください。
 == /ignore Steve again (ja) -> 0
 by_name Steve
-write 0 0 0 Moderation 202
+write 0 0 0 Moderation 179
 text <green><white>Steve<green> のブロックを解除しました。
 reply 0 <green><white>Steve<green> のブロックを解除しました。
 == /tptoggle on (ja) -> 0

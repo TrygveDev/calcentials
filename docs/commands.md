@@ -177,6 +177,10 @@ A player who chats or moves is back: at the next check, up to 20 seconds later, 
 | `/tempban <player> <time> [reason]` | `calcentials.tempban` | Bans a player with vanilla's ban list, and lifts the ban when the time runs out. Vanilla `/pardon` lifts it early. **console** |
 | `/kickall [reason]` | `calcentials.kickall` | Kicks every player but you. **console** |
 
+`/tempban` needs a Calcite build with [native ban expiry](https://github.com/ellipog/calcite/pull/1209) and the `moderation` capability. If Calcentials isn't trusted, add `grant = ["moderation"]` under `[plugins.calcentials]` in `plugins/capabilities.toml` (or add it to an existing grant list).
+
+When upgrading, review bans made by the old `/tempban`. They were saved in Calcite as permanent bans. Calcentials ignores their old deadlines and won't pardon them automatically.
+
 ## Jails
 
 | Command | Permission | What it does |
@@ -213,7 +217,7 @@ Speeds work as in EssentialsX: 1 is vanilla's speed, below 1 is slower, and 10 i
 
 `/repair` repairs everything at once, because Calcite can't tell a plugin which item a player is holding yet.
 
-`/feed`, `/suicide`, `/lightning`, `/tempban`, `/kickall`, the auto-AFK kick and `/heal`'s hunger and effects run vanilla commands as the console, so Calcentials must be in `trusted-plugins`. Calcite's live server can't run console commands for plugins yet ([Status](status.md)).
+`/feed`, `/suicide`, `/lightning`, `/kickall`, the auto-AFK kick and `/heal`'s hunger and effects run vanilla commands as the console, so Calcentials must be in `trusted-plugins`. Calcite's live server can't run console commands for plugins yet ([Status](status.md)).
 
 ## Chat
 
