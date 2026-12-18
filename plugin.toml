@@ -7,5 +7,5 @@ main = "calcentials.calx"
 # world_write to teleport and heal players and fill kits, console for /feed and /heal's hunger and
 # effects, files to read EssentialsX's userdata and warps for /calcentials import essentials,
 # messaging to share the economy with other plugins as the service calcentials.economy, and virtual
-# to show afk_prefix.
-capabilities = ["commands", "events", "persistence", "world_write", "console", "files", "messaging", "virtual"]
+# to show afk_prefix, and moderation for /tempban.
+capabilities = ["commands", "events", "persistence", "world_write", "console", "files", "messaging", "virtual", "moderation"]

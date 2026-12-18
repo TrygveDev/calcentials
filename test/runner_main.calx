@@ -24,6 +24,8 @@ extern "C" fn test_host_languages(mode: i32)
 extern "C" fn test_host_tops(mode: i32)
 extern "C" fn test_host_no_prefix(off: i32)
 extern "C" fn test_host_no_console(off: i32)
+extern "C" fn test_host_alex_ban() -> i64
+extern "C" fn test_host_replace_alex_ban()
 extern "C" fn test_host_forget_sessions(key: u64)
 extern "C" fn test_host_follow(on: i32)
 extern "C" fn test_host_take_task() -> u64
@@ -556,8 +558,14 @@ fn main() {
     run("/r while muted (player)", REGION, "r", "player", [("text", Tag.String(String("hi")))])
     run("/unmute Steve (console)", GLOBAL, "unmute", "console", [("target", Tag.String(String("Steve")))])
     run("/mute Alex rude words (console)", GLOBAL, "mute", "console", [("target", Tag.String(String("Alex"))), ("time", Tag.String(String("rude"))), ("reason", Tag.String(String("words")))])
-    run("/tempban Alex 1d griefing (console)", GLOBAL, "tempban", "console", [("target", Tag.String(String("Alex"))), ("time", Tag.String(String("1d"))), ("reason", Tag.String(String("griefing")))])
+    run("/tempban Alex 15s griefing (console)", GLOBAL, "tempban", "console", [("target", arg("Alex")), ("time", arg("15s")), ("reason", arg("griefing"))])
+    let ctx = GlobalCtx { token: GLOBAL }
+    let deadline = now_millis(ctx)! + 15000
+    assert(unsafe { test_host_alex_ban() } == deadline)
+    run("/tempban Alex while banned (console)", GLOBAL, "tempban", "console", [("target", arg("Alex")), ("time", arg("30s"))])
+    assert(unsafe { test_host_alex_ban() } == deadline)
     run("/tempban Alex soon (console)", GLOBAL, "tempban", "console", [("target", Tag.String(String("Alex"))), ("time", Tag.String(String("soon")))])
+    unsafe { test_host_replace_alex_ban() }
     run("/whois Alex (console)", GLOBAL, "whois", "console", [("name", Tag.String(String("Alex")))])
     run("/kickall (player)", GLOBAL, "kickall", "player", [])
     // Jails.
@@ -622,9 +630,20 @@ fn main() {
     fire("player_quit", EVENT_PLAYER_QUIT)
     unsafe { test_host_advance(360000) }
     heartbeat_once()
-    // Nobody moved and nothing ran out, so the timer writes nothing.
+    assert(unsafe { test_host_alex_ban() } == -1)
+    // The console pardoned Alex and banned them permanently. An old saved deadline
+    // from before the upgrade must be discarded even if no mutes or jails run out.
+    var saved = compound(Moderation.of(ctx)!.to_nbt())!
+    var deadlines = LinkedMap<String, Tag>()
+    deadlines.insert(String("alex"), Tag.Long(deadline))
+    saved.insert(String("bans"), Tag.Compound(deadlines))
+    ctx.data_write(0, 0, 0, "Moderation", to_bytes(Tag.Compound(saved)))!
+    _ = notes()
     unsafe { test_host_advance(20000) }
     heartbeat_once()
+    assert(unsafe { test_host_alex_ban() } == -1)
+    let saved_after = from_bytes(ctx.data_read(0, 0, 0, "Moderation")!)!
+    assert(not compound(saved_after)!.contains(String("bans")))
     // With afk_kick_minutes set, players who stood still long enough are kicked by the console. A
     // host that can't run console commands kicks nobody, and the rest of the timer still runs.
     set_config(Config.config_default_text().replace("afk_kick_minutes = 0", "afk_kick_minutes = 5"))

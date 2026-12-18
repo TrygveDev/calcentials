@@ -29,7 +29,7 @@ The file is in sections, in this order:
    - `@save(per: Owner.Global) Prices` holds the prices set with `/setworth`, in cents, by item ID.
    - `@save(per: Owner.Global) MadeKits` holds the kits made with `/createkit`: each item's NBT as the game saved it, and the kit's cooldown. Admins set it, as they set warps, and only the kit commands and a first join read it.
    - `@save(per: Owner.Global) Mailboxes` holds mail, by UUID.
-   - `@save(per: Owner.Global) Moderation` holds mutes, temporary bans, jailed players, ignore lists and who turned messages or payments off.
+   - `@save(per: Owner.Global) Moderation` holds mutes, jailed players, ignore lists and who turned messages or payments off.
    - `@session(per: Owner.Global) Idle` is the auto-AFK check's view of where each online player stood.
    - `@session(per: Owner.Global) EssImport` is the EssentialsX import's queue of files to read. It's cleared when the queue is empty. `ServerData.ess_import` says when the import last ran, and `EssData.ess_import` which run a player's file was read for, so each player's file is read once when they're next online.
    - `@save(per: Owner.Global) EssMoney` lists whose EssentialsX balance was imported, so a second import doesn't overwrite money earned since.

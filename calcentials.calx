@@ -31,9 +31,9 @@
 module calcentials
 
 import calcite.{
-    AbiError, BlockBox, BlockPos, CALL_KIND_EVENT, CALL_KIND_SERVICE, EVENT_PLAYER_MOVE_BLOCK, GAME_MODE_CREATIVE,
-    GAME_MODE_SPECTATOR, GlobalCtx, HEIGHTMAP_MOTION_BLOCKING, Inventory, LOG_LEVEL_INFO, LOG_LEVEL_WARN, Location,
-    PRIORITY_OBSERVE, Player, PlayerInfo, REGISTRY_ITEM, RegionCtx, SCOPE_GLOBAL, STATUS_BAD_LAYOUT, STATUS_MISSING_CAPABILITY,
+    AbiError, BlockBox, BlockPos, CALL_KIND_EVENT, CALL_KIND_SERVICE, DATA_OWNER_GLOBAL, EVENT_PLAYER_MOVE_BLOCK, GAME_MODE_CREATIVE,
+    GAME_MODE_SPECTATOR, GlobalCtx, HEIGHTMAP_MOTION_BLOCKING, Inventory, LIFETIME_SAVED, LOG_LEVEL_INFO, LOG_LEVEL_WARN, Location,
+    PRIORITY_OBSERVE, Player, PlayerInfo, REGISTRY_ITEM, RegionCtx, SCOPE_GLOBAL, STATUS_BAD_LAYOUT, STATUS_CONFLICT, STATUS_MISSING_CAPABILITY,
     STATUS_NOT_FOUND, STATUS_OUT_OF_REGION, STATUS_UNSUPPORTED, Uuid, Vec3, World,
 }
 import calcite.attrs.{Access, Owner, Priority, command, config, every, io, message, nbt, on, permission, plugin, save, session, task}
@@ -538,14 +538,12 @@ pub struct JailEntry {
     pub reason: String = ""
 }
 
-/// Mutes, temporary bans, jails, ignore lists and who turned messages or payments off. Written only
+/// Mutes, jails, ignore lists and who turned messages or payments off. Written only
 /// in the global phase.
 @save(per: Owner.Global)
 pub struct Moderation {
     /// Mutes by UUID.
     pub mutes: SortedMap<String, MuteEntry> = SortedMap<String, MuteEntry>()
-    /// Temporary bans by lower-case name: when they end.
-    pub bans: SortedMap<String, i64> = SortedMap<String, i64>()
     /// Who each player ignores, by UUID.
     pub ignores: SortedMap<String, List<String>> = SortedMap<String, List<String>>()
     /// Players who turned private messages off.
@@ -981,6 +979,14 @@ fn players(loc: Lang, n: i32) -> String {
 /// A UUID as records store it.
 fn uuid_key(u: Uuid) -> String {
     return "{u.most}-{u.least}"
+}
+
+fn saved_uuid(stored: String) -> Uuid? {
+    let parts = stored.split("-")
+    if parts.len() != 2 { return none }
+    let most = u64.parse(parts[0].copy()) else return none
+    let least = u64.parse(parts[1].copy()) else return none
+    return some(Uuid { most: most, least: least })
 }
 
 /// A player-list entry's UUID as records store it.
@@ -5459,10 +5465,35 @@ pub fn tempban(ctx: GlobalCtx, src: Source, target: String, time: String, reason
         Lang.Es => "No podrás entrar en el servidor durante {span(recipient, ms)}.",
         Lang.Pt => "Você foi banido por {span(recipient, ms)}.",
     } }
-    try ctx.command_run_console("ban {them.name} {why}")
-    var mods = try Moderation.of(ctx)
-    mods.bans.insert(key(them.name), (try now_millis(ctx)) + ms)
-    try mods.put(ctx)
+    let uuid = saved_uuid(them.uuid) else fail bad(loc.text(
+        "Could not read the player's UUID.",
+        "无法读取该玩家的 UUID。",
+        "プレイヤーの UUID を読み取れませんでした。",
+        "No se pudo leer el UUID del jugador.",
+        "Não foi possível ler o UUID do jogador.",
+    ))
+    let now = try now_millis(ctx)
+    match ctx.player_ban_create(uuid, them.name, now + ms, why) {
+        ok => {},
+        err(e) => {
+            if e.code == STATUS_CONFLICT {
+                fail bad(loc.text(
+                    "That player is already banned or has a pending ban change.",
+                    "该玩家已被封禁，或其封禁状态正在更改。",
+                    "そのプレイヤーは既にBANされているか、BANの変更が保留中です。",
+                    "Ese jugador ya está bloqueado o tiene un cambio de bloqueo pendiente.",
+                    "Esse jogador já está banido ou tem uma alteração de banimento pendente.",
+                ))
+            }
+            fail bad(match loc {
+                Lang.En => "Could not ban the player ({e.name()}).",
+                Lang.Zh => "无法封禁该玩家（{e.name()}）。",
+                Lang.Ja => "プレイヤーをBANできませんでした（{e.name()}）。",
+                Lang.Es => "No se pudo bloquear al jugador ({e.name()}).",
+                Lang.Pt => "Não foi possível banir o jogador ({e.name()}).",
+            })
+        },
+    }
     return good(match loc {
         Lang.En => "Banned <white>{them.name}<green> for {span(loc, ms)}.",
         Lang.Zh => "已封禁 <white>{them.name}<green>，时长：{span(loc, ms)}。",
@@ -6556,10 +6587,10 @@ fn on_seen_quit(ctx: GlobalCtx, m: SeenQuit) ! AbiError {
     try dir.put(ctx)
 }
 
-// --- every 20 seconds: auto-AFK, temporary bans, mutes and jails ---------------------------------
+// --- every 20 seconds: auto-AFK, mutes and jails ------------------------------------------------
 
 /// Marks players who stood still for `afk_after_minutes` AFK, and back when they move; kicks them
-/// after `afk_kick_minutes`; and lifts temporary bans, mutes and jails that ran out.
+/// after `afk_kick_minutes`; and lifts mutes and jails that ran out.
 @every(ticks: 400, delay: 400)
 pub fn heartbeat(ctx: GlobalCtx) ! AbiError {
     let cfg = try Config.get(ctx)
@@ -6631,12 +6662,6 @@ fn console_quietly(ctx: GlobalCtx, line: String) -> bool ! AbiError {
 
 fn expire(ctx: GlobalCtx, now: i64) ! AbiError {
     let mods = try Moderation.of(ctx)
-    var done = List<String>()
-    for (name, until) in mods.bans {
-        if until <= now {
-            done.push(name.copy())
-        }
-    }
     var stale = List<String>()
     for (uuid, m) in mods.mutes {
         if m.until != 0 and m.until <= now {
@@ -6649,16 +6674,18 @@ fn expire(ctx: GlobalCtx, now: i64) ! AbiError {
             freed.push(uuid.copy())
         }
     }
-    if done.is_empty() and stale.is_empty() and freed.is_empty() {
+    if stale.is_empty() and freed.is_empty() {
+        let bytes = try ctx.data_read(DATA_OWNER_GLOBAL, 0, LIFETIME_SAVED, "Moderation")
+        if not bytes.is_empty() {
+            if let Tag.Compound(fields) = try from_bytes(bytes) {
+                if fields.contains(String("bans")) {
+                    try mods.put(ctx)
+                }
+            }
+        }
         return
     }
     var next = mods.copy()
-    for name in done {
-        // A ban the console can't lift yet stays listed, and the timer tries again.
-        if try console_quietly(ctx, "pardon {name}") {
-            _ = next.bans.remove(name)
-        }
-    }
     for uuid in stale {
         _ = next.mutes.remove(uuid)
     }

@@ -262,8 +262,23 @@ static int32_t h_event_cancelled(void* h, uint64_t ctx) { return 0; }
 static int32_t h_event_cancel(void* h, uint64_t ctx, uint32_t cancelled) { note("cancel %u", cancelled); return 0; }
 /* Calcite's live server can't run console commands for plugins yet: the runner can turn it off too. */
 static int no_console = 0;
+static int64_t alex_ban_until = 0;
+static int32_t h_ban_create(void* h, uint64_t ctx, const uint8_t* uuid, size_t ulen, const uint8_t* name, size_t nlen, int64_t expires, const uint8_t* reason, size_t rlen) {
+    uint64_t most, least;
+    if (ulen != 16 || !same_name(name, nlen, "Alex")) { return CALCITE_V1_STATUS_BAD_ARGUMENT; }
+    memcpy(&most, uuid, 8);
+    memcpy(&least, uuid + 8, 8);
+    if (most != 2 || least != 2 || expires <= now_ms) { return CALCITE_V1_STATUS_BAD_ARGUMENT; }
+    if (alex_ban_until != 0 && (alex_ban_until == -1 || alex_ban_until >= now_ms)) { return CALCITE_V1_STATUS_CONFLICT; }
+    alex_ban_until = expires;
+    note("ban Alex for %lldms: %.*s", (long long)(expires - now_ms), (int)rlen, reason);
+    return 0;
+}
+int64_t test_host_alex_ban(void) { return alex_ban_until; }
+void test_host_replace_alex_ban(void) { alex_ban_until = -1; }
 static int32_t h_console(void* h, uint64_t ctx, const uint8_t* l, size_t n) {
     if (no_console) { return CALCITE_V1_STATUS_UNSUPPORTED; }
+    if (same_name(l, n, "pardon Alex")) { alex_ban_until = 0; }
     note("console %.*s", (int)n, l);
     return 0;
 }
@@ -567,6 +582,7 @@ void test_host_bind(void) {
     table.server_now_millis = h_now;
     table.server_broadcast = h_broadcast;
     table.command_run_console = h_console;
+    table.player_ban_create = h_ban_create;
     table.player_by_name = h_by_name;
     table.event_cancelled = h_event_cancelled;
     table.event_cancel = h_event_cancel;
