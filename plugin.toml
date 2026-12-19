@@ -1,11 +1,50 @@
 id = "calcentials"
 name = "Calcentials"
-version = "0.1.0"
-api_version = "1.0"
+version = "0.2.0"
+api_version = "1.1"
 main = "calcentials.calx"
 # commands and events for what players run and do, persistence for homes, warps and kit cooldowns,
-# world_write to teleport and heal players and fill kits, console for /feed and /heal's hunger and
-# effects, files to read EssentialsX's userdata and warps for /calcentials import essentials,
-# messaging to share the economy with other plugins as the service calcentials.economy, and virtual
-# to show afk_prefix.
+# world_write to teleport, heal and feed players and fill kits, console for /heal's effects,
+# /suicide, /lightning, /tempban, /kickall and the AFK kick, files to read EssentialsX's userdata
+# and warps for /calcentials import essentials, messaging to share the economy with other plugins
+# as the service calcentials.economy, and virtual to show afk_prefix.
 capabilities = ["commands", "events", "persistence", "world_write", "console", "files", "messaging", "virtual"]
+
+# The listing in the Calcite plugin directory. The loader ignores this table. See
+# https://calcitemc.com/docs/packaging for the rules of each field.
+[directory]
+summary = "Essential commands for Calcite servers: homes, warps, spawn, /back, teleport requests, mail, an economy, kits, jails, mutes and AFK, in one native Calx file."
+category = "utility"
+tags = ["essentials", "homes", "teleport", "economy", "kits"]
+homepage = "https://github.com/TrygveDev/calcentials"
+source = "https://github.com/TrygveDev/calcentials"
+issues = "https://github.com/TrygveDev/calcentials/issues"
+license = "MIT"
+notes = "Built for Calcite's 2026-12-18 nightly. /sell hand, /worth and /repair hand now work with the item in your hand. /feed and /heal fill hunger without the console, and afk_prefix goes in front of other plugins' prefixes instead of replacing them. On that nightly, console commands and broadcasts work, so /suicide, /lightning, /tempban, /kickall and the AFK kick do too, and /back returns from vanilla /tp. Older nightlies from 2026-12-16 on still load it."
+description_file = "assets/description.md"
+# Made by scripts/translations.py.
+translations_file = "assets/translations.json"
+commands = [
+    "/sethome [name]",
+    "/home [[player:]name]",
+    "/warp [name] [player]",
+    "/spawn [player]",
+    "/back [player]",
+    "/tpa <player>",
+    "/tpaccept",
+    "/tpr",
+    "/mail send <player> <message>",
+    "/balance [player]",
+    "/pay <player> <amount>",
+    "/sell <item|all> [amount]",
+    "/kit [name] [player]",
+    "/afk [player] [message]",
+    "/mute <player> [time] [reason]",
+    "/jail <player> <jail> [time] [reason]",
+]
+
+[[directory.compatibility]]
+mc_version = "26.4.1"
+protocol = 779
+calcite_version = "0.1.0"
+players = "no_client_install"

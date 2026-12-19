@@ -60,7 +60,7 @@ A place far from everyone usually isn't loaded yet. Then `/tpr` sends the player
 
 When staff or the console send another player somewhere, that player goes at once, without a delay or cooldown.
 
-`/back` remembers teleports from Calcentials, vanilla `/tp` and other plugins. Calcentials records them in the `player_teleport` event, and its own teleports record themselves, as Calcite's live server doesn't send that event yet. A death becomes `/back` when the player respawns.
+`/back` remembers teleports from Calcentials, vanilla `/tp` and other plugins. Calcentials records them in the `player_teleport` event, which Calcite sends from the 2026-12-18 nightly on. Its own teleports record themselves too, so they set `/back` on older servers. A death becomes `/back` when the player respawns.
 
 ## Teleport delays and cooldowns
 
@@ -122,13 +122,13 @@ Other plugins, such as shops, jobs and vote rewards, can read and change balance
 
 | Command | Permission | What it does |
 | --- | --- | --- |
-| `/worth [item]` | `calcentials.worth` | Shows what one of an item sells for. Without an item, shows what everything in your inventory sells for. |
-| `/sell <item\|all> [amount]` | `calcentials.sell` | Sells items from your main inventory and adds the money to your balance. `all` sells everything that has a price. Without an amount, it sells every one of the item you have. |
+| `/worth [hand\|all\|item]` | `calcentials.worth` | Shows what one of an item sells for. Without an item, shows what the item in your hand sells for, or everything in your inventory if your hand is empty. `all` shows what everything in your inventory sells for. |
+| `/sell <hand\|all\|item> [amount]` | `calcentials.sell` | Sells items from your main inventory and adds the money to your balance. `hand` sells the stack in your hand, and `all` sells everything that has a price. Without an amount, it sells every one of the item you have, or the whole stack in your hand. |
 | `/setworth <item> <price\|reset>` | `calcentials.setworth` | Sets what one of an item sells for. It wins over the price in the config. `0` stops the item being sold, and `reset` goes back to the config's price. **console** |
 
 Items are written like `diamond` or `minecraft:diamond`. Prices come from `worth` in the [config](configuration.md), and from `/setworth`. An item with no price can't be sold. `/sell` doesn't take armour you wear or the item in your off hand.
 
-`/sell hand` and `/worth` for the item in your hand don't work yet. Calcite can't tell a plugin which item a player is holding.
+`/sell hand`, `/worth` for the item in your hand and `/repair hand` need Calcite to tell plugins which item a player holds, which it does from the 2026-12-18 nightly on. On an older server, `/worth` shows your whole inventory, and the others say they can't tell.
 
 ## Information
 
@@ -195,8 +195,8 @@ Players with `calcentials.jail.exempt` can't be jailed while they're online.
 
 | Command | Permission | What it does |
 | --- | --- | --- |
-| `/heal [player]` | `calcentials.heal` | Restores health and hunger and clears effects. Where the server can't run console commands, it restores health only. Another player needs `calcentials.heal.others`. **console** |
-| `/feed [player]` | `calcentials.feed` | Fills hunger and saturation. Another player needs `calcentials.feed.others`. **console** |
+| `/heal [player]` | `calcentials.heal` | Restores health and hunger and clears effects. Where the server can't run console commands, effects stay. Another player needs `calcentials.heal.others`. **console** |
+| `/feed [player]` | `calcentials.feed` | Fills hunger, and saturation as EssentialsX does. Another player needs `calcentials.feed.others`. **console** |
 | `/broadcast <message>` (`/bc`, `/bcast`) | `calcentials.broadcast` | Sends a message to every player in `broadcast_format`. You can use markup in the message. **console** |
 | `/broadcastworld [world] <message>` (`/bcw`) | `calcentials.broadcastworld` | Sends a message to every player in one world: the one you name, such as `the_nether` or `world_nether`, or your own. **console** |
 | `/god [player] [on\|off]` (`/godmode`, `/tgm`) | `calcentials.god` | Turns damage off, or back on, with vanilla's invulnerable flag, as creative does. The server saves it with the player, so it lasts until it's turned off, as in EssentialsX. Like creative, it doesn't save a player from the void or `/kill`. Another player needs `calcentials.god.others`. **console** |
@@ -204,16 +204,14 @@ Players with `calcentials.jail.exempt` can't be jailed while they're online.
 | `/speed <0-10> [player]` | `calcentials.speed` | Sets flying speed while the player flies, or walking speed otherwise. Another player needs `calcentials.speed.others`. **console** |
 | `/flyspeed <0-10> [player]` (`/fspeed`) | `calcentials.speed` | Sets flying speed. **console** |
 | `/walkspeed <0-10> [player]` (`/wspeed`) | `calcentials.speed` | Sets walking speed. **console** |
-| `/repair [all]` (`/fix`) | `calcentials.repair` | Repairs everything you carry and wear. |
+| `/repair [hand\|all]` (`/fix`) | `calcentials.repair` | Repairs the item in your hand, or everything you carry and wear. Plain `/repair` repairs everything. |
 | `/lightning <player>` (`/smite`, `/strike`, `/thor`) | `calcentials.lightning` | Strikes a player with lightning. **console** |
 | `/suicide` | `calcentials.suicide` | Kills you. |
 | `/calcentials import essentials` | `calcentials.import` | Imports homes, warps and balances from EssentialsX ([how](migrating-from-essentialsx.md#importing-homes-warps-and-balances)). **console** |
 
 Speeds work as in EssentialsX: 1 is vanilla's speed, below 1 is slower, and 10 is `max_fly_speed` or `max_walk_speed`. Players with `calcentials.speed.bypass` go up to the fastest the game allows. EssentialsX's `/speed fly 5` is `/flyspeed 5` here.
 
-`/repair` repairs everything at once, because Calcite can't tell a plugin which item a player is holding yet.
-
-`/feed`, `/suicide`, `/lightning`, `/tempban`, `/kickall`, the auto-AFK kick and `/heal`'s hunger and effects run vanilla commands as the console, so Calcentials must be in `trusted-plugins`. Calcite's live server can't run console commands for plugins yet ([Status](status.md)).
+`/heal` and `/feed` fill health and hunger in the player's region, with Calcite's `player_heal` and `player_set_food`. `/suicide`, `/lightning`, `/tempban`, `/kickall`, the auto-AFK kick and `/heal`'s effects run vanilla commands as the console, so Calcentials must be in `trusted-plugins`. Calcite runs console commands for plugins from the 2026-12-17 nightly on ([Status](status.md)).
 
 ## Chat
 

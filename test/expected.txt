@@ -114,8 +114,8 @@ import_worlds = [
 --- manifest ---
 id = "calcentials"
 name = "Calcentials"
-version = "0.1.0"
-api_version = "1.0"
+version = "0.2.0"
+api_version = "1.1"
 == /homes (player) -> 0
 text <gray>No homes yet. Set one with /sethome.
 reply 0 <gray>No homes yet. Set one with /sethome.
@@ -286,24 +286,50 @@ text <red>Name a player when you run this from the console.
 reply 1 <red>Name a player when you run this from the console.
 == /heal Steve (console) -> 0
 console effect clear Steve
-console effect give Steve minecraft:saturation 1 10 true
 message 1 1958463598 71 0
 == /heal Steve: message 1958463598 -> 0
 heal 1 1024.0
+food 1 20 10.0
 text <green>You've been healed.
 send 1 <green>You've been healed.
 log 2 Healed Steve.
 == /heal (player) -> 0
 console effect clear Steve
-console effect give Steve minecraft:saturation 1 10 true
 message 1 1958463598 71 0
 == /heal: message 1958463598 -> 0
 heal 1 1024.0
+food 1 20 10.0
 text <green>You've been healed.
 send 1 <green>You've been healed.
 == /heal (player, no console) -> 0
 message 1 1958463598 71 0
 == /heal without console: message 1958463598 -> 0
+heal 1 1024.0
+food 1 20 10.0
+text <green>You've been healed.
+send 1 <green>You've been healed.
+== /feed (player) -> 0
+message 1 1958463598 71 0
+== /feed: message 1958463598 -> 0
+food 1 20 10.0
+text <green>You've been fed.
+send 1 <green>You've been fed.
+== /feed Steve (console) -> 0
+message 1 1958463598 71 0
+== /feed Steve: message 1958463598 -> 0
+food 1 20 10.0
+text <green>You've been fed.
+send 1 <green>You've been fed.
+log 2 Fed Steve.
+== /feed (player, no hunger call) -> 0
+message 1 1958463598 71 0
+== /feed without the hunger call: message 1958463598 -> 0
+text <red>Calcite can't change hunger yet.
+send 1 <red>Calcite can't change hunger yet.
+== /heal (player, no hunger call) -> 0
+console effect clear Steve
+message 1 1958463598 71 0
+== /heal without the hunger call: message 1958463598 -> 0
 heal 1 1024.0
 text <green>You've been healed.
 send 1 <green>You've been healed.
@@ -716,6 +742,21 @@ reply 0 <white>dirt<gray> can't be sold.
 == /worth (player) -> 0
 text <gold>Your inventory sells for <white>$550.00<gold>: <white>5 diamond, 10 iron_ingot
 reply 0 <gold>Your inventory sells for <white>$550.00<gold>: <white>5 diamond, 10 iron_ingot
+== /worth hand (player, host can't tell) -> 0
+text <red>Calcite can't tell which item you're holding yet. Use /worth <item> or /worth all.
+reply 1 <red>Calcite can't tell which item you're holding yet. Use /worth <item> or /worth all.
+== /worth (holding diamonds) -> 0
+text <white>diamond<gold> is worth <white>$100.00<gold> each.
+reply 0 <white>diamond<gold> is worth <white>$100.00<gold> each.
+== /worth all (holding diamonds) -> 0
+text <gold>Your inventory sells for <white>$550.00<gold>: <white>5 diamond, 10 iron_ingot
+reply 0 <gold>Your inventory sells for <white>$550.00<gold>: <white>5 diamond, 10 iron_ingot
+== /worth (empty hand) -> 0
+text <gold>Your inventory sells for <white>$550.00<gold>: <white>5 diamond, 10 iron_ingot
+reply 0 <gold>Your inventory sells for <white>$550.00<gold>: <white>5 diamond, 10 iron_ingot
+== /worth hand (empty hand) -> 0
+text <red>You aren't holding anything.
+reply 1 <red>You aren't holding anything.
 == /setworth dirt 0.05 (console) -> 0
 write 0 0 0 Prices 58
 text <green><white>dirt<green> now sells for <white>$0.05<green> each.
@@ -729,6 +770,14 @@ reply 1 <red>Give a price such as 10 or 2.50, or reset.
 == /sell hand (player) -> 0
 text <red>Calcite can't tell which item you're holding yet. Use /sell <item> or /sell all.
 reply 1 <red>Calcite can't tell which item you're holding yet. Use /sell <item> or /sell all.
+== /sell hand 10 (holding dirt) -> 0
+inventory_set 1 35
+message 0 1339296553 30 0
+text <green>Sold <white>10 dirt<green> for <white>$0.50<green>.
+reply 0 <green>Sold <white>10 dirt<green> for <white>$0.50<green>.
+== /sell hand (empty hand) -> 0
+text <red>You aren't holding anything.
+reply 1 <red>You aren't holding anything.
 == /sell stone (player) -> 0
 text <red>stone can't be sold.
 reply 1 <red>stone can't be sold.
@@ -744,11 +793,24 @@ reply 0 <green>Sold <white>4 diamond<green> for <white>$400.00<green>.
 == Sale of 4 diamonds (global) -> ok
 write 0 0 0 Bank 64
 == /worth after selling (player) -> 0
-text <gold>Your inventory sells for <white>$153.20<gold>: <white>1 diamond, 64 dirt, 10 iron_ingot
-reply 0 <gold>Your inventory sells for <white>$153.20<gold>: <white>1 diamond, 64 dirt, 10 iron_ingot
+text <gold>Your inventory sells for <white>$152.70<gold>: <white>1 diamond, 54 dirt, 10 iron_ingot
+reply 0 <gold>Your inventory sells for <white>$152.70<gold>: <white>1 diamond, 54 dirt, 10 iron_ingot
 == /repair hand (player) -> 0
-text <red>Calcite can't tell which item you hold yet. Use /repair all.
-reply 1 <red>Calcite can't tell which item you hold yet. Use /repair all.
+text <red>Calcite can't tell which item you're holding yet. Use /repair all.
+reply 1 <red>Calcite can't tell which item you're holding yet. Use /repair all.
+== /repair everything (player) -> 0
+text <red>Use /repair hand or /repair all.
+reply 1 <red>Use /repair hand or /repair all.
+== /repair hand (holding a fresh sword) -> 0
+text <gray>Nothing needed repairing.
+reply 0 <gray>Nothing needed repairing.
+== /repair hand (empty hand) -> 0
+text <red>You aren't holding anything.
+reply 1 <red>You aren't holding anything.
+== /repair hand (holding a worn pickaxe) -> 0
+inventory_set 7 57
+text <green>Repaired 1 item.
+reply 0 <green>Repaired 1 item.
 == /repair (player) -> 0
 inventory_set 7 57
 text <green>Repaired 1 item.
@@ -761,8 +823,8 @@ inventory_set 1 0
 inventory_set 2 0
 inventory_set 5 0
 message 0 1339296553 30 0
-text <green>Sold <white>75 items<green> for <white>$153.20<green>.
-reply 0 <green>Sold <white>75 items<green> for <white>$153.20<green>.
+text <green>Sold <white>65 items<green> for <white>$152.70<green>.
+reply 0 <green>Sold <white>65 items<green> for <white>$152.70<green>.
 == /sell all again (player) -> 0
 text <red>You have nothing to sell.
 reply 1 <red>You have nothing to sell.
@@ -1572,7 +1634,7 @@ check calcentials.afk.others
 message 1 1588466250 41 0
 == /afk with a prefix: message 1588466250 -> 0
 write 1 1 1 EssLive 207
-prefix 1 <gray>[AFK] 
+prefix_layer 1 <gray>[AFK] 
 log 2 * Steve is now AFK
 message 1 1073477479 50 0
 message 1 1073477479 61 0
@@ -1590,7 +1652,7 @@ check calcentials.afk.others
 message 1 1588466250 41 0
 == /afk back with a prefix: message 1588466250 -> 0
 write 1 1 1 EssLive 207
-prefix 1 
+prefix_layer 1 
 log 2 * Steve is no longer AFK.
 message 1 1073477479 57 0
 message 1 1073477479 61 0
@@ -1602,6 +1664,42 @@ send 1 <gray>* Steve is no longer AFK.
 text <gray>* Steve が戻りました。
 send 2 <gray>* Steve が戻りました。
 == /afk back with a prefix: message 1810739809 -> 0
+write 0 0 1 Idle 199
+== /afk (no prefix layers) (player) -> 0
+check calcentials.afk.others
+message 1 1588466250 41 0
+== /afk without prefix layers: message 1588466250 -> 0
+write 1 1 1 EssLive 207
+prefix 1 <gray>[AFK] 
+log 2 * Steve is now AFK
+message 1 1073477479 50 0
+message 1 1073477479 61 0
+message 0 1810739809 38 0
+== /afk without prefix layers: message 1073477479 -> 0
+text <gray>* Steve is now AFK
+send 1 <gray>* Steve is now AFK
+== /afk without prefix layers: message 1073477479 -> 0
+text <gray>* Steve が離席しました
+send 2 <gray>* Steve が離席しました
+== /afk without prefix layers: message 1810739809 -> 0
+write 0 0 1 Idle 199
+== /afk (back, no prefix layers) (player) -> 0
+check calcentials.afk.others
+message 1 1588466250 41 0
+== /afk back without prefix layers: message 1588466250 -> 0
+write 1 1 1 EssLive 207
+prefix 1 
+log 2 * Steve is no longer AFK.
+message 1 1073477479 57 0
+message 1 1073477479 61 0
+message 0 1810739809 38 0
+== /afk back without prefix layers: message 1073477479 -> 0
+text <gray>* Steve is no longer AFK.
+send 1 <gray>* Steve is no longer AFK.
+== /afk back without prefix layers: message 1073477479 -> 0
+text <gray>* Steve が戻りました。
+send 2 <gray>* Steve が戻りました。
+== /afk back without prefix layers: message 1810739809 -> 0
 write 0 0 1 Idle 199
 == /afk (no virtual capability) (player) -> 0
 check calcentials.afk.others
