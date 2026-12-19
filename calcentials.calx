@@ -50,7 +50,7 @@ import std.yaml.{Yaml, parse as yaml_parse}
 // --- the plugin ----------------------------------------------------------------------------------
 
 /// Every part of the plugin, registered in this order as it loads.
-@plugin(id: "calcentials", name: "Calcentials", version: "0.1.0")
+@plugin(id: "calcentials", name: "Calcentials", version: "0.2.0", api: "1.1")
 pub struct Calcentials {
     // Config and stored data.
     config: Config
@@ -1021,8 +1021,9 @@ fn teleport(ctx: RegionCtx, p: Player, to: Place) ! AbiError {
 }
 
 /// Teleports a player in this region to a location, and remembers where they were for /back. The
-/// `player_teleport` handler does that for every teleport, but Calcite's live server doesn't send
-/// that event to plugins yet, so Calcentials's own teleports set /back themselves.
+/// `player_teleport` handler does that for every teleport on Calcite from the 2026-12-18 nightly on.
+/// Calcentials's own teleports set /back themselves too, for older servers, and `remember_back`
+/// skips the second write.
 fn teleport_at(ctx: RegionCtx, p: Player, to: Location) ! AbiError {
     let from = try place_of(ctx, p)
     try ctx.player_teleport(p, to)
@@ -3602,14 +3603,6 @@ fn cared_line(loc: Lang, healed: bool, name: String) -> String {
     }
 }
 
-/// Tells the player they were healed or fed, and the asker who they healed or fed.
-fn done_to(ctx: GlobalCtx, src: Source, p: Player, healed: bool) -> Text ! Text {
-    let you = cared_line(language(ctx, p.raw), healed, String())
-    if asker_of(src) == p.raw { return good(you) }
-    try notify(ctx, p.raw, "<green>{you}")
-    return good(cared_line(language(ctx, asker_of(src)), healed, try ctx.player_name(p)))
-}
-
 /// A switch for a list of who turned something off: on takes them out, off puts them in.
 fn off_list(state: i32) -> i32 {
     return if state < 0 { -1 } else { 1 - state }
@@ -3682,30 +3675,26 @@ pub fn rules(ctx: GlobalCtx, src: Source) -> Text ! Text {
     return Text.parse(cfg.rules.join("\n"))
 }
 
-// --- heal, feed, suicide, lightning (the console runs these too) ---------------------------------
-// These run vanilla commands as the console, so the plugin needs the `console` capability: add
-// `calcentials` to `trusted-plugins` in calcite.properties. /heal fills health with `player_heal`,
-// in the player's region, and uses the console only for hunger and effects.
+// --- heal, feed, suicide, lightning (the console runs some of these) -----------------------------
+// /heal and /feed fill health and hunger with `player_heal` and `player_set_food`, in the player's
+// region. /heal's effects, /suicide and /lightning run vanilla commands as the console, so the
+// plugin needs the `console` capability for them.
 
 /// `/heal [player]`: restores health and hunger and clears effects. Another player takes
-/// calcentials.heal.others. Where the server can't run console commands, it restores health only.
+/// calcentials.heal.others. Where the server can't run console commands, effects stay.
 @command("heal", requires: "calcentials.heal")
 pub fn heal(ctx: GlobalCtx, src: Source, target: Player?) ! Text {
     let p = try subject(ctx, src, target, PermHealOthers.node())
     let name = try ctx.player_name(p)
-    if try console_quietly(ctx, "effect clear {name}") {
-        try ctx.command_run_console("effect give {name} minecraft:saturation 1 10 true")
-    }
+    _ = try console_quietly(ctx, "effect clear {name}")
     try Change { to: p.raw, by: asker_of(src), what: CHANGE_HEAL }.send(ctx, to_player(p), now_only())
 }
 
 /// `/feed [player]`: fills hunger and saturation. Another player takes calcentials.feed.others.
 @command("feed", requires: "calcentials.feed")
-pub fn feed(ctx: GlobalCtx, src: Source, target: Player?) -> Text ! Text {
+pub fn feed(ctx: GlobalCtx, src: Source, target: Player?) ! Text {
     let p = try subject(ctx, src, target, PermFeedOthers.node())
-    let name = try ctx.player_name(p)
-    try ctx.command_run_console("effect give {name} minecraft:saturation 1 10 true")
-    return try done_to(ctx, src, p, false)
+    try Change { to: p.raw, by: asker_of(src), what: CHANGE_FEED }.send(ctx, to_player(p), now_only())
 }
 
 /// `/suicide`: kills you.
@@ -3931,14 +3920,29 @@ fn set_afk(ctx: RegionCtx, p: Player, away: bool, note: String) ! AbiError {
     try AfkSync { player: p.raw, uuid: uuid_key(try ctx.player_uuid(p)), afk: away }.send(ctx, To.Global, now_only())
 }
 
-/// Shows `afk_prefix` before an away player's name, and takes it off when they're back. A host that
-/// can't show prefixes, or didn't grant the `virtual` capability, shows nothing.
+/// Shows `afk_prefix` before an away player's name, and takes it off when they're back. It's a
+/// prefix layer of Calcentials's own, in front of any prefix another plugin gives the player. A
+/// host without layers gets it as the player's prefix, and a host that can't show prefixes, or
+/// didn't grant the `virtual` capability, shows nothing.
 fn afk_prefix(ctx: RegionCtx, p: Player, away: bool) ! AbiError {
     let prefix = (try Config.get(ctx)).afk_prefix
     if prefix.is_empty() {
         return
     }
-    match ctx.player_set_prefix(p, if away { prefix } else { String() }) {
+    let shown = if away { prefix } else { String() }
+    let layered = match ctx.player_set_prefix_layer(p, shown.copy()) {
+        ok => true,
+        err(e) => {
+            if e.code != STATUS_UNSUPPORTED and e.code != STATUS_MISSING_CAPABILITY {
+                fail e
+            }
+            e.code == STATUS_MISSING_CAPABILITY
+        },
+    }
+    if layered {
+        return
+    }
+    match ctx.player_set_prefix(p, shown) {
         ok => {},
         err(e) => if e.code != STATUS_UNSUPPORTED and e.code != STATUS_MISSING_CAPABILITY {
             fail e
@@ -4039,12 +4043,18 @@ const CHANGE_FLY_SPEED: i32 = 3
 const CHANGE_WALK_SPEED: i32 = 4
 const CHANGE_TPA: i32 = 5
 const CHANGE_TPA_AUTO: i32 = 6
-/// Full health, for /heal.
+/// Full health and hunger, for /heal.
 const CHANGE_HEAL: i32 = 7
+/// Full hunger, for /feed.
+const CHANGE_FEED: i32 = 8
 
 /// More health than any player has: vanilla caps `max_health` at 1,024, and `player_heal` stops at
 /// the player's maximum.
 const FULL_HEAL: f32 = 1024.0f32
+
+/// Full food, and the saturation EssentialsX's /feed gives.
+const FULL_FOOD: i32 = 20
+const FED_SATURATION: f32 = 10.0f32
 
 /// A change to a player in this region, from a command in the global phase.
 @message(region: "on_change")
@@ -4067,8 +4077,8 @@ fn on_change(ctx: RegionCtx, m: Change) ! AbiError {
         return
     }
     let name = try ctx.player_name(p)
-    if m.what == CHANGE_HEAL {
-        try heal_here(ctx, p, m, name)
+    if m.what == CHANGE_HEAL or m.what == CHANGE_FEED {
+        try care_here(ctx, p, m, name)
         return
     }
     match change(ctx, p, m, name.copy()) {
@@ -4090,13 +4100,15 @@ fn on_change(ctx: RegionCtx, m: Change) ! AbiError {
     }
 }
 
-/// Restores `p`'s health, for /heal, and tells them and whoever asked.
-fn heal_here(ctx: RegionCtx, p: Player, m: Change, name: String) ! AbiError {
-    match heal_fully(ctx, p) {
+/// Restores `p`'s health and hunger for /heal, or hunger for /feed, and tells them and whoever
+/// asked.
+fn care_here(ctx: RegionCtx, p: Player, m: Change, name: String) ! AbiError {
+    let healed = m.what == CHANGE_HEAL
+    match care(ctx, p, healed, language(ctx, m.by)) {
         ok => {
-            try tell(ctx, p, good(cared_line(language(ctx, m.to), true, String())))
+            try tell(ctx, p, good(cared_line(language(ctx, m.to), healed, String())))
             if m.by != m.to {
-                try report(ctx, m.by, p, "<green>{cared_line(language(ctx, m.by), true, name)}")
+                try report(ctx, m.by, p, "<green>{cared_line(language(ctx, m.by), healed, name)}")
             }
         },
         err(why) => {
@@ -4109,9 +4121,38 @@ fn heal_here(ctx: RegionCtx, p: Player, m: Change, name: String) ! AbiError {
     }
 }
 
-/// Fills `p`'s health, or fails with why the server refused.
-fn heal_fully(ctx: RegionCtx, p: Player) ! Text {
+/// Fills `p`'s health and hunger for /heal, or their hunger for /feed, or fails with why the server
+/// refused, in `loc`. A server that can't set hunger yet still heals.
+fn care(ctx: RegionCtx, p: Player, healed: bool, loc: Lang) ! Text {
+    if not healed {
+        match ctx.player_set_food(p, FULL_FOOD, FED_SATURATION) {
+            ok => return,
+            err(e) => {
+                if e.code != STATUS_UNSUPPORTED {
+                    fail Text.from(e)
+                }
+                fail bad(loc.text(
+                    "Calcite can't change hunger yet.",
+                    "Calcite 暂时无法修改饥饿值。",
+                    "Calcite はまだ満腹度を変更できません。",
+                    "Calcite aún no puede cambiar el hambre.",
+                    "O Calcite ainda não consegue alterar a fome.",
+                ))
+            },
+        }
+    }
     try ctx.player_heal(p, FULL_HEAL)
+    try feed_if_able(ctx, p)
+}
+
+/// Fills `p`'s hunger, unless the server can't set it yet.
+fn feed_if_able(ctx: RegionCtx, p: Player) ! AbiError {
+    match ctx.player_set_food(p, FULL_FOOD, FED_SATURATION) {
+        ok => {},
+        err(e) => {
+            if e.code != STATUS_UNSUPPORTED { fail e }
+        },
+    }
 }
 
 /// Whether `p` is in creative or spectator, where the game mode itself sets these abilities.
@@ -4786,26 +4827,43 @@ pub fn delkit(ctx: GlobalCtx, src: Source, name: String) -> Text ! Text {
 
 // --- repair --------------------------------------------------------------------------------------
 
-/// `/repair [all]`: repairs everything you carry and wear. Calcite can't tell which item a player
-/// holds yet, so EssentialsX's `/repair hand` isn't here, and plain /repair repairs it all.
+/// `/repair [hand|all]`: repairs the item in your hand, or everything you carry and wear. Plain
+/// /repair repairs it all.
 @command("repair", requires: "calcentials.repair", aliases: "fix")
 pub fn repair(ctx: RegionCtx, src: Source, what: String = "all") -> Text ! Text {
     let loc = language(ctx, asker_of(src))
     let p = try me(ctx, src)
-    if key(what) != "all" {
+    let w = key(what)
+    if w != "all" and w != "hand" {
         fail bad(loc.text(
-            "Calcite can't tell which item you hold yet. Use /repair all.",
-            "Calcite 暂时无法识别手持物品。请用 /repair all。",
-            "手に持っているアイテムをまだ判別できません。/repair all を使ってください。",
-            "Calcite aún no puede identificar el objeto que tienes en la mano. Usa /repair all.",
-            "O Calcite ainda não identifica o item na sua mão. Use /repair all.",
+            "Use /repair hand or /repair all.",
+            "请用 /repair hand 或 /repair all。",
+            "/repair hand か /repair all を使ってください。",
+            "Usa /repair hand o /repair all.",
+            "Use /repair hand ou /repair all.",
         ))
     }
     let inv = try ctx.player_inventory(p)
-    let size = try ctx.inventory_size(inv)
+    var slot: i32 = 0
+    var size = try ctx.inventory_size(inv)
+    if w == "hand" {
+        match try held(ctx, p, inv) {
+            Held.Holding(s) => {
+                slot = i32.wrap(s.slot)
+                size = slot + 1
+            },
+            Held.Empty => fail empty_hand(loc),
+            Held.Unknown => fail bad(loc.text(
+                "Calcite can't tell which item you're holding yet. Use /repair all.",
+                "Calcite 暂时无法识别手持物品。请用 /repair all。",
+                "手に持っているアイテムをまだ判別できません。/repair all を使ってください。",
+                "Calcite aún no puede identificar el objeto que tienes en la mano. Usa /repair all.",
+                "O Calcite ainda não identifica o item na sua mão. Use /repair all.",
+            )),
+        }
+    }
     let damage = String("minecraft:damage")
     var n = 0
-    var slot: i32 = 0
     while slot < size {
         let s = u32.wrap(slot)
         slot += 1
@@ -6232,29 +6290,73 @@ fn main_stacks(ctx: RegionCtx, inv: Inventory) -> List<Stack> ! AbiError {
     while slot < main_slots {
         let s = u32.wrap(slot)
         slot += 1
-        let bytes = try ctx.inventory_get(inv, s)
-        if bytes.is_empty() {
-            continue
-        }
-        let m = match compound(try from_bytes(bytes)) {
-            ok(c) => c,
-            err(_) => continue,
-        }
-        let id: String? = match str_field(m, ["id"]) {
-            ok(v) => v,
-            err(_) => none,
-        }
-        let count: i32? = match field<i32>(m, ["count"]) {
-            ok(v) => v,
-            err(_) => none,
-        }
-        let item = id else continue
-        let n = count ?? 1
-        if n > 0 and item != "minecraft:air" {
-            out.push(Stack { slot: s, id: item, count: n, nbt: m })
+        if let stack = try stack_at(ctx, inv, s) {
+            out.push(stack)
         }
     }
     return out
+}
+
+/// The item stack in `slot` of `inv`, or none if it's empty.
+fn stack_at(ctx: RegionCtx, inv: Inventory, slot: u32) -> Stack? ! AbiError {
+    let bytes = try ctx.inventory_get(inv, slot)
+    if bytes.is_empty() {
+        return none
+    }
+    let m = match compound(try from_bytes(bytes)) {
+        ok(c) => c,
+        err(_) => return none,
+    }
+    let id: String? = match str_field(m, ["id"]) {
+        ok(v) => v,
+        err(_) => none,
+    }
+    let count: i32? = match field<i32>(m, ["count"]) {
+        ok(v) => v,
+        err(_) => none,
+    }
+    let item = id else return none
+    let n = count ?? 1
+    if n > 0 and item != "minecraft:air" {
+        return some(Stack { slot: slot, id: item, count: n, nbt: m })
+    }
+    return none
+}
+
+/// What a player holds in their main hand.
+enum Held {
+    /// The server can't say which hotbar slot is selected yet.
+    Unknown
+    Empty
+    Holding(Stack)
+}
+
+/// What `p` holds in their main hand, from the hotbar slot they have selected.
+fn held(ctx: RegionCtx, p: Player, inv: Inventory) -> Held ! AbiError {
+    let slot = match ctx.player_selected_slot(p) {
+        ok(s) => s,
+        err(e) => {
+            if e.code == STATUS_UNSUPPORTED {
+                return Held.Unknown
+            }
+            fail e
+        },
+    }
+    if let stack = try stack_at(ctx, inv, slot) {
+        return Held.Holding(stack)
+    }
+    return Held.Empty
+}
+
+/// What /sell hand, /worth hand and /repair hand say when you hold nothing.
+fn empty_hand(loc: Lang) -> Text {
+    return bad(loc.text(
+        "You aren't holding anything.",
+        "你手上没有拿任何东西。",
+        "何も手に持っていません。",
+        "No tienes nada en la mano.",
+        "Você não está segurando nada.",
+    ))
 }
 
 /// Money from /sell, credited in the global phase.
@@ -6272,34 +6374,61 @@ fn on_sale(ctx: GlobalCtx, m: Sale) ! AbiError {
     try bank.put(ctx)
 }
 
-/// `/worth [item]`: what an item sells for. Without one, what your inventory sells for: Calcite
-/// can't tell which item a player holds yet.
+/// `/worth [hand|all|item]`: what an item sells for. Without one, what the item in your hand sells
+/// for, or your whole inventory where the server can't tell what you hold or your hand is empty.
+/// `all` is your whole inventory.
 @command("worth", requires: "calcentials.worth")
 pub fn worth(ctx: RegionCtx, src: Source, item: String = "") -> Text ! Text {
     let loc = language(ctx, asker_of(src))
     let cfg = try Config.get(ctx)
     let prices = try Prices.of(ctx)
-    if not item.is_empty() {
-        let id = item_key(item)
-        let each = price_of(cfg, prices, id.copy())
-        if each <= 0 {
-            return Text.parse(match loc {
-                Lang.En => "<white>{item_label(id)}<gray> can't be sold.",
-                Lang.Zh => "<white>{item_label(id)}<gray> 无法出售。",
-                Lang.Ja => "<white>{item_label(id)}<gray> は売れません。",
-                Lang.Es => "<gray>No se puede vender <white>{item_label(id)}<gray>.",
-                Lang.Pt => "<gray>Não é possível vender <white>{item_label(id)}<gray>.",
-            })
+    let w = key(item.trim())
+    if w.is_empty() or w == "hand" {
+        let p = try me(ctx, src)
+        match try held(ctx, p, try ctx.player_inventory(p)) {
+            Held.Holding(s) => return worth_line(loc, cfg, prices, s.id.copy()),
+            Held.Empty => if w == "hand" { fail empty_hand(loc) },
+            Held.Unknown => if w == "hand" {
+                fail bad(loc.text(
+                    "Calcite can't tell which item you're holding yet. Use /worth <item> or /worth all.",
+                    "Calcite 暂时无法识别手持物品。请用 /worth <物品> 或 /worth all。",
+                    "手に持っているアイテムをまだ判別できません。/worth <アイテム> か /worth all を使ってください。",
+                    "Calcite aún no puede identificar el objeto que tienes en la mano. Usa /worth <objeto> o /worth all.",
+                    "O Calcite ainda não identifica o item na sua mão. Use /worth <item> ou /worth all.",
+                ))
+            },
         }
+        return try inventory_worth(ctx, loc, cfg, prices, p)
+    }
+    if w == "all" {
+        return try inventory_worth(ctx, loc, cfg, prices, try me(ctx, src))
+    }
+    return worth_line(loc, cfg, prices, item_key(item))
+}
+
+/// What one of item `id` sells for.
+fn worth_line(loc: Lang, cfg: Config, prices: Prices, id: String) -> Text {
+    let each = price_of(cfg, prices, id.copy())
+    if each <= 0 {
         return Text.parse(match loc {
-            Lang.En => "<white>{item_label(id)}<gold> is worth <white>{money(cfg, each)}<gold> each.",
-            Lang.Zh => "<white>{item_label(id)}<gold> 的单价为 <white>{money(cfg, each)}<gold>。",
-            Lang.Ja => "<white>{item_label(id)}<gold> は1個 <white>{money(cfg, each)}<gold> で売れます。",
-            Lang.Es => "<gold>Precio por unidad de <white>{item_label(id)}<gold>: <white>{money(cfg, each)}",
-            Lang.Pt => "<gold>Preço por unidade de <white>{item_label(id)}<gold>: <white>{money(cfg, each)}",
+            Lang.En => "<white>{item_label(id)}<gray> can't be sold.",
+            Lang.Zh => "<white>{item_label(id)}<gray> 无法出售。",
+            Lang.Ja => "<white>{item_label(id)}<gray> は売れません。",
+            Lang.Es => "<gray>No se puede vender <white>{item_label(id)}<gray>.",
+            Lang.Pt => "<gray>Não é possível vender <white>{item_label(id)}<gray>.",
         })
     }
-    let p = try me(ctx, src)
+    return Text.parse(match loc {
+        Lang.En => "<white>{item_label(id)}<gold> is worth <white>{money(cfg, each)}<gold> each.",
+        Lang.Zh => "<white>{item_label(id)}<gold> 的单价为 <white>{money(cfg, each)}<gold>。",
+        Lang.Ja => "<white>{item_label(id)}<gold> は1個 <white>{money(cfg, each)}<gold> で売れます。",
+        Lang.Es => "<gold>Precio por unidad de <white>{item_label(id)}<gold>: <white>{money(cfg, each)}",
+        Lang.Pt => "<gold>Preço por unidade de <white>{item_label(id)}<gold>: <white>{money(cfg, each)}",
+    })
+}
+
+/// What everything in `p`'s main inventory sells for.
+fn inventory_worth(ctx: RegionCtx, loc: Lang, cfg: Config, prices: Prices, p: Player) -> Text ! Text {
     var counts = SortedMap<String, i32>()
     var total: i64 = 0
     for s in try main_stacks(ctx, try ctx.player_inventory(p)) {
@@ -6331,26 +6460,41 @@ pub fn worth(ctx: RegionCtx, src: Source, item: String = "") -> Text ! Text {
     })
 }
 
-/// `/sell <hand|all|item> [amount]`: sells items from your main inventory. `all` sells everything
-/// that has a price. Without an amount, it sells every one of the item you have.
+/// `/sell <hand|all|item> [amount]`: sells items from your main inventory. `hand` sells the stack
+/// in your hand, and `all` sells everything that has a price. Without an amount, it sells every one
+/// of the item you have, or the whole stack in your hand.
 @command("sell", requires: "calcentials.sell")
 pub fn sell(ctx: RegionCtx, src: Source, what: String, amount: i32 = 0) -> Text ! Text {
     let loc = language(ctx, asker_of(src))
     let p = try me(ctx, src)
     let w = key(what)
-    if w == "hand" {
-        fail bad(loc.text(
-            "Calcite can't tell which item you're holding yet. Use /sell <item> or /sell all.",
-            "Calcite 暂时无法识别手持物品。请用 /sell <物品> 或 /sell all。",
-            "手に持っているアイテムをまだ判別できません。/sell <アイテム> か /sell all を使ってください。",
-            "Calcite aún no puede identificar el objeto que tienes en la mano. Usa /sell <objeto> o /sell all.",
-            "O Calcite ainda não identifica o item na sua mão. Use /sell <item> ou /sell all.",
-        ))
-    }
     let all = w == "all"
     let cfg = try Config.get(ctx)
     let prices = try Prices.of(ctx)
-    let wanted = if all { String() } else { item_key(w) }
+    let inv = try ctx.player_inventory(p)
+    var stacks = List<Stack>()
+    var wanted = String()
+    if w == "hand" {
+        match try held(ctx, p, inv) {
+            Held.Holding(s) => {
+                wanted = s.id.copy()
+                stacks.push(s)
+            },
+            Held.Empty => fail empty_hand(loc),
+            Held.Unknown => fail bad(loc.text(
+                "Calcite can't tell which item you're holding yet. Use /sell <item> or /sell all.",
+                "Calcite 暂时无法识别手持物品。请用 /sell <物品> 或 /sell all。",
+                "手に持っているアイテムをまだ判別できません。/sell <アイテム> か /sell all を使ってください。",
+                "Calcite aún no puede identificar el objeto que tienes en la mano. Usa /sell <objeto> o /sell all.",
+                "O Calcite ainda não identifica o item na sua mão. Use /sell <item> ou /sell all.",
+            )),
+        }
+    } else {
+        if not all {
+            wanted = item_key(w)
+        }
+        stacks = try main_stacks(ctx, inv)
+    }
     if not all and price_of(cfg, prices, wanted.copy()) <= 0 {
         fail bad(match loc {
             Lang.En => "{item_label(wanted)} can't be sold.",
@@ -6360,11 +6504,10 @@ pub fn sell(ctx: RegionCtx, src: Source, what: String, amount: i32 = 0) -> Text 
             Lang.Pt => "Não é possível vender {item_label(wanted)}.",
         })
     }
-    let inv = try ctx.player_inventory(p)
     var left = if amount > 0 { amount } else { i32.MAX }
     var sold = 0
     var cents: i64 = 0
-    for s in try main_stacks(ctx, inv) {
+    for s in stacks {
         if left <= 0 {
             break
         }

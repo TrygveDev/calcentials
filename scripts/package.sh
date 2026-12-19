@@ -31,25 +31,35 @@ if [ "${1:-}" != "--pack-only" ]; then
 fi
 
 rm -rf out/package dist
-mkdir -p out/package/native dist
-cp plugin.toml out/package/
-cp out/native/* out/package/native/
+stage=out/package/calcentials
+mkdir -p "$stage/native" "$stage/assets" dist
+cp plugin.toml "$stage/"
+# The plugin directory's description and translations, which plugin.toml names.
+cp assets/description.md assets/translations.json "$stage/assets/"
+cp out/native/* "$stage/native/"
 # Windows builds leave an import library beside the DLL; a bundle holds only the libraries.
-rm -f out/package/native/*.lib out/package/native/*.exp out/package/native/*.pdb out/package/native/*.h
-# zip where it's installed, else Python's zipfile (Git Bash on Windows has no zip).
-if command -v zip > /dev/null; then
-    (cd out/package && zip -q -r "$root/dist/calcentials.calcite" plugin.toml native)
+rm -f "$stage"/native/*.lib "$stage"/native/*.exp "$stage"/native/*.pdb "$stage"/native/*.h
+# Calcite packs the bundle where it's installed, or where CALCITE names it: the plugin directory
+# takes only archives `calcite --pack-plugin` wrote. Otherwise zip, or Python's zipfile (Git Bash on
+# Windows has no zip), which a server loads all the same.
+calcite=${CALCITE:-$(command -v calcite || true)}
+if [ -n "$calcite" ]; then
+    (cd out/package && "$calcite" --pack-plugin calcentials)
+    mv out/package/calcentials.calcite dist/
+elif command -v zip > /dev/null; then
+    (cd "$stage" && zip -q -r "$root/dist/calcentials.calcite" plugin.toml assets native)
 else
     py=""
     for c in python3 python; do
         if "$c" -c "" > /dev/null 2>&1; then py=$c; break; fi
     done
-    [ -n "$py" ] || { echo "package.sh: needs zip or Python" >&2; exit 1; }
-    (cd out/package && "$py" -c 'import sys, zipfile, os
+    [ -n "$py" ] || { echo "package.sh: needs Calcite, zip or Python" >&2; exit 1; }
+    (cd "$stage" && "$py" -c 'import sys, zipfile, os
 with zipfile.ZipFile(sys.argv[1], "w", zipfile.ZIP_DEFLATED) as z:
     z.write("plugin.toml")
-    for f in sorted(os.listdir("native")):
-        z.write("native/" + f)' "$root/dist/calcentials.calcite")
+    for d in ("assets", "native"):
+        for f in sorted(os.listdir(d)):
+            z.write(d + "/" + f)' "$root/dist/calcentials.calcite")
 fi
 if command -v unzip > /dev/null; then
     unzip -Z1 dist/calcentials.calcite

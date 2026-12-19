@@ -24,6 +24,9 @@ extern "C" fn test_host_languages(mode: i32)
 extern "C" fn test_host_tops(mode: i32)
 extern "C" fn test_host_no_prefix(off: i32)
 extern "C" fn test_host_no_console(off: i32)
+extern "C" fn test_host_no_food(off: i32)
+extern "C" fn test_host_no_layer(off: i32)
+extern "C" fn test_host_select(slot: i32)
 extern "C" fn test_host_forget_sessions(key: u64)
 extern "C" fn test_host_follow(on: i32)
 extern "C" fn test_host_take_task() -> u64
@@ -359,6 +362,18 @@ fn main() {
     run("/heal (player, no console)", GLOBAL, "heal", "player", [])
     settle("/heal without console")
     unsafe { test_host_no_console(0) }
+    // /feed sets hunger in the player's region. A host from before player_set_food can't feed, and
+    // /heal still fills health there.
+    run("/feed (player)", GLOBAL, "feed", "player", [])
+    settle("/feed")
+    run("/feed Steve (console)", GLOBAL, "feed", "console", [("target", Tag.Long(i64.wrap(STEVE)))])
+    settle("/feed Steve")
+    unsafe { test_host_no_food(1) }
+    run("/feed (player, no hunger call)", GLOBAL, "feed", "player", [])
+    settle("/feed without the hunger call")
+    run("/heal (player, no hunger call)", GLOBAL, "heal", "player", [])
+    settle("/heal without the hunger call")
+    unsafe { test_host_no_food(0) }
     run_as("/feed Steve (Alex, without .others)", GLOBAL, "feed", "player", ALEX, [("target", Tag.Long(i64.wrap(STEVE)))])
     // Homes, spawn, warps and /back for someone else, sent to their region.
     run("/sethome (player)", REGION, "sethome", "player", [])
@@ -487,10 +502,25 @@ fn main() {
     run("/worth diamond (player)", REGION, "worth", "player", [("item", arg("Diamond"))])
     run("/worth dirt (player)", REGION, "worth", "player", [("item", arg("minecraft:dirt"))])
     run("/worth (player)", REGION, "worth", "player", [])
+    run("/worth hand (player, host can't tell)", REGION, "worth", "player", [("item", arg("hand"))])
+    // Where the host says which hotbar slot is selected, /worth is about the item in hand.
+    unsafe { test_host_select(0) }
+    run("/worth (holding diamonds)", REGION, "worth", "player", [])
+    run("/worth all (holding diamonds)", REGION, "worth", "player", [("item", arg("all"))])
+    unsafe { test_host_select(3) }
+    run("/worth (empty hand)", REGION, "worth", "player", [])
+    run("/worth hand (empty hand)", REGION, "worth", "player", [("item", arg("Hand"))])
+    unsafe { test_host_select(-1) }
     run("/setworth dirt 0.05 (console)", GLOBAL, "setworth", "console", [("item", arg("dirt")), ("price", arg("0.05"))])
     run("/setworth nope 1 (console)", GLOBAL, "setworth", "console", [("item", arg("nope")), ("price", arg("1"))])
     run("/setworth dirt cheap (console)", GLOBAL, "setworth", "console", [("item", arg("dirt")), ("price", arg("cheap"))])
     run("/sell hand (player)", REGION, "sell", "player", [("what", arg("hand"))])
+    // /sell hand sells from the stack in hand only: 10 of the 64 dirt in slot 1.
+    unsafe { test_host_select(1) }
+    run("/sell hand 10 (holding dirt)", REGION, "sell", "player", [("what", arg("hand")), ("amount", Tag.Int(10))])
+    unsafe { test_host_select(3) }
+    run("/sell hand (empty hand)", REGION, "sell", "player", [("what", arg("hand"))])
+    unsafe { test_host_select(-1) }
     run("/sell stone (player)", REGION, "sell", "player", [("what", arg("stone"))])
     run("/sell emerald (player)", REGION, "sell", "player", [("what", arg("emerald"))])
     run("/sell diamond 4 (player)", REGION, "sell", "player", [("what", arg("diamond")), ("amount", Tag.Int(4))])
@@ -503,6 +533,17 @@ fn main() {
     put_slot(7, damaged_stack("minecraft:iron_pickaxe", 40))
     put_slot(8, item_stack("minecraft:iron_sword", 1))
     run("/repair hand (player)", REGION, "repair", "player", [("what", arg("hand"))])
+    run("/repair everything (player)", REGION, "repair", "player", [("what", arg("everything"))])
+    // /repair hand looks only at the held slot: the fresh sword needs nothing, and an empty hand
+    // has nothing to repair.
+    unsafe { test_host_select(8) }
+    run("/repair hand (holding a fresh sword)", REGION, "repair", "player", [("what", arg("hand"))])
+    unsafe { test_host_select(3) }
+    run("/repair hand (empty hand)", REGION, "repair", "player", [("what", arg("hand"))])
+    unsafe { test_host_select(7) }
+    run("/repair hand (holding a worn pickaxe)", REGION, "repair", "player", [("what", arg("hand"))])
+    unsafe { test_host_select(-1) }
+    put_slot(7, damaged_stack("minecraft:iron_pickaxe", 40))
     run("/repair (player)", REGION, "repair", "player", [])
     run("/repair again (player)", REGION, "repair", "player", [])
     run("/sell all (player)", REGION, "sell", "player", [("what", arg("all"))])
@@ -766,6 +807,13 @@ fn main() {
     settle("/afk with a prefix")
     run("/afk (back, with a prefix) (player)", GLOBAL, "afk", "player", [])
     settle("/afk back with a prefix")
+    // A host from before prefix layers gets it as the player's prefix.
+    unsafe { test_host_no_layer(1) }
+    run("/afk (no prefix layers) (player)", GLOBAL, "afk", "player", [])
+    settle("/afk without prefix layers")
+    run("/afk (back, no prefix layers) (player)", GLOBAL, "afk", "player", [])
+    settle("/afk back without prefix layers")
+    unsafe { test_host_no_layer(0) }
     unsafe { test_host_no_prefix(1) }
     run("/afk (no virtual capability) (player)", GLOBAL, "afk", "player", [])
     settle("/afk without virtual")

@@ -13,7 +13,7 @@ The name is Calcite and Essentials put together. It is one native [Calx](https:/
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
 > [!IMPORTANT]
-> Calcentials targets the Calcite plugin API `calcite_v1`. On a live Calcite server from the 2026-12-16 nightly on, homes, warps, the spawns, `/back`, teleport requests, `/tpr`, `/top`, `/bottom`, `/jump`, jails, kits, the economy, chat formatting and respawning at spawn work today. Calcite's server doesn't do everything the API describes yet: it can't run console commands for plugins, which `/feed`, the kicks and the hunger and effects part of `/heal` need. Each feature starts working as Calcite adds what it needs. See [Status](docs/status.md).
+> Calcentials targets the Calcite plugin API `calcite_v1` and is built for the Calcite nightly of 2026-12-18. That nightly runs console commands for plugins, tells them which item a player holds, sets hunger, and sends them vanilla teleports and commands. So `/feed`, `/heal`, the kicks, `/tempban`, `/sell hand`, `/back` after vanilla `/tp` and mutes for `/msg` work there, along with homes, warps, the spawns, teleport requests, `/tpr`, jails, kits, the economy and chat formatting. On an older nightly, from 2026-12-16 on, the rest works, and a command that needs something newer says so. See [Status](docs/status.md).
 
 ## Features
 
@@ -59,7 +59,7 @@ All of this fits in [`calcentials.calx`](calcentials.calx). [Architecture](docs/
 
 1. Download `calcentials.calcite` from the [latest release](https://github.com/TrygveDev/calcentials/releases/latest).
 2. Stop the server. Put `calcentials.calcite` in its `plugins/` folder. Do not unpack the file.
-3. Add `calcentials` to `trusted-plugins` in `calcite.properties`. Calcite needs this for every prebuilt plugin. `/heal` and `/feed` also need it, because they run console commands for hunger and effects.
+3. Add `calcentials` to `trusted-plugins` in `calcite.properties`. Calcite needs this for every prebuilt plugin. `/heal`'s effects, `/suicide`, `/lightning`, `/tempban`, `/kickall` and the AFK kick also need it, because they run console commands.
 
    ```properties
    trusted-plugins=calcentials

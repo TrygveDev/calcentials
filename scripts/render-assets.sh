@@ -45,6 +45,13 @@ render wordmark-dark 680 132 1 wordmark-dark.png
 render logo 512 512 1 logo.png
 render logo-dark 512 512 1 logo-dark.png
 
+# The Calcite plugin directory's icon and gallery, uploaded in the directory's Studio.
+mkdir -p assets/directory
+render icon 512 512 2 directory/icon.png
+for g in hero homes tpa money kits fast import; do
+    render "gallery-$g" 1920 1080 1 "directory/gallery-$g.png"
+done
+
 # The logo as SVG: the page prints the source, and the browser dumps it.
 "$browser" --headless --disable-gpu --no-first-run --user-data-dir="$(native "$profile")" \
     --virtual-time-budget=10000 --dump-dom "$page#svg" 2> /dev/null |

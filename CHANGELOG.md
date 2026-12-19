@@ -4,8 +4,11 @@ All notable changes to Calcentials are listed here. The format follows [Keep a C
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-19
+
 ### Added
 
+- `/sell hand` sells the stack in your hand, `/worth` shows what the item in your hand sells for, with `/worth all` for your whole inventory, and `/repair hand` repairs the item in your hand. They read the selected hotbar slot with Calcite's `player_selected_slot` ([ellipog/calcite#899](https://github.com/ellipog/calcite/pull/899)), in the 2026-12-18 nightly.
 - Calcentials now supports English, Simplified Chinese, Japanese, Spanish and Brazilian Portuguese. It uses each player's client language when available and the `language` setting otherwise.
 - `/calcentials import essentials` imports warps from EssentialsX, and each player's homes when they're next online, with `import_worlds` for world names ([#8](https://github.com/TrygveDev/calcentials/issues/8))
 - Teleport delays and cooldowns for `/home`, `/warp`, `/spawn`, `/back`, `/tpr` and teleport requests, with `calcentials.teleport.bypass` ([#7](https://github.com/TrygveDev/calcentials/issues/7))
@@ -23,7 +26,7 @@ All notable changes to Calcentials are listed here. The format follows [Keep a C
 - A directory of every player who has joined, so commands work with offline players' names
 - Jails: `/setjail`, `/deljail`, `/jails`, `/jail` and `/unjail`, with times, `jail_allowed_commands` and `calcentials.jail.exempt`. Jailed players go back to the jail when they join or respawn, can't teleport out, and go back to where they were when they're let out. `/whois` shows jails.
 - `/jump` (`/jumpto`), which teleports a player onto the block they're looking at, up to `jump_max_distance`
-- `/worth`, `/sell` and `/setworth`, with prices in `worth` in the config. `/sell hand` waits for Calcite to tell plugins which item a player holds.
+- `/worth`, `/sell` and `/setworth`, with prices in `worth` in the config
 - `chat_format`, which formats chat by cancelling each message and sending it again. Players who `/ignore` the sender don't see it.
 - `/fly` and `/speed`, which change a player's abilities
 - Commands take another player's name, as in EssentialsX, with a `.others` node for each: `/god`, `/fly`, `/speed`, `/heal`, `/feed`, `/spawn`, `/warp`, `/back`, `/kit`, `/afk`, `/getpos`, `/tptoggle`, `/tpauto`, `/msgtoggle`, `/paytoggle` and `/socialspy`. They also work from the console, which reports to the server log.
@@ -40,7 +43,7 @@ All notable changes to Calcentials are listed here. The format follows [Keep a C
 - `/calcentials import essentials` imports each player's balance with their homes, once
 - An economy service, `calcentials.economy`, so other plugins can read balances and make deposits, withdrawals and transfers, as Vault does on Paper. [Economy service](docs/economy-service.md) is the guide. Calcentials now asks for the `messaging` capability, and loads without the service where Calcite can't share services yet.
 - A spawn for each world: `/setspawn world` sets the spawn of the world you stand in, and `/delspawn [world]` removes it. `/spawn` and `respawn_at_spawn` use a world's own spawn where it has one.
-- `afk_prefix`, as EssentialsX's `afk-list-name`: shown before an AFK player's name in the tab list, in chat and above their head. It's off by default, because a player has one prefix and it takes the place of another plugin's while they're AFK. Calcentials now asks for the `virtual` capability for it.
+- `afk_prefix`, as EssentialsX's `afk-list-name`: shown before an AFK player's name in the tab list, in chat and above their head. It's off by default. Calcentials now asks for the `virtual` capability for it.
 - `cancel_afk_on_move`, as in EssentialsX: an AFK player is back as soon as they walk into another block, and moving cancels a teleport delay at once. It's off by default, because Calcite does extra work for every step while a plugin listens for walking.
 
 ### Changed
@@ -49,7 +52,8 @@ All notable changes to Calcentials are listed here. The format follows [Keep a C
 - `/ignore` hides public chat without `chat_format` too. Chat stays signed unless an online player ignores the sender, and then that message goes to everyone else as `<name> message`.
 - `/bottom` reads the column below the player in one call instead of a call for each block, and finds places in worlds that go lower than y -64
 - The 20-second timer writes the auto-AFK record only when someone moved, left or went AFK
-- Calcentials builds against Calcite main from 2026-12-16, with Calx `0.1.0-nightly.202612160808`, as Calcite's 2026-12-16 nightly is. On a live server, that Calcite has world names and player languages ([ellipog/calcite#207](https://github.com/ellipog/calcite/pull/207)), so homes, warps, the spawns, `/tpa` and sending players to jail work there. It shares services between plugins ([ellipog/calcite#263](https://github.com/ellipog/calcite/pull/263)), so the economy service works, and sends chat to plugins ([ellipog/calcite#503](https://github.com/ellipog/calcite/pull/503)), so `chat_format`, mutes and `/ignore` work for chat. Commands and tasks can read blocks ([ellipog/calcite#477](https://github.com/ellipog/calcite/pull/477)), so `/tpr`, `/top`, `/bottom` and `/jump` work there, and it tells plugins when a player respawns ([ellipog/calcite#529](https://github.com/ellipog/calcite/pull/529)), so `respawn_at_spawn` works and jailed players respawn in their jail.
+- Calcentials builds against Calcite's 2026-12-18 nightly ([`f95637c`](https://github.com/ellipog/calcite/commit/f95637c0e544e6843db247b9683d0c78e40c3362)), with Calx `0.1.0-nightly.202612171854`, and declares `api_version = "1.1"`. It still loads on older nightlies. Calcite from the 2026-12-17 nightly on runs console commands for plugins ([ellipog/calcite#871](https://github.com/ellipog/calcite/pull/871)) and broadcasts for them, and sends them `command_preprocess` and `player_teleport`. So `/suicide`, `/lightning`, `/tempban`, `/kickall`, the AFK kick and `/heal`'s effects work on a live server, `/r` works after vanilla `/msg`, mutes and `/ignore` apply to `/msg`, `/back` returns from vanilla `/tp`, and jailed players can't teleport out.
+- On a live server, Calcite from the 2026-12-16 nightly on has world names and player languages ([ellipog/calcite#207](https://github.com/ellipog/calcite/pull/207)), so homes, warps, the spawns, `/tpa` and sending players to jail work there. It shares services between plugins ([ellipog/calcite#263](https://github.com/ellipog/calcite/pull/263)), so the economy service works, and sends chat to plugins ([ellipog/calcite#503](https://github.com/ellipog/calcite/pull/503)), so `chat_format`, mutes and `/ignore` work for chat. Commands and tasks can read blocks ([ellipog/calcite#477](https://github.com/ellipog/calcite/pull/477)), so `/tpr`, `/top`, `/bottom` and `/jump` work there, and it tells plugins when a player respawns ([ellipog/calcite#529](https://github.com/ellipog/calcite/pull/529)), so `respawn_at_spawn` works and jailed players respawn in their jail.
 - `/heal` fills health with Calcite's `player_heal` ([ellipog/calcite#542](https://github.com/ellipog/calcite/pull/542)), in the player's region, and runs console commands only to clear effects and fill hunger. So it restores health on a live server, where Calcite can't run console commands for plugins yet.
 - A player's death becomes their `/back` when they respawn, and Calcentials no longer listens for `entity_death`. Calcite sends that event for every mob that dies but not for players ([ellipog/calcite#566](https://github.com/ellipog/calcite/pull/566)), so the handler cost a plugin call for each mob and never set `/back`. Now `/back` after a death works on a live server.
 - Calcentials's own teleports set `/back` themselves, so `/back` works on a live server, where Calcite doesn't send `player_teleport` to plugins yet. `/top` and `/bottom` now set `/back` too.
@@ -58,6 +62,9 @@ All notable changes to Calcentials are listed here. The format follows [Keep a C
 - `/god` also makes the player invulnerable, so it works while Calcite doesn't send damage events to plugins
 - Social spy is a toggle, `/socialspy`, instead of a permission, and `calcentials.socialspy` defaults to operators
 - `/heal` clears all effects, as in EssentialsX
+- `/feed` and `/heal`'s hunger use Calcite's `player_set_food` ([ellipog/calcite#1129](https://github.com/ellipog/calcite/pull/1129)) in the player's region, instead of a console command. `/feed` gives saturation 10, as EssentialsX does. `/heal` still clears effects as the console.
+- `afk_prefix` is a prefix layer of Calcentials's own ([ellipog/calcite#902](https://github.com/ellipog/calcite/pull/902)), in front of another plugin's prefix, such as a rank, instead of taking its place. On an older Calcite it takes the player's prefix, as before.
+- `/repair` with anything but `hand` or `all` says how to use it
 - `/kit` tells the player when one of the kit's items doesn't exist, and gives nothing, instead of giving part of the kit
 - Kits from the config no longer need Calcite's `item_make`, so they work on a live server today
 - Broadcasts, `/helpop` and AFK and join announcements reach each player as a message when Calcite's live server can't broadcast for plugins yet
@@ -91,5 +98,6 @@ All notable changes to Calcentials are listed here. The format follows [Keep a C
 - `/heal`, `/feed`, `/broadcast` (`/bc`), `/god`, `/top`, `/afk`, `/motd`, `/ping`
 - Permission nodes of the form `calcentials.<command>`
 
-[Unreleased]: https://github.com/TrygveDev/calcentials/compare/v0.1.0...HEAD
+[Unreleased]: https://github.com/TrygveDev/calcentials/compare/v0.2.0...HEAD
+[0.2.0]: https://github.com/TrygveDev/calcentials/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/TrygveDev/calcentials/releases/tag/v0.1.0

@@ -149,7 +149,7 @@ Calcite and vanilla Minecraft already have many EssentialsX commands. Calcential
 These EssentialsX features are not in Calcentials yet. Each needs something Calcite's plugin API doesn't have yet.
 
 - `/nick` and `/realname`: Calcite keeps signed chat as the player sent it ([D45](https://github.com/ellipog/calcite/blob/main/docs/decisions.md)), and has no call to change the name a player shows with. Chat formatting works: with `chat_format` set, Calcentials cancels each message and sends the formatted line itself, and `/ignore` then hides public chat too. A prefix placeholder needs a call to read a player's prefix.
-- `/sell hand`, `/worth` for the held item, `/repair hand` (`/repair all` works), `/hat`, `/more`, `/itemname`, `/itemlore`, `/powertool`, `/condense`, `/skull`, `/book`: there's no way to read which item a player holds yet.
+- `/hat`, `/more`, `/itemname`, `/itemlore`, `/powertool`, `/condense`, `/skull`, `/book`: not written yet. Calcite tells plugins which item a player holds from the 2026-12-18 nightly on, and `/sell hand`, `/worth` and `/repair hand` use it.
 - `/workbench`, `/anvil`, `/enderchest`, `/invsee`, `/disposal`: virtual menus are plugin-run containers, without vanilla's crafting or a live view of another inventory.
 - `/vanish`, `/ptime`, `/pweather`: these need per-player visibility, time and weather.
 - `/sudo`: there's no call to run a command as a player.

@@ -273,6 +273,21 @@ static int32_t h_player_heal(void* h, uint64_t ctx, uint64_t p, float amount) {
     note("heal %llu %.1f", (unsigned long long)(p & 0xffffffffull), amount);
     return 0;
 }
+/* Hunger works unless the runner turns it off, as on a host from before player_set_food. */
+static int no_food = 0;
+static int32_t h_player_set_food(void* h, uint64_t ctx, uint64_t p, int32_t food, float saturation) {
+    if (no_food) { return CALCITE_V1_STATUS_UNSUPPORTED; }
+    if (food < 0 || food > 20 || !(saturation >= 0.0f) || saturation > (float)food) { return CALCITE_V1_STATUS_BAD_ARGUMENT; }
+    note("food %llu %d %.1f", (unsigned long long)(p & 0xffffffffull), food, saturation);
+    return 0;
+}
+/* The hotbar slot Steve holds, or -1 for a host from before player_selected_slot. */
+static int32_t selected = -1;
+static int32_t h_player_selected_slot(void* h, uint64_t ctx, uint64_t p, uint32_t* out) {
+    if (selected < 0) { return CALCITE_V1_STATUS_UNSUPPORTED; }
+    *out = (uint32_t)selected;
+    return 0;
+}
 static int32_t h_teleport(void* h, uint64_t ctx, uint64_t p, const uint8_t* to, size_t n) {
     CalciteV1Location l;
     if (n != sizeof l) { return -4; }
@@ -286,6 +301,14 @@ static int no_prefix = 0;
 static int32_t h_set_prefix(void* h, uint64_t ctx, uint64_t p, const uint8_t* t, size_t n) {
     if (no_prefix) { return CALCITE_V1_STATUS_MISSING_CAPABILITY; }
     note("prefix %llu %.*s", (unsigned long long)(p & 0xffffffffull), (int)n, t);
+    return 0;
+}
+/* Prefix layers work unless the runner turns them off, as on a host from before them. */
+static int no_layer = 0;
+static int32_t h_set_prefix_layer(void* h, uint64_t ctx, uint64_t p, const uint8_t* t, size_t n) {
+    if (no_prefix) { return CALCITE_V1_STATUS_MISSING_CAPABILITY; }
+    if (no_layer) { return CALCITE_V1_STATUS_UNSUPPORTED; }
+    note("prefix_layer %llu %.*s", (unsigned long long)(p & 0xffffffffull), (int)n, t);
     return 0;
 }
 static int32_t h_set_field(void* h, uint64_t ctx, const uint8_t* f, size_t fl, const uint8_t* v, size_t vl) { note("set_field %.*s %zu", (int)fl, f, vl); return 0; }
@@ -583,6 +606,9 @@ void test_host_bind(void) {
     table.world_by_name = h_world_by_name;
     table.event_set_field = h_set_field;
     table.player_set_prefix = h_set_prefix;
+    table.player_set_prefix_layer = h_set_prefix_layer;
+    table.player_set_food = h_player_set_food;
+    table.player_selected_slot = h_player_selected_slot;
     table.block_get = h_block_get;
     table.blocks_read = h_blocks_read;
     table.world_top_y = h_world_top_y;
@@ -608,6 +634,9 @@ void test_host_no_broadcast(int32_t off) { no_broadcast = off; }
 void test_host_tops(int32_t mode) { tops = mode; }
 void test_host_no_prefix(int32_t off) { no_prefix = off; }
 void test_host_no_console(int32_t off) { no_console = off; }
+void test_host_no_food(int32_t off) { no_food = off; }
+void test_host_no_layer(int32_t off) { no_layer = off; }
+void test_host_select(int32_t slot) { selected = slot; }
 /* Drops player `key`'s session records (lifetime 1), as Calcite does when they leave. */
 void test_host_forget_sessions(uint64_t key) {
     for (int i = 0; i < RECORDS; i++) {
