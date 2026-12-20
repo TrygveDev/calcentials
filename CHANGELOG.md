@@ -4,6 +4,19 @@ All notable changes to Calcentials are listed here. The format follows [Keep a C
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-20
+
+### Added
+
+- `/whois` shows whether a player is banned, for how long and why: from Calcite's ban list, or a `/tempban` on a server without plugin bans.
+
+### Changed
+
+- `/tempban` puts the ban in Calcite's own ban list, with its end, where the server has plugin bans ([ellipog/calcite#1209](https://github.com/ellipog/calcite/pull/1209), in the 2026-12-20 nightly) and grants `moderation`. Calcite lifts the ban when the time is up, so it no longer waits for Calcentials's timer or needs the console. The ban is by UUID, so it holds if the player changes their name. A player who's online is kicked with the console where it can. Calcite won't replace a ban, so `/tempban` on a player who's banned already says to `/pardon` them first. Calcentials now asks for the `moderation` capability, and uses vanilla's `/ban` as before where it isn't granted.
+- `/tpr` reads places in other regions with Calcite's terrain reads ([ellipog/calcite#1222](https://github.com/ellipog/calcite/pull/1222)), so a place that's loaded there is landed on at once. A place that isn't loaded yet is loaded while the player stays where they are, and they go straight to the ground once it's there, with any teleport delay, instead of waiting high above it. If it doesn't load within 15 seconds, or every place it tries is unsafe, the player hears why and can use `/tpr` again at once. Where Calcite can't do this, or is loading as many places this way as it will at once, the player waits above the place as before.
+- Calcentials builds against Calcite main from 2026-12-20 ([`ebc63ba`](https://github.com/ellipog/calcite/commit/ebc63baf6c2ff05902111837a5a35bea28642b87)), with Calx `0.1.0-nightly.202612171854`, and declares `api_version = "1.5"`. It still loads on older nightlies, from 2026-12-16 on.
+- `/sell`'s usage in the plugin directory listing shows `hand`.
+
 ## [0.2.0] - 2026-12-19
 
 ### Added
@@ -98,6 +111,7 @@ All notable changes to Calcentials are listed here. The format follows [Keep a C
 - `/heal`, `/feed`, `/broadcast` (`/bc`), `/god`, `/top`, `/afk`, `/motd`, `/ping`
 - Permission nodes of the form `calcentials.<command>`
 
-[Unreleased]: https://github.com/TrygveDev/calcentials/compare/v0.2.0...HEAD
+[Unreleased]: https://github.com/TrygveDev/calcentials/compare/v0.3.0...HEAD
+[0.3.0]: https://github.com/TrygveDev/calcentials/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/TrygveDev/calcentials/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/TrygveDev/calcentials/releases/tag/v0.1.0

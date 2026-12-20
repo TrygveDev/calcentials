@@ -45,7 +45,7 @@ Calcentials 不重复 Calcite 或原版已有的指令。请使用 Calcite 的 `
 
 ## 目前可用的功能
 
-Calcentials 面向 Calcite 插件 API `calcite_v1`，为 2026-12-18 的 Calcite 每夜版构建。该每夜版可以为插件运行控制台指令、告知玩家手持的物品、设置饥饿值，并把原版传送和指令发给插件。因此在该版本上，`/feed`、`/heal`、踢出、`/tempban`、`/sell hand`、原版 `/tp` 之后的 `/back` 以及对 `/msg` 的禁言都可以使用，家、传送点、出生点、传送请求、`/tpr`、监狱、礼包、经济和聊天格式也同样可用。在 2026-12-16 及之后的较旧每夜版上，其余功能可以使用，需要更新版本的指令会给出提示。详情见[状态页面](https://github.com/TrygveDev/calcentials/blob/main/docs/status.md)。
+Calcentials 面向 Calcite 插件 API `calcite_v1`，为 2026-12-20 的 Calcite main 分支构建。2026-12-18 的每夜版可以为插件运行控制台指令、告知玩家手持的物品、设置饥饿值，并把原版传送和指令发给插件。因此在该版本上，`/feed`、`/heal`、踢出、`/tempban`、`/sell hand`、原版 `/tp` 之后的 `/back` 以及对 `/msg` 的禁言都可以使用，家、传送点、出生点、传送请求、`/tpr`、监狱、礼包、经济和聊天格式也同样可用。从 2026-12-20 的每夜版起，`/tempban` 使用 Calcite 自己的封禁列表；从下一个每夜版起，`/tpr` 会在不移动玩家的情况下加载目的地。在 2026-12-16 及之后的较旧每夜版上，其余功能可以使用，需要更新版本的指令会给出提示。详情见[状态页面](https://github.com/TrygveDev/calcentials/blob/main/docs/status.md)。
 
 ## 为什么快
 
@@ -103,7 +103,7 @@ Calcentials は Calcite やバニラにすでにあるコマンドを重複し�
 
 ## 現在動作する機能
 
-Calcentials は Calcite プラグイン API `calcite_v1` を対象とし、2026-12-18 のナイトリー版の Calcite 向けにビルドされています。このナイトリー版では、プラグインからコンソールコマンドを実行でき、プレイヤーが手に持っているアイテムを判別でき、満腹度を設定でき、原版のテレポートとコマンドがプラグインに届きます。そのため、`/feed`、`/heal`、キック、`/tempban`、`/sell hand`、原版の `/tp` の後の `/back`、`/msg` のミュートが、ホーム、ワープ地点、スポーン、テレポートリクエスト、`/tpr`、牢屋、キット、経済、チャット書式とともに動作します。2026-12-16 以降の古いナイトリー版では、それ以外は動作し、新しい版が必要なコマンドはその旨を表示します。詳しくは[ステータスページ](https://github.com/TrygveDev/calcentials/blob/main/docs/status.md)をご覧ください。
+Calcentials は Calcite プラグイン API `calcite_v1` を対象とし、2026-12-20 時点の Calcite main 向けにビルドされています。2026-12-18 のナイトリー版では、プラグインからコンソールコマンドを実行でき、プレイヤーが手に持っているアイテムを判別でき、満腹度を設定でき、原版のテレポートとコマンドがプラグインに届きます。そのため、`/feed`、`/heal`、キック、`/tempban`、`/sell hand`、原版の `/tp` の後の `/back`、`/msg` のミュートが、ホーム、ワープ地点、スポーン、テレポートリクエスト、`/tpr`、牢屋、キット、経済、チャット書式とともに動作します。2026-12-20 のナイトリー版からは `/tempban` が Calcite 自身の BAN リストを使い、次のナイトリー版からは `/tpr` がプレイヤーを動かさずに目的地を読み込みます。2026-12-16 以降の古いナイトリー版では、それ以外は動作し、新しい版が必要なコマンドはその旨を表示します。詳しくは[ステータスページ](https://github.com/TrygveDev/calcentials/blob/main/docs/status.md)をご覧ください。
 
 ## 速さの理由
 
@@ -161,7 +161,7 @@ Cada nodo de permiso tiene la forma `calcentials.<comando>`.
 
 ## Qué funciona hoy
 
-Calcentials usa la API de plugins de Calcite `calcite_v1` y está compilado para la versión nightly de Calcite del 2026-12-18. Esa versión ejecuta comandos de consola para los plugins, les dice qué objeto tiene un jugador en la mano, cambia el hambre y les envía los teletransportes y comandos de vanilla. Por eso allí funcionan `/feed`, `/heal`, las expulsiones, `/tempban`, `/sell hand`, `/back` después de un `/tp` de vanilla y los silencios en `/msg`, junto con las casas, los puntos de teletransporte, los spawns, las solicitudes de teletransporte, `/tpr`, las cárceles, los kits, la economía y el formato de chat. En una versión nightly anterior, desde la del 2026-12-16, el resto funciona y los comandos que necesitan algo más reciente lo indican. La [página de estado](https://github.com/TrygveDev/calcentials/blob/main/docs/status.md) tiene los detalles.
+Calcentials usa la API de plugins de Calcite `calcite_v1` y está compilado para la rama main de Calcite del 2026-12-20. La versión nightly del 2026-12-18 ejecuta comandos de consola para los plugins, les dice qué objeto tiene un jugador en la mano, cambia el hambre y les envía los teletransportes y comandos de vanilla. Por eso allí funcionan `/feed`, `/heal`, las expulsiones, `/tempban`, `/sell hand`, `/back` después de un `/tp` de vanilla y los silencios en `/msg`, junto con las casas, los puntos de teletransporte, los spawns, las solicitudes de teletransporte, `/tpr`, las cárceles, los kits, la economía y el formato de chat. Desde la versión nightly del 2026-12-20, `/tempban` usa la propia lista de bloqueos de Calcite, y desde la siguiente, `/tpr` carga el destino sin mover al jugador. En una versión nightly anterior, desde la del 2026-12-16, el resto funciona y los comandos que necesitan algo más reciente lo indican. La [página de estado](https://github.com/TrygveDev/calcentials/blob/main/docs/status.md) tiene los detalles.
 
 ## Por qué es rápido
 
@@ -219,7 +219,7 @@ Todo nó de permissão tem a forma `calcentials.<comando>`.
 
 ## O que funciona hoje
 
-O Calcentials usa a API de plugins do Calcite `calcite_v1` e é compilado para a versão nightly do Calcite de 2026-12-18. Essa versão executa comandos de console para plugins, informa qual item o jogador está segurando, altera a fome e envia aos plugins os teleportes e comandos do vanilla. Por isso, lá funcionam `/feed`, `/heal`, as expulsões, `/tempban`, `/sell hand`, `/back` depois de um `/tp` do vanilla e o silenciamento no `/msg`, junto com casas, warps, spawns, pedidos de teleporte, `/tpr`, prisões, kits, a economia e o formato de chat. Em uma versão nightly anterior, a partir da de 2026-12-16, o resto funciona e os comandos que precisam de algo mais novo avisam. A [página de status](https://github.com/TrygveDev/calcentials/blob/main/docs/status.md) tem os detalhes.
+O Calcentials usa a API de plugins do Calcite `calcite_v1` e é compilado para a branch main do Calcite de 2026-12-20. A versão nightly de 2026-12-18 executa comandos de console para plugins, informa qual item o jogador está segurando, altera a fome e envia aos plugins os teleportes e comandos do vanilla. Por isso, lá funcionam `/feed`, `/heal`, as expulsões, `/tempban`, `/sell hand`, `/back` depois de um `/tp` do vanilla e o silenciamento no `/msg`, junto com casas, warps, spawns, pedidos de teleporte, `/tpr`, prisões, kits, a economia e o formato de chat. A partir da versão nightly de 2026-12-20, o `/tempban` usa a própria lista de banimentos do Calcite, e a partir da seguinte, o `/tpr` carrega o destino sem mover o jogador. Em uma versão nightly anterior, a partir da de 2026-12-16, o resto funciona e os comandos que precisam de algo mais novo avisam. A [página de status](https://github.com/TrygveDev/calcentials/blob/main/docs/status.md) tem os detalhes.
 
 ## Por que é rápido
 

@@ -31,7 +31,7 @@ Every permission node has the form `calcentials.<command>`.
 
 ## What works today
 
-Calcentials targets the Calcite plugin API `calcite_v1` and is built for the Calcite nightly of 2026-12-18. That nightly runs console commands for plugins, tells them which item a player holds, sets hunger, and sends them vanilla teleports and commands. So `/feed`, `/heal`, the kicks, `/tempban`, `/sell hand`, `/back` after vanilla `/tp` and mutes for `/msg` work there, along with homes, warps, the spawns, teleport requests, `/tpr`, jails, kits, the economy and chat formatting. On an older nightly, from 2026-12-16 on, the rest works, and a command that needs something newer says so. The [status page](https://github.com/TrygveDev/calcentials/blob/main/docs/status.md) has the details.
+Calcentials targets the Calcite plugin API `calcite_v1` and is built for Calcite main from 2026-12-20. The 2026-12-18 nightly runs console commands for plugins, tells them which item a player holds, sets hunger, and sends them vanilla teleports and commands. So `/feed`, `/heal`, the kicks, `/tempban`, `/sell hand`, `/back` after vanilla `/tp` and mutes for `/msg` work there, along with homes, warps, the spawns, teleport requests, `/tpr`, jails, kits, the economy and chat formatting. From the 2026-12-20 nightly on, `/tempban` uses Calcite's own ban list, and from the next one `/tpr` loads places without moving the player. On an older nightly, from 2026-12-16 on, the rest works, and a command that needs something newer says so. The [status page](https://github.com/TrygveDev/calcentials/blob/main/docs/status.md) has the details.
 
 ## Why it's fast
 

@@ -13,7 +13,7 @@ The name is Calcite and Essentials put together. It is one native [Calx](https:/
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
 > [!IMPORTANT]
-> Calcentials targets the Calcite plugin API `calcite_v1` and is built for the Calcite nightly of 2026-12-18. That nightly runs console commands for plugins, tells them which item a player holds, sets hunger, and sends them vanilla teleports and commands. So `/feed`, `/heal`, the kicks, `/tempban`, `/sell hand`, `/back` after vanilla `/tp` and mutes for `/msg` work there, along with homes, warps, the spawns, teleport requests, `/tpr`, jails, kits, the economy and chat formatting. On an older nightly, from 2026-12-16 on, the rest works, and a command that needs something newer says so. See [Status](docs/status.md).
+> Calcentials targets the Calcite plugin API `calcite_v1` and is built for Calcite main from 2026-12-20. The 2026-12-18 nightly runs console commands for plugins, tells them which item a player holds, sets hunger, and sends them vanilla teleports and commands. So `/feed`, `/heal`, the kicks, `/tempban`, `/sell hand`, `/back` after vanilla `/tp` and mutes for `/msg` work there, along with homes, warps, the spawns, teleport requests, `/tpr`, jails, kits, the economy and chat formatting. From the 2026-12-20 nightly on, `/tempban` uses Calcite's own ban list, and from the next one `/tpr` loads places without moving the player. On an older nightly, from 2026-12-16 on, the rest works, and a command that needs something newer says so. See [Status](docs/status.md).
 
 ## Features
 
@@ -59,7 +59,7 @@ All of this fits in [`calcentials.calx`](calcentials.calx). [Architecture](docs/
 
 1. Download `calcentials.calcite` from the [latest release](https://github.com/TrygveDev/calcentials/releases/latest).
 2. Stop the server. Put `calcentials.calcite` in its `plugins/` folder. Do not unpack the file.
-3. Add `calcentials` to `trusted-plugins` in `calcite.properties`. Calcite needs this for every prebuilt plugin. `/heal`'s effects, `/suicide`, `/lightning`, `/tempban`, `/kickall` and the AFK kick also need it, because they run console commands.
+3. Add `calcentials` to `trusted-plugins` in `calcite.properties`. Calcite from 2026-12-19 on loads it without this, but only a trusted plugin gets the `console` and `moderation` capabilities. `/heal`'s effects, `/suicide`, `/lightning`, `/kickall` and the AFK kick need `console`, and `/tempban` needs `moderation` or `console`. You can grant them in `plugins/capabilities.toml` instead.
 
    ```properties
    trusted-plugins=calcentials

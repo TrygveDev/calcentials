@@ -27,6 +27,8 @@ extern "C" fn test_host_no_console(off: i32)
 extern "C" fn test_host_no_food(off: i32)
 extern "C" fn test_host_no_layer(off: i32)
 extern "C" fn test_host_select(slot: i32)
+extern "C" fn test_host_terrain(mode: i32, full: i32)
+extern "C" fn test_host_bans(on: i32)
 extern "C" fn test_host_forget_sessions(key: u64)
 extern "C" fn test_host_follow(on: i32)
 extern "C" fn test_host_take_task() -> u64
@@ -600,6 +602,13 @@ fn main() {
     run("/tempban Alex 1d griefing (console)", GLOBAL, "tempban", "console", [("target", Tag.String(String("Alex"))), ("time", Tag.String(String("1d"))), ("reason", Tag.String(String("griefing")))])
     run("/tempban Alex soon (console)", GLOBAL, "tempban", "console", [("target", Tag.String(String("Alex"))), ("time", Tag.String(String("soon")))])
     run("/whois Alex (console)", GLOBAL, "whois", "console", [("name", Tag.String(String("Alex")))])
+    // Where Calcite has plugin bans, /tempban puts the ban in its list, which lifts it, and kicks a
+    // player who's online. Calcite won't replace a ban, so a second one is refused.
+    unsafe { test_host_bans(1) }
+    run("/tempban Steve 2h spam (native bans)", GLOBAL, "tempban", "console", [("target", arg("Steve")), ("time", arg("2h")), ("reason", arg("spam"))])
+    run("/tempban Steve 1d (banned already)", GLOBAL, "tempban", "console", [("target", arg("Steve")), ("time", arg("1d"))])
+    run("/whois Steve (native ban)", GLOBAL, "whois", "console", [("name", arg("Steve"))])
+    unsafe { test_host_bans(0) }
     run("/kickall (player)", GLOBAL, "kickall", "player", [])
     // Jails.
     run("/jails with none (console)", GLOBAL, "jails", "console", [])
@@ -783,6 +792,34 @@ fn main() {
     fire("player_join (left while /tpr waited)", EVENT_PLAYER_JOIN)
     run_task("tpr_landing (after the join)")
     unsafe { test_host_tops(0) }
+    // Where Calcite reads terrain in other regions, a column that's there is read at once, and one
+    // that isn't is loaded while the player stays put. They go straight to the ground once it's
+    // there, or hear why not, with the cooldown undone.
+    unsafe { test_host_advance(301000) }
+    unsafe { test_host_tops(1) }
+    unsafe { test_host_terrain(1, 1) }
+    run("/tpr (another region, there) (player)", REGION, "tpr", "player", [])
+    unsafe { test_host_advance(301000) }
+    unsafe { test_host_terrain(1, 0) }
+    run("/tpr (another region, loading) (player)", REGION, "tpr", "player", [])
+    run_task("tpr_look (still loading)")
+    unsafe { test_host_terrain(1, 1) }
+    run_task("tpr_look (loaded)")
+    unsafe { test_host_advance(301000) }
+    unsafe { test_host_terrain(1, 0) }
+    run("/tpr (another region, never loads) (player)", REGION, "tpr", "player", [])
+    run_task_out("tpr_look (never loads)")
+    unsafe { test_host_terrain(1, 0) }
+    run("/tpr (right after one that didn't load) (player)", REGION, "tpr", "player", [])
+    unsafe { test_host_terrain(1, 2) }
+    run_task("tpr_look (all water)")
+    // With as many chunks loading as Calcite allows, the player waits above the column as before.
+    unsafe { test_host_advance(301000) }
+    unsafe { test_host_terrain(2, 0) }
+    run("/tpr (no load tickets left) (player)", REGION, "tpr", "player", [])
+    unsafe { test_host_tops(0) }
+    run_task("tpr_landing (no load tickets left)")
+    unsafe { test_host_terrain(0, 0) }
     unsafe { test_host_follow(0) }
     // Walking. Calcentials listens only with cancel_afk_on_move on. Then an AFK player is back, and a
     // teleport delay is cancelled, as soon as they walk into another block.

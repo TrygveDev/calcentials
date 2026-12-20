@@ -114,8 +114,8 @@ import_worlds = [
 --- manifest ---
 id = "calcentials"
 name = "Calcentials"
-version = "0.2.0"
-api_version = "1.1"
+version = "0.3.0"
+api_version = "1.5"
 == /homes (player) -> 0
 text <gray>No homes yet. Set one with /sethome.
 reply 0 <gray>No homes yet. Set one with /sethome.
@@ -989,11 +989,35 @@ text <gold>Whois <white>Alex
 <gold>Online at: <white>30, 64, -21 <gray>(ping 7 ms, game mode 0)
 <gold>Balance: <white>$6.50
 <gold>Muted: <white>yes: rude words
+<gold>Banned: <white>yes for 1d
 reply 0 <gold>Whois <white>Alex
 <gold>UUID: <white>2-2
 <gold>Online at: <white>30, 64, -21 <gray>(ping 7 ms, game mode 0)
 <gold>Balance: <white>$6.50
 <gold>Muted: <white>yes: rude words
+<gold>Banned: <white>yes for 1d
+== /tempban Steve 2h spam (native bans) -> 0
+by_name Steve
+ban 1 Steve 8205000 spam
+console kick Steve spam
+text <green>Banned <white>Steve<green> for 2h.
+reply 0 <green>Banned <white>Steve<green> for 2h.
+== /tempban Steve 1d (banned already) -> 0
+by_name Steve
+text <red>Steve is banned already. Lift that ban with /pardon Steve first.
+reply 1 <red>Steve is banned already. Lift that ban with /pardon Steve first.
+== /whois Steve (native ban) -> 0
+by_name Steve
+text <gold>Whois <white>Steve
+<gold>UUID: <white>1-1
+<gold>Online at: <white>10, 64, -21 <gray>(ping 42 ms, game mode 0)
+<gold>Balance: <white>$416.00
+<gold>Banned: <white>yes for 2h: spam
+reply 0 <gold>Whois <white>Steve
+<gold>UUID: <white>1-1
+<gold>Online at: <white>10, 64, -21 <gray>(ping 42 ms, game mode 0)
+<gold>Balance: <white>$416.00
+<gold>Banned: <white>yes for 2h: spam
 == /kickall (player) -> 0
 console kick Alex Everyone was kicked.
 text <green>Kicked <white>1<green> player.
@@ -1583,6 +1607,85 @@ write 1 1 0 EssData 527
 write 1 1 1 EssLive 207
 teleport 1 33.50 -59.00 -84.50
 == tpr_landing (after the join) -> 0
+== /tpr (another region, there) (player) -> 0
+check calcentials.teleport.bypass
+top 93 -11
+terrain_top 93 -11
+write 1 1 0 EssData 527
+teleport 1 93.50 -59.00 -10.50
+write 1 1 1 EssLive 207
+text <green>Teleporting to <white>93, -11<green>.
+reply 0 <green>Teleporting to <white>93, -11<green>.
+== /tpr (another region, loading) (player) -> 0
+check calcentials.teleport.bypass
+top 9 -80
+terrain_top 9 -80
+terrain_request 9 -80
+write 1 1 0 EssData 527
+task 1 5 0 749059922
+text <gold>Looking for a safe place…
+reply 0 <gold>Looking for a safe place…
+== tpr_look (still loading) -> 0
+terrain_top 9 -80
+task 1 5 0 749059922
+== tpr_look (loaded) -> 0
+terrain_top 9 -80
+teleport 1 9.50 -59.00 -79.50
+write 1 1 0 EssData 527
+write 1 1 1 EssLive 207
+text <green>Teleporting to <white>9, -80<green>.
+send 1 <green>Teleporting to <white>9, -80<green>.
+== /tpr (another region, never loads) (player) -> 0
+check calcentials.teleport.bypass
+top 73 -96
+terrain_top 73 -96
+terrain_request 73 -96
+write 1 1 0 EssData 527
+task 1 5 0 749059922
+text <gold>Looking for a safe place…
+reply 0 <gold>Looking for a safe place…
+== tpr_look (never loads): 60 runs, the last -> 0
+terrain_top 73 -96
+write 1 1 0 EssData 527
+text <red>That place didn't load in time. Try /tpr again.
+send 1 <red>That place didn't load in time. Try /tpr again.
+== /tpr (right after one that didn't load) (player) -> 0
+check calcentials.teleport.bypass
+top -57 -32
+terrain_top -57 -32
+terrain_request -57 -32
+write 1 1 0 EssData 527
+task 1 5 0 749059922
+text <gold>Looking for a safe place…
+reply 0 <gold>Looking for a safe place…
+== tpr_look (all water) -> 0
+terrain_top -57 -32
+terrain_top 18 24
+terrain_top -27 -41
+terrain_top 0 61
+terrain_top 14 -4
+terrain_top 76 -7
+terrain_top -24 -102
+terrain_top 56 28
+write 1 1 0 EssData 527
+text <red>Couldn't find a safe place. Try again.
+send 1 <red>Couldn't find a safe place. Try again.
+== /tpr (no load tickets left) (player) -> 0
+check calcentials.teleport.bypass
+top 8 -42
+terrain_top 8 -42
+write 1 1 0 EssData 627
+teleport 1 8.50 320.00 -41.50
+write 1 1 0 EssData 627
+write 1 1 1 EssLive 207
+task 1 2 0 1584840768
+text <green>Teleporting to <white>8, -42<green>.
+reply 0 <green>Teleporting to <white>8, -42<green>.
+== tpr_landing (no load tickets left) -> 0
+top 8 -42
+write 1 1 0 EssData 527
+write 1 1 1 EssLive 207
+teleport 1 8.50 -59.00 -41.50
 == player_move_block subscription (off) -> ok
 == player_move_block subscription (on) -> ok
 subscribe 6 3
