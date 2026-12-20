@@ -59,7 +59,7 @@ Calcite 插件在服务器进程中、在每个区域的 tick 里运行。Calcen
 ## 安装
 
 1. 停止服务器。把 `calcentials.calcite` 放进 `plugins/` 文件夹，不要解压。
-2. 在 `calcite.properties` 的 `trusted-plugins` 中加入 `calcentials`。Calcite 对每个预编译插件都需要这一设置。
+2. 在 `calcite.properties` 的 `trusted-plugins` 中加入 `calcentials`。这样会授予 `console` 和 `moderation` 能力，`/heal` 的效果、`/suicide`、`/lightning`、`/tempban`、`/kickall` 和暂离踢出都需要它们。较旧的 Calcite 每夜版还需要这一设置才能加载预编译插件。
 3. 启动服务器。Calcentials 会把配置写到 `plugins/calcentials/config.toml`。
 
 [文档](https://github.com/TrygveDev/calcentials#documentation)列出了每条指令、权限和配置项，以及如何从 EssentialsX 迁移。
@@ -117,7 +117,7 @@ Calcite プラグインはサーバープロセス内で、各リージョンの
 ## インストール
 
 1. サーバーを停止します。`calcentials.calcite` を `plugins/` フォルダに置きます。ファイルは展開しないでください。
-2. `calcite.properties` の `trusted-plugins` に `calcentials` を追加します。Calcite ではビルド済みのプラグインすべてにこの設定が必要です。
+2. `calcite.properties` の `trusted-plugins` に `calcentials` を追加します。これで `console` と `moderation` の権限が付与されます。`/heal` の効果、`/suicide`、`/lightning`、`/tempban`、`/kickall`、離席キックにはこれが必要です。古い Calcite のナイトリー版では、ビルド済みのプラグインを読み込むためにもこの設定が必要です。
 3. サーバーを起動します。Calcentials は設定を `plugins/calcentials/config.toml` に書き出します。
 
 [ドキュメント](https://github.com/TrygveDev/calcentials#documentation)には、すべてのコマンド、権限、設定項目と、EssentialsX からの移行方法が載っています。
@@ -175,7 +175,7 @@ Un plugin de Calcite se ejecuta dentro del proceso del servidor, en el tick de c
 ## Instalación
 
 1. Detén el servidor. Pon `calcentials.calcite` en su carpeta `plugins/`. No descomprimas el archivo.
-2. Añade `calcentials` a `trusted-plugins` en `calcite.properties`. Calcite lo exige para cada plugin precompilado.
+2. Añade `calcentials` a `trusted-plugins` en `calcite.properties`. Así obtiene las capacidades `console` y `moderation`, que necesitan los efectos de `/heal`, `/suicide`, `/lightning`, `/tempban`, `/kickall` y la expulsión por AFK. Las versiones nightly antiguas de Calcite también lo exigen para cargar cualquier plugin precompilado.
 3. Inicia el servidor. Calcentials escribe su configuración en `plugins/calcentials/config.toml`.
 
 La [documentación](https://github.com/TrygveDev/calcentials#documentation) enumera cada comando, permiso y opción de configuración, y explica cómo migrar desde EssentialsX.
@@ -233,7 +233,7 @@ Um plugin do Calcite roda dentro do processo do servidor, no tick de cada regiã
 ## Instalação
 
 1. Pare o servidor. Coloque `calcentials.calcite` na pasta `plugins/`. Não descompacte o arquivo.
-2. Adicione `calcentials` a `trusted-plugins` em `calcite.properties`. O Calcite exige isso para todo plugin pré-compilado.
+2. Adicione `calcentials` a `trusted-plugins` em `calcite.properties`. Isso concede as capacidades `console` e `moderation`, de que precisam os efeitos do `/heal`, `/suicide`, `/lightning`, `/tempban`, `/kickall` e a expulsão por AFK. Versões nightly antigas do Calcite também exigem isso para carregar qualquer plugin pré-compilado.
 3. Inicie o servidor. O Calcentials grava a configuração em `plugins/calcentials/config.toml`.
 
 A [documentação](https://github.com/TrygveDev/calcentials#documentation) lista cada comando, permissão e opção de configuração, e explica como migrar do EssentialsX.

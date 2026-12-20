@@ -45,7 +45,7 @@ A Calcite plugin runs in the server process, in each region's tick. Calcentials 
 ## Install
 
 1. Stop the server. Put `calcentials.calcite` in its `plugins/` folder. Do not unpack the file.
-2. Add `calcentials` to `trusted-plugins` in `calcite.properties`. Calcite needs this for every prebuilt plugin.
+2. Add `calcentials` to `trusted-plugins` in `calcite.properties`. That grants the `console` and `moderation` capabilities, which `/heal`'s effects, `/suicide`, `/lightning`, `/tempban`, `/kickall` and the AFK kick need. Older Calcite nightlies also need it to load any prebuilt plugin.
 3. Start the server. Calcentials writes its config to `plugins/calcentials/config.toml`.
 
 The [documentation](https://github.com/TrygveDev/calcentials#documentation) lists every command, permission and config option, and how to move over from EssentialsX.
