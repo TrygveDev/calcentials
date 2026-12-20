@@ -365,6 +365,73 @@ static int32_t h_block_state_name(void* h, uint64_t ctx, uint32_t state, uint8_t
     if (state == 3) { return give((const uint8_t*)"minecraft:void_air", 18, out, cap); }
     return give((const uint8_t*)"minecraft:air", 13, out, cap);
 }
+/* Calcite's terrain reads, which see a full chunk in any region and never load one. Off unless the
+   runner turns them on (`terrain` 1), as on a host from before them, or on with as many chunks
+   loading as Calcite allows (`terrain` 2). Until the runner says the chunks are full
+   (`terrain_full` 1), they're `pending`. With `terrain_full` 2, every column has water on top. */
+static int terrain = 0;
+static int terrain_full = 0;
+static int32_t h_terrain_top_y(void* h, uint64_t ctx, uint64_t w, int32_t x, int32_t z, uint32_t heightmap, int32_t* out) {
+    if (!terrain) { return CALCITE_V1_STATUS_UNSUPPORTED; }
+    note("terrain_top %d %d", x, z);
+    if (!terrain_full) { return CALCITE_V1_STATUS_PENDING; }
+    *out = x <= 0 ? 71 : -59;
+    return 0;
+}
+static int32_t h_terrain_block_get(void* h, uint64_t ctx, uint64_t w, const uint8_t* pos, size_t n, uint32_t* out) {
+    CalciteV1BlockPos b;
+    if (!terrain) { return CALCITE_V1_STATUS_UNSUPPORTED; }
+    if (n != sizeof b) { return -4; }
+    memcpy(&b, pos, sizeof b);
+    if (!terrain_full) { return CALCITE_V1_STATUS_PENDING; }
+    if (b.y < -64 || b.y > 319) { return CALCITE_V1_STATUS_BAD_ARGUMENT; }
+    *out = terrain_full == 2 && b.y == (b.x <= 0 ? 70 : -60) ? 2u : state_at(b.x, b.y, b.z);
+    return 0;
+}
+static int32_t h_terrain_request(void* h, uint64_t ctx, uint64_t w, int32_t x, int32_t z) {
+    if (!terrain) { return CALCITE_V1_STATUS_UNSUPPORTED; }
+    if (terrain == 2) { return CALCITE_V1_STATUS_BUDGET_EXCEEDED; }
+    note("terrain_request %d %d", x, z);
+    return 0;
+}
+/* Calcite's ban list, which holds one ban here. Off unless the runner turns it on, as on a host from
+   before plugin bans or one that didn't grant `moderation`. */
+static int bans = 0;
+static int ban_set = 0;
+static uint8_t ban_uuid[16];
+static int64_t ban_expires;
+static char ban_name[32];
+static char ban_reason[256];
+static int32_t h_ban_create(void* h, uint64_t ctx, const uint8_t* uuid, size_t ul, const uint8_t* name, size_t nl, int64_t expires, const uint8_t* reason, size_t rl) {
+    if (!bans) { return CALCITE_V1_STATUS_UNSUPPORTED; }
+    if (ul != 16 || nl == 0 || nl >= sizeof ban_name || rl >= sizeof ban_reason || expires < 0) { return CALCITE_V1_STATUS_BAD_ARGUMENT; }
+    if (ban_set && memcmp(ban_uuid, uuid, 16) == 0) { return CALCITE_V1_STATUS_CONFLICT; }
+    memcpy(ban_uuid, uuid, 16);
+    memcpy(ban_name, name, nl); ban_name[nl] = 0;
+    memcpy(ban_reason, reason, rl); ban_reason[rl] = 0;
+    ban_expires = expires;
+    ban_set = 1;
+    note("ban %u %s %lld %s", (unsigned)uuid[0], ban_name, (long long)expires, ban_reason);
+    return 0;
+}
+static void put_be64(uint8_t* buf, size_t* at, int64_t v) { for (int i = 7; i >= 0; i--) { buf[(*at)++] = (uint8_t)((uint64_t)v >> (8 * i)); } }
+static void put_str(uint8_t* buf, size_t* at, const char* s);
+static int32_t h_ban_read(void* h, uint64_t ctx, const uint8_t* uuid, size_t ul, uint8_t* out, size_t cap) {
+    if (!bans) { return CALCITE_V1_STATUS_UNSUPPORTED; }
+    if (ul != 16) { return CALCITE_V1_STATUS_BAD_ARGUMENT; }
+    if (!ban_set || memcmp(ban_uuid, uuid, 16) != 0) { return CALCITE_V1_STATUS_NOT_FOUND; }
+    static uint8_t nbt[512];
+    size_t at = 0;
+    nbt[at++] = 10;
+    nbt[at++] = 8; put_str(nbt, &at, "entry"); put_str(nbt, &at, "1:ban:0");
+    nbt[at++] = 8; put_str(nbt, &at, "name"); put_str(nbt, &at, ban_name);
+    nbt[at++] = 8; put_str(nbt, &at, "source"); put_str(nbt, &at, "calcentials");
+    nbt[at++] = 4; put_str(nbt, &at, "created"); put_be64(nbt, &at, 1000000);
+    if (ban_expires != 0) { nbt[at++] = 4; put_str(nbt, &at, "expires"); put_be64(nbt, &at, ban_expires); }
+    if (ban_reason[0]) { nbt[at++] = 8; put_str(nbt, &at, "reason"); put_str(nbt, &at, ban_reason); }
+    nbt[at++] = 0;
+    return give(nbt, at, out, cap);
+}
 /* The plugin's random stream: splitmix64 from a fixed seed, so each run draws the same values. */
 static uint64_t random_state = 0;
 static int32_t h_random(void* h, uint64_t ctx, uint64_t* out) {
@@ -612,6 +679,11 @@ void test_host_bind(void) {
     table.block_get = h_block_get;
     table.blocks_read = h_blocks_read;
     table.world_top_y = h_world_top_y;
+    table.terrain_top_y = h_terrain_top_y;
+    table.terrain_block_get = h_terrain_block_get;
+    table.terrain_request = h_terrain_request;
+    table.player_ban_create = h_ban_create;
+    table.player_ban_read = h_ban_read;
     table.random_u64 = h_random;
     table.block_state_name = h_block_state_name;
     table.id_resolve = h_id_resolve;
@@ -637,6 +709,8 @@ void test_host_no_console(int32_t off) { no_console = off; }
 void test_host_no_food(int32_t off) { no_food = off; }
 void test_host_no_layer(int32_t off) { no_layer = off; }
 void test_host_select(int32_t slot) { selected = slot; }
+void test_host_terrain(int32_t mode, int32_t full) { terrain = mode; terrain_full = full; }
+void test_host_bans(int32_t on) { bans = on; ban_set = 0; }
 /* Drops player `key`'s session records (lifetime 1), as Calcite does when they leave. */
 void test_host_forget_sessions(uint64_t key) {
     for (int i = 0; i < RECORDS; i++) {

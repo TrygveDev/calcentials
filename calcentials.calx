@@ -33,8 +33,9 @@ module calcentials
 import calcite.{
     AbiError, BlockBox, BlockPos, CALL_KIND_EVENT, CALL_KIND_SERVICE, EVENT_PLAYER_MOVE_BLOCK, GAME_MODE_CREATIVE,
     GAME_MODE_SPECTATOR, GlobalCtx, HEIGHTMAP_MOTION_BLOCKING, Inventory, LOG_LEVEL_INFO, LOG_LEVEL_WARN, Location,
-    PRIORITY_OBSERVE, Player, PlayerInfo, REGISTRY_ITEM, RegionCtx, SCOPE_GLOBAL, STATUS_BAD_LAYOUT, STATUS_MISSING_CAPABILITY,
-    STATUS_NOT_FOUND, STATUS_OUT_OF_REGION, STATUS_UNSUPPORTED, Uuid, Vec3, World,
+    PRIORITY_OBSERVE, Player, PlayerInfo, REGISTRY_ITEM, RegionCtx, SCOPE_GLOBAL, STATUS_BAD_LAYOUT,
+    STATUS_CONFLICT, STATUS_PENDING, STATUS_MISSING_CAPABILITY, STATUS_NOT_FOUND, STATUS_OUT_OF_REGION, STATUS_UNSUPPORTED, Uuid,
+    Vec3, World,
 }
 import calcite.attrs.{Access, Owner, Priority, command, config, every, io, message, nbt, on, permission, plugin, save, session, task}
 import calcite.kit.{
@@ -50,7 +51,7 @@ import std.yaml.{Yaml, parse as yaml_parse}
 // --- the plugin ----------------------------------------------------------------------------------
 
 /// Every part of the plugin, registered in this order as it loads.
-@plugin(id: "calcentials", name: "Calcentials", version: "0.2.0", api: "1.1")
+@plugin(id: "calcentials", name: "Calcentials", version: "0.3.0", api: "1.5")
 pub struct Calcentials {
     // Config and stored data.
     config: Config
@@ -281,6 +282,7 @@ pub struct Calcentials {
     // Timers and tasks.
     t_warmup: WarmupDone
     t_tpr_landing: TprLanding
+    t_tpr_look: TprLook
     t_heartbeat: Heartbeat
 
     // Services for other plugins.
@@ -2585,8 +2587,11 @@ pub fn tpauto(ctx: GlobalCtx, src: Source, target: Player?, state: Switch?) ! Te
 }
 
 // --- random teleport -----------------------------------------------------------------------------
-// /tpr picks a random column and reads its top. Far columns usually aren't loaded yet, so the player
-// waits above one at `TPR_HOLD_Y` while it loads, and the `tpr_landing` task, which follows them,
+// /tpr picks a random column and reads its top, in another region too where Calcite can read
+// terrain there ([ellipog/calcite#1222]). Far columns usually aren't loaded yet. Where Calcite can
+// load one without moving anyone, it does, and the `tpr_look` task checks it until it can send the
+// player straight to the ground, trying another column if it's unsafe. Otherwise the player waits
+// above the column at `TPR_HOLD_Y` while it loads, and the `tpr_landing` task, which follows them,
 // drops them on the ground once it can read the column, tries another column if it's unsafe, or
 // sends them back if it never loads.
 
@@ -2598,6 +2603,8 @@ const TPR_POLL_TICKS: u32 = 2
 const TPR_WAIT_SECONDS: i32 = 15
 /// How many columns one /tpr tries.
 const TPR_TRIES: i32 = 8
+/// How often a /tpr that's having its column loaded checks it, in ticks.
+const TPR_LOOK_TICKS: u32 = 5
 
 /// What a /tpr column is like.
 pub enum TprSpot {
@@ -2621,7 +2628,7 @@ fn tpr_spot(ctx: RegionCtx, world: World, x: i32, z: i32) -> TprSpot ! AbiError 
         ok(v) => v,
         err(e) => {
             if not_loaded(e.code) {
-                return TprSpot.Unknown
+                return try tpr_spot_far(ctx, world, x, z)
             }
             fail e
         },
@@ -2631,6 +2638,32 @@ fn tpr_spot(ctx: RegionCtx, world: World, x: i32, z: i32) -> TprSpot ! AbiError 
         ok(s) => s,
         err(e) => return if not_loaded(e.code) { TprSpot.Unknown } else { TprSpot.Unsafe },
     }
+    return try tpr_ground(ctx, state, y)
+}
+
+/// Whether a terrain read failed only because the chunk isn't loaded in full yet, or because the
+/// host can't read terrain outside the region.
+fn terrain_waits(code: i32) -> bool {
+    return code == STATUS_PENDING or code == STATUS_UNSUPPORTED or code == STATUS_MISSING_CAPABILITY or not_loaded(code)
+}
+
+/// A column outside this region, or not loaded here, read with Calcite's terrain reads, which see
+/// any full chunk and never load one ([ellipog/calcite#1222]).
+fn tpr_spot_far(ctx: RegionCtx, world: World, x: i32, z: i32) -> TprSpot ! AbiError {
+    let y = match ctx.terrain_top_y(world, x, z, HEIGHTMAP_MOTION_BLOCKING) {
+        ok(v) => v,
+        err(e) => return if terrain_waits(e.code) { TprSpot.Unknown } else { TprSpot.Unsafe },
+    }
+    // Below the bottom of the world is `bad_argument`: a column with nothing in it.
+    let state = match ctx.terrain_block_get(world, BlockPos { x: x, y: y - 1, z: z }) {
+        ok(s) => s,
+        err(e) => return if terrain_waits(e.code) { TprSpot.Unknown } else { TprSpot.Unsafe },
+    }
+    return try tpr_ground(ctx, state, y)
+}
+
+/// Whether a player can land on `state`, the top block of a column, standing at `y`.
+fn tpr_ground(ctx: RegionCtx, state: u32, y: i32) -> TprSpot ! AbiError {
     let ground = try ctx.block_state_name(state)
     if is_air(ground.copy()) or ground.contains("water") or ground.contains("lava") or ground.contains("fire") {
         return TprSpot.Unsafe
@@ -2695,7 +2728,28 @@ pub fn tpr(ctx: RegionCtx, src: Source) -> Text ! Text {
         let (y, wait) = match try tpr_spot(ctx, world, x, z) {
             TprSpot.Safe(ground) => (f64(ground), false),
             TprSpot.Unsafe => continue,
-            TprSpot.Unknown => (TPR_HOLD_Y, true),
+            TprSpot.Unknown => {
+                // Where Calcite can load the column without moving anyone, the player stays put
+                // until it's there.
+                if tpr_load(ctx, world, x, z) {
+                    let job = TprLookJob {
+                        who: p.raw, token: now, used: data.tpr_used, world: world.raw, x: x, z: z,
+                        tries: TPR_TRIES - tries, polls: tpr_look_polls(),
+                    }
+                    data.tpr_used = now
+                    data.tpr_from = none
+                    try data.put(ctx, p)
+                    _ = try TprLook.after(ctx, TaskOn.Player(p), TPR_LOOK_TICKS, 0, to_bytes(job.to_nbt()))
+                    return Text.parse(match loc {
+                        Lang.En => "<gold>Looking for a safe place…",
+                        Lang.Zh => "<gold>正在寻找安全的落脚点…",
+                        Lang.Ja => "<gold>安全な場所を探しています…",
+                        Lang.Es => "<gold>Buscando un lugar seguro…",
+                        Lang.Pt => "<gold>Procurando um local seguro…",
+                    })
+                }
+                (TPR_HOLD_Y, true)
+            },
         }
         // The cooldown starts now, unless the teleport can't start.
         let used = data.tpr_used
@@ -2725,6 +2779,147 @@ pub fn tpr(ctx: RegionCtx, src: Source) -> Text ! Text {
         return note
     }
     fail bad(loc.text(
+        "Couldn't find a safe place. Try again.",
+        "找不到安全的落脚点，请重试。",
+        "安全な場所が見つかりません。もう一度お試しください。",
+        "No se ha encontrado un lugar seguro. Inténtalo de nuevo.",
+        "Não foi possível encontrar um local seguro. Tente de novo.",
+    ))
+}
+
+/// Asks Calcite to load the chunk of column `x`, `z` without moving anyone. False where the host
+/// can't, or is loading as many chunks this way as it will at once.
+fn tpr_load(ctx: RegionCtx, world: World, x: i32, z: i32) -> bool {
+    return match ctx.terrain_request(world, x, z) {
+        ok => true,
+        err(_) => false,
+    }
+}
+
+/// How many times a /tpr that's having its column loaded checks it, over `TPR_WAIT_SECONDS`.
+fn tpr_look_polls() -> i32 {
+    return TPR_WAIT_SECONDS * 20 / i32.wrap(TPR_LOOK_TICKS)
+}
+
+/// A /tpr whose column Calcite is loading while the player stays put, captured by the `tpr_look`
+/// task.
+@nbt
+pub struct TprLookJob {
+    pub who: u64 = 0
+    /// When the /tpr started: its `EssData.tpr_used`, so a newer one replaces it.
+    pub token: i64 = 0
+    /// The `EssData.tpr_used` from before, which comes back if the /tpr doesn't go anywhere.
+    pub used: i64 = 0
+    pub world: u64 = 0
+    pub x: i32 = 0
+    pub z: i32 = 0
+    /// Columns left to try after this one.
+    pub tries: i32 = 0
+    /// Checks left before it gives up.
+    pub polls: i32 = 0
+}
+
+/// Column `x`, `z` for `tpr_look`, which is Unknown where it can't be read yet.
+fn tpr_look_at(ctx: RegionCtx, world: World, x: i32, z: i32) -> TprSpot {
+    return match tpr_spot_far(ctx, world, x, z) {
+        ok(s) => s,
+        err(_) => TprSpot.Unknown,
+    }
+}
+
+/// Ends a /tpr that didn't go anywhere: its cooldown is undone, and the player hears why.
+fn tpr_look_fail(ctx: RegionCtx, p: Player, data: mut EssData, used: i64, why: String) ! AbiError {
+    data.tpr_used = used
+    try data.put(ctx, p)
+    try tell(ctx, p, bad(why))
+}
+
+/// Checks a /tpr's column while Calcite loads it. Once it's there, the player goes to the ground,
+/// with any teleport delay. An unsafe column has the next one loaded, until the tries run out.
+@task
+pub fn tpr_look(ctx: RegionCtx, captures: List<u8>) ! AbiError {
+    let job = match TprLookJob.from_nbt(try from_bytes(captures)) {
+        ok(j) => j,
+        err(_) => return,
+    }
+    let p = Player { raw: job.who }
+    if not (try ctx.player_online(p)) {
+        return
+    }
+    var data = try EssData.of(ctx, p)
+    if data.tpr_used != job.token {
+        return
+    }
+    let loc = language(ctx, p.raw)
+    let world = World { raw: job.world }
+    let world_name = try ctx.world_name(world)
+    var x = job.x
+    var z = job.z
+    var tries = job.tries
+    var polls = job.polls - 1
+    var spot = tpr_look_at(ctx, world, x, z)
+    loop {
+        match spot {
+            TprSpot.Safe(y) => {
+                let here = try ctx.player_location(p)
+                let note = match loc {
+                    Lang.En => "Teleporting to <white>{x}, {z}<green>.",
+                    Lang.Zh => "正在传送到 <white>{x}, {z}<green>。",
+                    Lang.Ja => "<white>{x}, {z}<green> にテレポートします。",
+                    Lang.Es => "Te estás teletransportando a <white>{x}, {z}<green>.",
+                    Lang.Pt => "Indo para <white>{x}, {z}<green>.",
+                }
+                match go(loc, ctx, p, column_place(world_name.copy(), x, f64(y), z, here), note) {
+                    ok(t) => try tell(ctx, p, t),
+                    err(why) => {
+                        data.tpr_used = job.used
+                        try data.put(ctx, p)
+                        try tell(ctx, p, why)
+                    },
+                }
+                return
+            },
+            TprSpot.Unknown => {
+                if polls <= 0 {
+                    try tpr_look_fail(ctx, p, mut data, job.used, loc.text(
+                        "That place didn't load in time. Try /tpr again.",
+                        "那个地方没能及时加载，请重新使用 /tpr。",
+                        "その場所の読み込みが間に合いませんでした。もう一度 /tpr をお試しください。",
+                        "Ese lugar no cargó a tiempo. Vuelve a usar /tpr.",
+                        "Esse lugar não carregou a tempo. Use /tpr de novo.",
+                    ))
+                    return
+                }
+                let again = TprLookJob { who: job.who, token: job.token, used: job.used, world: job.world, x: x, z: z, tries: tries, polls: polls }
+                _ = try TprLook.after(ctx, TaskOn.Player(p), TPR_LOOK_TICKS, 0, to_bytes(again.to_nbt()))
+                return
+            },
+            TprSpot.Unsafe => {
+                // The next column: read at once if it's there, and loaded if it isn't.
+                if tries <= 0 {
+                    break
+                }
+                tries -= 1
+                let cfg = try Config.get(ctx)
+                let server = try ServerData.of(ctx)
+                let (nx, nz) = try tpr_column(ctx, cfg, server, world_name.copy())
+                x = nx
+                z = nz
+                spot = tpr_look_at(ctx, world, x, z)
+                let waits = match spot {
+                    TprSpot.Unknown => true,
+                    _ => false,
+                }
+                if waits {
+                    if not tpr_load(ctx, world, x, z) {
+                        break
+                    }
+                    polls = tpr_look_polls()
+                }
+            },
+        }
+    }
+    try tpr_look_fail(ctx, p, mut data, job.used, loc.text(
         "Couldn't find a safe place. Try again.",
         "找不到安全的落脚点，请重试。",
         "安全な場所が見つかりません。もう一度お試しください。",
@@ -5196,7 +5391,7 @@ pub fn playtime(ctx: GlobalCtx, src: Source, name: String = "") -> Text ! Text {
     })
 }
 
-/// `/whois <player>`: what Calcentials knows about a player, with their balance, mute and jail.
+/// `/whois <player>`: what Calcentials knows about a player, with their balance, mute, ban and jail.
 @command("whois", requires: "calcentials.whois")
 pub fn whois(ctx: GlobalCtx, src: Source, name: String) -> Text ! Text {
     let loc = language(ctx, asker_of(src))
@@ -5276,6 +5471,25 @@ pub fn whois(ctx: GlobalCtx, src: Source, name: String) -> Text ! Text {
             Lang.Ja => "<gold>ミュート：<white>あり{why}",
             Lang.Es => "<gold>Silenciado: <white>sí{why}",
             Lang.Pt => "<gold>Silenciado: <white>sim{why}",
+        })
+    }
+    // A ban in Calcite's list, or one from /tempban on a host without plugin bans.
+    var banned = ban_note(loc, ctx, them.uuid.copy(), now)
+    if banned == none {
+        if let until = mods.bans.find(key(them.name.copy())) {
+            if until > now {
+                let how_long = for_how_long(loc, until, now, "")
+                banned = some(if loc == Lang.Ja or loc == Lang.Zh { "（{how_long}）" } else { " {how_long}" })
+            }
+        }
+    }
+    if let b = banned {
+        lines.push(match loc {
+            Lang.En => "<gold>Banned: <white>yes{b}",
+            Lang.Zh => "<gold>封禁：<white>是{b}",
+            Lang.Ja => "<gold>BAN：<white>あり{b}",
+            Lang.Es => "<gold>Bloqueado: <white>sí{b}",
+            Lang.Pt => "<gold>Banido: <white>sim{b}",
         })
     }
     if let j = mods.jailed.find(them.uuid.copy()) {
@@ -5496,8 +5710,10 @@ pub fn unmute(ctx: GlobalCtx, src: Source, target: String) -> Text ! Text {
     })
 }
 
-/// `/tempban <player> <time> [reason]`: bans a player with vanilla's ban list and lifts the ban
-/// when the time, such as `30m`, `12h` or `7d`, runs out. Vanilla's /pardon lifts it early.
+/// `/tempban <player> <time> [reason]`: bans a player for a time, such as `30m`, `12h` or `7d`.
+/// Where Calcite has plugin bans and granted `moderation`, the ban goes in its own ban list with
+/// the time, and Calcite lifts it. Otherwise it's vanilla's /ban, and the timer lifts it. Vanilla's
+/// /pardon lifts it early either way.
 @command("tempban", requires: "calcentials.tempban")
 pub fn tempban(ctx: GlobalCtx, src: Source, target: String, time: String, reason: Greedy?) -> Text ! Text {
     let loc = language(ctx, asker_of(src))
@@ -5517,10 +5733,18 @@ pub fn tempban(ctx: GlobalCtx, src: Source, target: String, time: String, reason
         Lang.Es => "No podrás entrar en el servidor durante {span(recipient, ms)}.",
         Lang.Pt => "Você foi banido por {span(recipient, ms)}.",
     } }
-    try ctx.command_run_console("ban {them.name} {why}")
-    var mods = try Moderation.of(ctx)
-    mods.bans.insert(key(them.name), (try now_millis(ctx)) + ms)
-    try mods.put(ctx)
+    let until = (try now_millis(ctx)) + ms
+    if try native_ban(loc, ctx, them, until, why.copy()) {
+        // The ban keeps them out from their next login. Someone online goes now, where the console can.
+        if them.player != 0 {
+            _ = try console_quietly(ctx, "kick {them.name} {why}")
+        }
+    } else {
+        try ctx.command_run_console("ban {them.name} {why}")
+        var mods = try Moderation.of(ctx)
+        mods.bans.insert(key(them.name), until)
+        try mods.put(ctx)
+    }
     return good(match loc {
         Lang.En => "Banned <white>{them.name}<green> for {span(loc, ms)}.",
         Lang.Zh => "已封禁 <white>{them.name}<green>，时长：{span(loc, ms)}。",
@@ -5528,6 +5752,62 @@ pub fn tempban(ctx: GlobalCtx, src: Source, target: String, time: String, reason
         Lang.Es => "Has bloqueado el acceso de <white>{them.name}<green> durante {span(loc, ms)}.",
         Lang.Pt => "Você baniu <white>{them.name}<green> por {span(loc, ms)}.",
     })
+}
+
+/// A UUID from how records store it, `most-least`, or none.
+fn key_uuid(k: String) -> Uuid? {
+    if let (a, b) = k.split_once("-") {
+        let most = u64.parse(a) else return none
+        let least = u64.parse(b) else return none
+        return some(Uuid { most: most, least: least })
+    }
+    return none
+}
+
+/// Bans a player until `until` with Calcite's ban list ([ellipog/calcite#1209]), which lifts the
+/// ban itself. Gives back false where the host has no plugin bans or didn't grant `moderation`.
+/// Fails if they're banned already, since Calcite won't replace a ban.
+fn native_ban(loc: Lang, ctx: GlobalCtx, them: Who, until: i64, why: String) -> bool ! Text {
+    let uuid = key_uuid(them.uuid.copy()) else return false
+    match ctx.player_ban_create(uuid, them.name.copy(), until, why) {
+        ok => return true,
+        err(e) => {
+            if e.code == STATUS_UNSUPPORTED or e.code == STATUS_MISSING_CAPABILITY {
+                return false
+            }
+            if e.code == STATUS_CONFLICT {
+                fail bad(match loc {
+                    Lang.En => "{them.name} is banned already. Lift that ban with /pardon {them.name} first.",
+                    Lang.Zh => "{them.name} 已被封禁。请先用 /pardon {them.name} 解除该封禁。",
+                    Lang.Ja => "{them.name} はすでにBANされています。先に /pardon {them.name} で解除してください。",
+                    Lang.Es => "{them.name} ya está bloqueado. Levanta antes ese bloqueo con /pardon {them.name}.",
+                    Lang.Pt => "{them.name} já está banido. Remova esse banimento antes com /pardon {them.name}.",
+                })
+            }
+            fail Text.from(e)
+        },
+    }
+}
+
+/// A player's active ban in Calcite's ban list, for /whois: how long it has left and why, such as
+/// ` for 2d: griefing`, or none if they aren't banned or the host can't tell.
+fn ban_note(loc: Lang, ctx: GlobalCtx, uuid: String, now: i64) -> String? {
+    let id = key_uuid(uuid) else return none
+    let bytes = match ctx.player_ban_read(id) {
+        ok(b) => b,
+        err(_) => return none,
+    }
+    let m = match from_bytes(bytes) {
+        ok(t) => match compound(t) {
+            ok(c) => c,
+            err(_) => return none,
+        },
+        err(_) => return none,
+    }
+    let until = if let Tag.Long(v) = m.find("expires") { v } else { 0i64 }
+    let why = if let Tag.String(r) = m.find("reason") { r.copy() } else { String("") }
+    let how_long = for_how_long(loc, until, now, "until pardoned")
+    return some(if loc == Lang.Ja or loc == Lang.Zh { "（{how_long}）{because(why)}" } else { " {how_long}{because(why)}" })
 }
 
 /// `/kickall [reason]`: kicks every player but you.

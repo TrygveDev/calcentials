@@ -1,14 +1,15 @@
 id = "calcentials"
 name = "Calcentials"
-version = "0.2.0"
-api_version = "1.1"
+version = "0.3.0"
+api_version = "1.5"
 main = "calcentials.calx"
 # commands and events for what players run and do, persistence for homes, warps and kit cooldowns,
-# world_write to teleport, heal and feed players and fill kits, console for /heal's effects,
-# /suicide, /lightning, /tempban, /kickall and the AFK kick, files to read EssentialsX's userdata
-# and warps for /calcentials import essentials, messaging to share the economy with other plugins
-# as the service calcentials.economy, and virtual to show afk_prefix.
-capabilities = ["commands", "events", "persistence", "world_write", "console", "files", "messaging", "virtual"]
+# world_write to teleport, heal and feed players, fill kits and load /tpr's places, console for
+# /heal's effects, /suicide, /lightning, /tempban, /kickall and the AFK kick, files to read
+# EssentialsX's userdata and warps for /calcentials import essentials, messaging to share the
+# economy with other plugins as the service calcentials.economy, virtual to show afk_prefix, and
+# moderation for /tempban to use Calcite's own ban list.
+capabilities = ["commands", "events", "persistence", "world_write", "console", "files", "messaging", "virtual", "moderation"]
 
 # The listing in the Calcite plugin directory. The loader ignores this table. See
 # https://calcitemc.com/docs/packaging for the rules of each field.
@@ -20,7 +21,7 @@ homepage = "https://github.com/TrygveDev/calcentials"
 source = "https://github.com/TrygveDev/calcentials"
 issues = "https://github.com/TrygveDev/calcentials/issues"
 license = "MIT"
-notes = "Built for Calcite's 2026-12-18 nightly. /sell hand, /worth and /repair hand now work with the item in your hand. /feed and /heal fill hunger without the console, and afk_prefix goes in front of other plugins' prefixes instead of replacing them. On that nightly, console commands and broadcasts work, so /suicide, /lightning, /tempban, /kickall and the AFK kick do too, and /back returns from vanilla /tp. Older nightlies from 2026-12-16 on still load it."
+notes = "Built for Calcite main from 2026-12-20. /tempban puts the ban in Calcite's own ban list where the server grants moderation, and Calcite lifts it when the time is up. /whois shows bans. /tpr reads places in other regions, and has a place loaded while the player stays where they are, then sends them straight to the ground instead of holding them in the air. Older nightlies from 2026-12-16 on still load it and use the old ways."
 description_file = "assets/description.md"
 # Made by scripts/translations.py.
 translations_file = "assets/translations.json"
@@ -36,7 +37,7 @@ commands = [
     "/mail send <player> <message>",
     "/balance [player]",
     "/pay <player> <amount>",
-    "/sell <item|all> [amount]",
+    "/sell <hand|all|item> [amount]",
     "/kit [name] [player]",
     "/afk [player] [message]",
     "/mute <player> [time] [reason]",

@@ -56,7 +56,9 @@ With `warp_permissions` on, each warp also needs its own node, `calcentials.warp
 
 Without `/settpr`, `/tpr` sends players up to `tpr_radius` blocks from the middle of the world. Like EssentialsX, it picks a random direction and a random distance.
 
-A place far from everyone usually isn't loaded yet. Then `/tpr` sends the player high above it, at Y 320, and drops them on the ground once it loads, which takes a moment. If the ground there is water, lava or fire, they move above another place. If nothing loads within 15 seconds, or every place it tries is unsafe, they go back to where they started. `/back` after `/tpr` goes to where the player was before it. A player who leaves while they wait goes back to where they started when they join.
+A place far from everyone usually isn't loaded yet. On Calcite from 2026-12-20 on ([ellipog/calcite#1222](https://github.com/ellipog/calcite/pull/1222)), `/tpr` has it loaded while the player stays where they are, and sends them straight to the ground once it's there, which takes a moment. If the ground there is water, lava or fire, it tries another place. If nothing loads within 15 seconds, or every place it tries is unsafe, the player is told, and can use `/tpr` again at once.
+
+On an older Calcite, or while Calcite is loading as many places this way as it will at once, `/tpr` sends the player high above the place, at Y 320, and drops them on the ground once it loads. If the ground there is water, lava or fire, they move above another place. If nothing loads within 15 seconds, or every place it tries is unsafe, they go back to where they started. A player who leaves while they wait goes back to where they started when they join. `/back` after `/tpr` goes to where the player was before it.
 
 When staff or the console send another player somewhere, that player goes at once, without a delay or cooldown.
 
@@ -136,7 +138,7 @@ Items are written like `diamond` or `minecraft:diamond`. Prices come from `worth
 | --- | --- | --- |
 | `/seen <player>` | `calcentials.seen` | Shows how long ago a player was last online, or how long they have been online. **console** |
 | `/playtime [player]` | `calcentials.playtime` | Shows how long you, or another player, have played on the server. **console** |
-| `/whois <player>` | `calcentials.whois` | Shows a player's UUID, first join, play time, last location, balance, mute and jail. **console** |
+| `/whois <player>` | `calcentials.whois` | Shows a player's UUID, first join, play time, last location, balance, mute, ban and jail. **console** |
 | `/near [radius]` | `calcentials.near` | Lists the players near you, nearest first. The radius is 200 blocks unless you give one, up to 1000. |
 | `/getpos [player]` (`/coords`, `/whereami`) | `calcentials.getpos` | Shows your coordinates and world, or another player's with `calcentials.getpos.others`. **console** |
 | `/compass` | `calcentials.compass` | Shows which way you're facing. |
@@ -174,7 +176,7 @@ A player who chats or moves is back: at the next check, up to 20 seconds later, 
 | --- | --- | --- |
 | `/mute <player> [time] [reason]` | `calcentials.mute` | Stops a player chatting, sending private messages and sending mail, for a time or until `/unmute`. **console** |
 | `/unmute <player>` | `calcentials.mute` | Lifts a mute. **console** |
-| `/tempban <player> <time> [reason]` | `calcentials.tempban` | Bans a player with vanilla's ban list, and lifts the ban when the time runs out. Vanilla `/pardon` lifts it early. **console** |
+| `/tempban <player> <time> [reason]` | `calcentials.tempban` | Bans a player for a time. Where Calcite has plugin bans and grants `moderation`, the ban goes in Calcite's own ban list, by UUID, and Calcite lifts it when the time runs out. Otherwise it uses vanilla's `/ban`, and Calcentials lifts it. Vanilla `/pardon` lifts it early. A player who's banned already must be pardoned first. **console** |
 | `/kickall [reason]` | `calcentials.kickall` | Kicks every player but you. **console** |
 
 ## Jails

@@ -31,7 +31,7 @@ Every permission node has the form `calcentials.<command>`.
 
 ## What works today
 
-Calcentials targets the Calcite plugin API `calcite_v1` and is built for the Calcite nightly of 2026-12-18. That nightly runs console commands for plugins, tells them which item a player holds, sets hunger, and sends them vanilla teleports and commands. So `/feed`, `/heal`, the kicks, `/tempban`, `/sell hand`, `/back` after vanilla `/tp` and mutes for `/msg` work there, along with homes, warps, the spawns, teleport requests, `/tpr`, jails, kits, the economy and chat formatting. On an older nightly, from 2026-12-16 on, the rest works, and a command that needs something newer says so. The [status page](https://github.com/TrygveDev/calcentials/blob/main/docs/status.md) has the details.
+Calcentials targets the Calcite plugin API `calcite_v1` and is built for Calcite main from 2026-12-20. The 2026-12-18 nightly runs console commands for plugins, tells them which item a player holds, sets hunger, and sends them vanilla teleports and commands. So `/feed`, `/heal`, the kicks, `/tempban`, `/sell hand`, `/back` after vanilla `/tp` and mutes for `/msg` work there, along with homes, warps, the spawns, teleport requests, `/tpr`, jails, kits, the economy and chat formatting. From the 2026-12-20 nightly on, `/tempban` uses Calcite's own ban list, and from the next one `/tpr` loads places without moving the player. On an older nightly, from 2026-12-16 on, the rest works, and a command that needs something newer says so. The [status page](https://github.com/TrygveDev/calcentials/blob/main/docs/status.md) has the details.
 
 ## Why it's fast
 
@@ -45,7 +45,7 @@ A Calcite plugin runs in the server process, in each region's tick. Calcentials 
 ## Install
 
 1. Stop the server. Put `calcentials.calcite` in its `plugins/` folder. Do not unpack the file.
-2. Add `calcentials` to `trusted-plugins` in `calcite.properties`. Calcite needs this for every prebuilt plugin.
+2. Add `calcentials` to `trusted-plugins` in `calcite.properties`. That grants the `console` and `moderation` capabilities, which `/heal`'s effects, `/suicide`, `/lightning`, `/tempban`, `/kickall` and the AFK kick need. Older Calcite nightlies also need it to load any prebuilt plugin.
 3. Start the server. Calcentials writes its config to `plugins/calcentials/config.toml`.
 
 The [documentation](https://github.com/TrygveDev/calcentials#documentation) lists every command, permission and config option, and how to move over from EssentialsX.
