@@ -74,14 +74,14 @@ When staff or the console send another player somewhere, that player goes at onc
 | --- | --- | --- |
 | `/tpa <player>` | `calcentials.tpa` | Asks to teleport to a player. |
 | `/tpahere <player>` | `calcentials.tpa` | Asks a player to teleport to you. |
-| `/tpaccept` (`/tpyes`) | `calcentials.tpa` | Accepts your open request. |
-| `/tpdeny` (`/tpno`) | `calcentials.tpa` | Turns down your open request. |
+| `/tpaccept [player]` (`/tpyes`) | `calcentials.tpa` | Accepts your open request. With a name, only a request from that player. |
+| `/tpdeny [player]` (`/tpno`) | `calcentials.tpa` | Turns down your open request. With a name, only a request from that player. |
 | `/tpacancel` | `calcentials.tpa` | Takes back the last request you sent. |
 | `/tptoggle [player] [on\|off]` | `calcentials.tpa` | Turns requests to you off, or back on. Players who send you one are told. Another player needs `calcentials.tptoggle.others`. **console** |
 | `/tpauto [player] [on\|off]` | `calcentials.tpa` | Accepts requests to you without asking, or stops. Another player needs `calcentials.tptoggle.others`. **console** |
 | `/tpaall` | `calcentials.tpaall` | Asks every online player to teleport to you. |
 
-A request stays open for `tpa_timeout_seconds`. A new request replaces the old one. Requests from a player you `/ignore` never reach you.
+A request has two buttons, `/tpaccept` and `/tpdeny`, and plays a sound. The buttons name who asked, so an old one never accepts someone else. A request stays open for `tpa_timeout_seconds`. A new request replaces the old one. Requests from a player you `/ignore` never reach you.
 
 ## Messages and mail
 
@@ -91,7 +91,7 @@ A request stays open for `tpa_timeout_seconds`. A new request replaces the old o
 | `/mail` | `calcentials.mail` | Reads your mail. |
 | `/mail send <player> <message>` | `calcentials.mail` | Sends a letter to a player, online or offline. They see it when they next join. |
 | `/mail clear [number]` | `calcentials.mail` | Deletes one letter, or all of them. |
-| `/mail sendall <message>` | `calcentials.mail.sendall` | Sends a letter to every player who has joined. |
+| `/mail sendall <message>` | `calcentials.mail.sendall` | Sends a letter to every player who has joined. Players online hear of it at once. |
 | `/mail clearall` | `calcentials.mail.clearall` | Deletes everyone's mail. |
 | `/ignore [player]` (`/unignore`) | `calcentials.ignore` | Stops a player's private messages, replies, mail and teleport requests reaching you, or lets them through again. Without a player, it lists who you ignore. |
 | `/msgtoggle [player] [on\|off]` | `calcentials.msgtoggle` | Turns private messages to you off, or back on. Another player needs `calcentials.msgtoggle.others`. **console** |
@@ -104,7 +104,7 @@ Social spy stays on until it's turned off, also across restarts. Spies don't see
 
 `/ignore` hides public chat too. See [Chat](#chat).
 
-Each player's mailbox holds 50 letters.
+Each player's mailbox holds 50 letters. A player who is online hears of a new letter at once. In `/mail`, click a name to write back.
 
 ## Money
 
@@ -113,7 +113,7 @@ Each player's mailbox holds 50 letters.
 | `/balance [player]` (`/bal`, `/money`) | `calcentials.balance` | Shows your balance. Another player's needs `calcentials.balance.others`. **console** |
 | `/pay <player> <amount>` | `calcentials.pay` | Gives a player money from your balance, such as `/pay Alex 12.50`. |
 | `/paytoggle [player] [on\|off]` | `calcentials.pay` | Turns payments to you off, or back on. Another player needs `calcentials.paytoggle.others`. **console** |
-| `/baltop` (`/balancetop`) | `calcentials.baltop` | Lists the ten richest players. **console** |
+| `/baltop [page]` (`/balancetop`) | `calcentials.baltop` | Lists the richest players, ten to a page, up to the 40 richest. Click « or » for the page before or after. **console** |
 | `/eco <give\|take\|set\|reset> <player> [amount]` | `calcentials.eco` | Changes a player's balance. `reset` sets it to `starting_balance`. **console** |
 
 Amounts have up to two decimals. New players start with `starting_balance`, and `currency_symbol` goes before amounts.
@@ -217,7 +217,28 @@ Speeds work as in EssentialsX: 1 is vanilla's speed, below 1 is slower, and 10 i
 
 ## Chat
 
-Set `chat_format` in the [config](configuration.md) to format chat, such as `<gray>[%world%] <white>%player%<gray>: <white>%message%`. Calcite never changes a signed chat message, so Calcentials cancels each message and sends the formatted line to every player instead. Players who `/ignore` the sender don't see it. Without `chat_format`, chat stays signed, unless an online player ignores the sender: then that message goes to everyone else as vanilla shows chat, `<name> message`. Muted players still can't chat.
+| Command | Permission | What it does |
+| --- | --- | --- |
+| `/staffchat <message>` (`/sc`) | `calcentials.staffchat` | Talks to the staff online: everyone with `calcentials.staffchat`. **console** |
+| `/clearchat` (`/cc`) | `calcentials.clearchat` | Clears everyone's chat window. Players with `calcentials.chat.bypass` keep theirs. **console** |
+| `/mutechat [on\|off]` (`/lockchat`) | `calcentials.mutechat` | Turns public chat off for everyone without `calcentials.chat.bypass`, or back on. A restart turns it back on too. **console** |
+
+Write `@` and an online player's name to call them, such as `@Alex`. They get a line over their hotbar and a sound. A message can call up to five players, and nobody hears from a player they `/ignore`. Set `chat_mentions` to `false` to turn this off.
+
+`chat_cooldown_seconds` makes players wait between messages. `calcentials.chat.bypass` skips it.
+
+Set `chat_format` in the [config](configuration.md#chat-format) to format chat, such as `%prefix%<value>%player% <muted>» <text>%message%`. Calcite never changes a signed chat message, so Calcentials cancels each message and sends the formatted line to every player instead. Players who `/ignore` the sender don't see it. Without `chat_format`, chat stays signed, and Calcite leaves out the players who ignore the sender. On a Calcite that can't do that, the message goes to everyone else as vanilla shows chat, `<name> message`. Muted players still can't chat.
+
+## Clickable messages
+
+Messages have parts you can click, and hovering shows what a click does:
+
+- A home, a warp or a kit in a list takes you there, or gives you the kit.
+- A player's name starts a private message to them.
+- A command in a hint runs, or is typed for you if it needs more.
+- In `/whois`, the UUID is copied, and the coordinates are typed as a teleport command.
+
+What a player types is never clickable, so nobody can make a message that runs a command for whoever clicks it.
 
 ## Not in Calcentials
 

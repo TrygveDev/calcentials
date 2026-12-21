@@ -2,11 +2,13 @@
 
 On first start, Calcentials writes `plugins/calcentials/config.toml` with every option and a comment for each. Edit the file and restart the server to apply the changes.
 
-Messages use Calcite's markup: colours such as `<green>` and `<gold>`, and styles such as `<bold>` and `<italic>`. In a message, `%player%` is the player's name.
+Messages use Calcite's markup: colours such as `<green>`, `<gold>` and `<#8ea2ff>`, and styles such as `<bold>` and `<italic>`. They can also use [Calcentials's own colours](#colours) and [clickable text](#clickable-text). In a message, `%player%` is the player's name.
 
 | Option | Default | What it does |
 | --- | --- | --- |
 | `language` | `"en"` | [Language](#language) for the console, RCON and players whose client language is unknown or unsupported. |
+| `color_primary`, `color_text`, `color_value`, `color_success`, `color_error`, `color_muted` | blue, light grey, white, green, red, grey | [The colours](#colours) of every message. |
+| `sounds` | `true` | Whether a teleport request, new mail, a payment and a mention play a sound. |
 | `max_homes` | `3` | How many homes a player can set. `calcentials.sethome.unlimited` removes the limit. |
 | `warp_permissions` | `false` | Whether each warp also needs its own node, `calcentials.warps.<name>`, to use it and see it in `/warps`. |
 | `teleport_delay_seconds` | `0` | How long a player stands still before `/home`, `/warp`, `/spawn`, `/back`, `/tpself`, `/tpr`, `/jump` or an accepted request teleports them. If they move, it's cancelled. `0` teleports at once. |
@@ -22,8 +24,10 @@ Messages use Calcite's markup: colours such as `<green>` and `<gold>`, and style
 | `rules` | three lines | The rules, one string for each line, shown with `/rules`. |
 | `join_message` | `""` | What everyone sees when a player joins. `""` keeps vanilla's message. |
 | `quit_message` | `""` | What everyone sees when a player leaves. `""` keeps vanilla's message. |
-| `broadcast_format` | `<dark_red>[<red>Broadcast<dark_red>] <white>%message%` | The format for `/broadcast`. `%message%` is the message. |
-| `first_join_message` | `<light_purple>Welcome <white>%player%<light_purple> to the server!` | Sent to everyone when a player joins for the first time. Set it to `""` to turn it off. |
+| `broadcast_format` | `<primary><bold>Broadcast</bold> <muted>» <value>%message%` | The format for `/broadcast`. `%message%` is the message. |
+| `first_join_message` | `<primary>Welcome <value>%player%<primary> to the server!` | Sent to everyone when a player joins for the first time. Set it to `""` to turn it off. |
+| `announcements` | `[]` | Lines everyone gets in turn, such as a reminder to vote. Nothing is sent while no one is online. |
+| `announcement_minutes` | `15` | Minutes between announcements. `0` sends none. |
 | `afk_after_minutes` | `5` | How long a player stands still before they're marked AFK. `0` turns auto-AFK off. |
 | `afk_kick_minutes` | `0` | How long a player stands still before they're kicked. `0` never kicks. It needs auto-AFK on. `calcentials.afk.kickexempt` is never kicked. |
 | `cancel_afk_on_move` | `false` | Brings an AFK player back as soon as they walk into another block, as EssentialsX's `cancel-afk-on-move` does, and cancels a teleport delay as soon as the player moves. Without it, both wait for a check: AFK every 20 seconds, a teleport delay when it ends. It's off by default because while it's on, Calcite does extra work for every block every player walks across. Restart Calcentials after changing it. |
@@ -37,7 +41,9 @@ Messages use Calcite's markup: colours such as `<green>` and `<gold>`, and style
 | `worth` | five items | What `/sell` pays for one of an item, one item on each line: `item=price`. |
 | `jail_allowed_commands` | `msg`, `tell`, `w`, `r`, `reply`, `mail`, `rules`, `helpop` | The commands a jailed player can still use, without the slash. |
 | `jump_max_distance` | `120` | How far `/jump` looks for a block, in blocks. |
-| `chat_format` | `""` | The chat format. `%player%` is the player's name, `%world%` the world and `%message%` the message. `""` keeps vanilla's chat. |
+| `chat_format` | `""` | [The chat format](#chat-format). `""` keeps vanilla's chat. |
+| `chat_mentions` | `true` | Whether `@` and a player's name in chat tells that player, over their hotbar and with a sound. `chat_format` also colours the name. |
+| `chat_cooldown_seconds` | `0` | How long a player waits between chat messages. `0` means no wait. `calcentials.chat.bypass` skips it. |
 | `import_worlds` | Paper's three worlds | For `/calcentials import essentials`: each EssentialsX world name and the world it is on this server, one `old=new` per line. |
 
 ## Language
@@ -49,6 +55,48 @@ Calcentials checks each player's client language when they join. If Calcite does
 For example, with `language = "ja"`, the console gets Japanese replies. On a host that provides client languages, a Spanish player can send a teleport request to a Brazilian player. The sender gets confirmation in Spanish and the recipient gets the request in Portuguese.
 
 Calcentials translates the defaults for `motd`, `rules`, `first_join_message` and `broadcast_format`. If you change one of these settings, everyone sees your version. For `motd` and `rules`, changing any line replaces the whole translation. Commands, item IDs, player messages and moderation reasons stay as written.
+
+Messages that an older Calcentials wrote to `config.toml` and nobody changed count as the defaults too. So after an update, players get today's version in their own language.
+
+## Colours
+
+Every message uses six colours. Change them once, and every message follows:
+
+| Option | Default | Name in a message | Used for |
+| --- | --- | --- | --- |
+| `color_primary` | `#8ea2ff` | `<primary>` | Headings and labels |
+| `color_text` | `#c9d1e6` | `<text>` | Sentences |
+| `color_value` | `white` | `<value>` | Names, numbers and places |
+| `color_success` | `#7bd88f` | `<success>` | ✔ before what worked, and `on` |
+| `color_error` | `#ff7b7b` | `<error>` | ✖ and what didn't work, and `off` |
+| `color_muted` | `#8a91a8` | `<muted>` | Hints and less important lines |
+
+A colour is one of vanilla's 16 names, such as `gold`, or `#rrggbb`. Anything else keeps the default. The names also work in your own messages:
+
+```toml
+color_primary = "gold"
+join_message = "<success>+ <value>%player%"
+```
+
+## Clickable text
+
+Your own messages can have links and commands to click, and text to show on hover, as in MiniMessage:
+
+```toml
+announcements = [
+    "<primary>Vote for us with <click:run_command:/vote><value>/vote</click>",
+    "<primary>Our site: <click:open_url:https://example.com><hover:show_text:'Click to open'><value>example.com</hover></click>",
+]
+```
+
+| Tag | What a click does |
+| --- | --- |
+| `<click:run_command:/spawn>` | Runs the command as the player |
+| `<click:suggest_command:/msg >` | Types it in the chat box |
+| `<click:open_url:https://example.com>` | Opens the page. It must start with `https://` or `http://`. |
+| `<click:copy_to_clipboard:text>` | Copies the text |
+
+Put a value that has a `>` in single quotes. It works in `motd`, `rules`, `announcements`, `join_message`, `quit_message`, `first_join_message`, `broadcast_format` and `chat_format`. It doesn't work in what players type, or in `/broadcast` and `/broadcastworld` messages.
 
 ## Kits
 
@@ -88,10 +136,17 @@ worth = [
 `chat_format` is empty by default, which keeps vanilla's chat. Set it to format chat:
 
 ```toml
-chat_format = "<gray>[%world%] <white>%player%<gray>: <white>%message%"
+chat_format = "%prefix%<value>%player% <muted>» <text>%message%"
 ```
 
-`%world%` is the world's name without `minecraft:`, such as `overworld`. Markup in the message is shown as typed. Calcite never changes a signed chat message, so Calcentials cancels each one and sends the formatted line to every player who doesn't `/ignore` the sender. Without `chat_format`, a message whose sender someone online ignores is sent the same way, as `<name> message`. Calcite has no call to read a player's prefix yet, so there is no prefix placeholder.
+| Placeholder | What it is |
+| --- | --- |
+| `%player%` | The player's name. Clicking it starts a private message, unless the format has clickable text of its own. |
+| `%prefix%` | The prefix another plugin gave the player, such as a rank, with its colours. Put the space after it in the prefix. |
+| `%world%` | The world's name without `minecraft:`, such as `overworld` |
+| `%message%` | The message |
+
+Markup in the message is shown as typed. Calcite never changes a signed chat message, so Calcentials cancels each one and sends the formatted line to every player who doesn't `/ignore` the sender. Without `chat_format`, chat stays signed.
 
 ## Where data is stored
 
@@ -99,7 +154,8 @@ Calcite stores Calcentials's data. The server operator does not need to set anyt
 
 - **For each player:** homes, the `/back` location, kit cooldowns, whether they joined before, `/tptoggle`, `/tpauto`, when they last used `/tpr`, and where they were when they were jailed.
 - **For the server:** the spawn, each world's own spawn, the warps and the jails; a directory of every player who has joined, with their first and last join, play time and where they left; balances; prices from `/setworth`; mail; and mutes, temporary bans, jailed players, ignore lists and who turned messages or payments off.
-- **For each online player, until they leave:** AFK, god mode, the `/r` target, teleport requests, the last teleport and a waiting teleport delay.
+- **For each online player, until they leave:** AFK, god mode, the `/r` target, teleport requests, the last teleport, a waiting teleport delay and when they last chatted.
+- **Until the server restarts:** whether `/mutechat` is on, and which announcement is next.
 
 Places are stored with the world's name, so they stay valid after a restart. Players are stored by UUID, so a player who changes their name keeps their balance, mail and history.
 

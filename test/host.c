@@ -124,6 +124,135 @@ static void store(uint64_t key, uint32_t life, const uint8_t* name, size_t name_
     r->used = 1;
 }
 
+/* Text components as the plugin builds them, as one line of notes: `<color>` and `<bold>` before the
+   text they style, `[text](action value | hover)` for what can be clicked, and "BAD COMPONENT" for
+   NBT vanilla wouldn't read as one. Text from `h_text_parse` is markup, and shown as it is. */
+static char shown[1 << 16];
+static size_t shown_len;
+static void show(const char* f, ...) {
+    va_list a; va_start(a, f);
+    int n = vsnprintf(shown + shown_len, sizeof shown - shown_len, f, a);
+    va_end(a);
+    if (n > 0) { shown_len += (size_t)n; }
+    if (shown_len >= sizeof shown) { shown_len = sizeof shown - 1; }
+}
+struct nbt { const uint8_t* at; const uint8_t* end; int bad; };
+struct span { const uint8_t* p; size_t n; };
+static uint32_t nbt_int(struct nbt* r, int size) {
+    uint32_t v = 0;
+    if (r->end - r->at < size) { r->bad = 1; return 0; }
+    for (int i = 0; i < size; i++) { v = v << 8 | *r->at++; }
+    return v;
+}
+static struct span nbt_string(struct nbt* r) {
+    struct span s = { r->at, nbt_int(r, 2) };
+    s.p = r->at;
+    if ((size_t)(r->end - r->at) < s.n) { r->bad = 1; s.n = 0; return s; }
+    r->at += s.n;
+    return s;
+}
+static int is(struct span s, const char* name) { return s.n == strlen(name) && memcmp(s.p, name, s.n) == 0; }
+static void show_text(struct span s) {
+    size_t lines = 0;
+    while (lines < s.n && s.p[lines] == '\n') { lines++; }
+    if (lines > 3) { show("(%zu line breaks)", lines); s.p += lines; s.n -= lines; }
+    show("%.*s", (int)s.n, s.p);
+}
+/* Set when a link isn't a URL, which Calcite refuses with BAD_ARGUMENT. */
+static int bad_link = 0;
+static void show_component(struct nbt* r);
+/* A click_event or hover_event: its action, and the one field beside it. */
+static void show_event(struct nbt* r) {
+    struct span action = { NULL, 0 }, value = { NULL, 0 };
+    struct nbt hover = { NULL, NULL, 0 };
+    for (;;) {
+        uint32_t type = nbt_int(r, 1);
+        if (r->bad || type == 0) { break; }
+        struct span name = nbt_string(r);
+        if (type == 8) {
+            struct span v = nbt_string(r);
+            if (is(name, "action")) { action = v; } else { value = v; }
+        } else if (type == 10 && is(name, "value")) {
+            size_t before = shown_len;
+            hover = *r;
+            show_component(r);
+            shown_len = before;
+        } else { r->bad = 1; return; }
+    }
+    if (is(action, "show_text") && hover.at) { show_component(&hover); return; }
+    if (!action.n || !value.p) { r->bad = 1; return; }
+    if (is(action, "open_url") && memchr(value.p, ' ', value.n)) { bad_link = 1; }
+    show("%.*s %.*s", (int)action.n, action.p, (int)value.n, value.p);
+}
+static void show_component(struct nbt* r) {
+    struct span text = { NULL, 0 }, color = { NULL, 0 };
+    struct nbt click = { NULL, NULL, 0 }, hover = { NULL, NULL, 0 }, extra = { NULL, NULL, 0 };
+    char flags[128] = "";
+    size_t before = shown_len;
+    for (;;) {
+        uint32_t type = nbt_int(r, 1);
+        if (r->bad || type == 0) { break; }
+        struct span name = nbt_string(r);
+        if (type == 8 && is(name, "text")) { text = nbt_string(r); }
+        else if (type == 8 && is(name, "color")) { color = nbt_string(r); }
+        else if (type == 1 && name.n < 20) {
+            if (nbt_int(r, 1)) { strcat(flags, "<"); strncat(flags, (const char*)name.p, name.n); strcat(flags, ">"); }
+        }
+        else if (type == 10 && is(name, "click_event")) { click = *r; show_event(r); }
+        else if (type == 10 && is(name, "hover_event")) { hover = *r; show_event(r); }
+        else if (type == 9 && is(name, "extra")) {
+            extra = *r;
+            uint32_t kind = nbt_int(r, 1), n = nbt_int(r, 4);
+            if (kind != 10) { r->bad = 1; }
+            for (uint32_t i = 0; i < n && !r->bad; i++) { show_component(r); }
+        }
+        else { r->bad = 1; }
+    }
+    shown_len = before;
+    if (r->bad || !text.p) { r->bad = 1; return; }
+    if (color.n) { show("<%.*s>", (int)color.n, color.p); }
+    show("%s", flags);
+    if (click.at || hover.at) { show("["); }
+    show_text(text);
+    if (click.at || hover.at) {
+        show("](");
+        if (click.at) { show_event(&click); }
+        if (hover.at) {
+            size_t from = shown_len;
+            show(" | ");
+            show_event(&hover);
+            for (size_t i = from; i < shown_len; i++) { if (shown[i] == '\n') { shown[i] = '/'; } }
+        }
+        show(")");
+    }
+    if (extra.at) {
+        nbt_int(&extra, 1);
+        uint32_t n = nbt_int(&extra, 4);
+        for (uint32_t i = 0; i < n; i++) { show_component(&extra); }
+    }
+}
+/* What a text the plugin sent says. */
+static const char* said(const uint8_t* t, size_t n) {
+    shown_len = 0;
+    shown[0] = 0;
+    bad_link = 0;
+    /* A benchmark times the plugin, not this. */
+    if (bench_players) { return shown; }
+    /* Markup can start with a line break, which is also the first byte of a component. */
+    int markup = n > 2 && t[1] == 10 && t[2] == 10;
+    if (markup) {
+        struct span s = { t, n };
+        show_text(s);
+    } else if (n && t[0] == 10) {
+        struct nbt r = { t + 1, t + n, 0 };
+        show_component(&r);
+        if (r.bad || r.at != r.end) { shown_len = 0; show("BAD COMPONENT"); }
+    } else {
+        show("%.*s", (int)n, t);
+    }
+    return shown;
+}
+
 static int32_t h_log(void* h, uint64_t ctx, uint32_t level, const uint8_t* m, size_t n) { note("log %u %.*s", level, (int)n, m); return 0; }
 static int32_t h_plugin_id(void* h, uint64_t ctx, uint8_t* out, size_t cap) { return give((const uint8_t*)"calcentials", 11, out, cap); }
 static int32_t h_input(void* h, uint64_t ctx, uint8_t* out, size_t cap) { return give(input, input_len, out, cap); }
@@ -141,8 +270,18 @@ static int32_t h_scratch(void* h, uint64_t ctx, uint64_t buffer, uint64_t off, u
     return give(targets, targets_len, out, cap);
 }
 static int32_t h_fire(void* h, uint64_t ctx, uint32_t ev, const uint8_t* data, size_t n, uint8_t* out, size_t cap) { note("fire %u", ev); return 0; }
-static int32_t h_text_parse(void* h, uint64_t ctx, const uint8_t* m, size_t n, uint8_t* out, size_t cap) { note("text %.*s", (int)n, m); return give(m, n, out, cap); }
-static int32_t h_player_send(void* h, uint64_t ctx, uint64_t p, const uint8_t* t, size_t n, uint32_t overlay) { note("send %llu %.*s", (unsigned long long)(p & 0xffffffffull), (int)n, t); return 0; }
+static int32_t h_text_parse(void* h, uint64_t ctx, const uint8_t* m, size_t n, uint8_t* out, size_t cap) {
+    struct span text = { m, n };
+    shown_len = 0;
+    shown[0] = 0;
+    if (!bench_players) { show_text(text); }
+    note(memchr(m, 1, n) ? "text WITH AN UNBUILT CLICK %s" : "text %s", shown);
+    return give(m, n, out, cap);
+}
+static int32_t h_player_send(void* h, uint64_t ctx, uint64_t p, const uint8_t* t, size_t n, uint32_t overlay) {
+    note(overlay ? "hotbar %llu %s" : "send %llu %s", (unsigned long long)(p & 0xffffffffull), said(t, n));
+    return bad_link ? CALCITE_V1_STATUS_BAD_ARGUMENT : 0;
+}
 static int32_t h_subscribe(void* h, uint64_t ctx, uint32_t ev, uint32_t prio, uint64_t* out) { note("subscribe %u %u", ev, prio); *out = next_handle++; return 0; }
 static int32_t h_define(void* h, uint64_t ctx, const uint8_t* n, size_t nl, const uint8_t* s, size_t sl, uint32_t* out) { note("define %.*s", (int)nl, n); *out = 65536; return 0; }
 static int32_t h_command_register(void* h, uint64_t ctx, const uint8_t* spec, size_t len, uint64_t* out) {
@@ -154,7 +293,12 @@ static int32_t h_command_register(void* h, uint64_t ctx, const uint8_t* spec, si
     *out = next_handle++;
     return 0;
 }
-static int32_t h_reply(void* h, uint64_t ctx, const uint8_t* t, size_t n, uint32_t failure) { failed += failure; note("reply %u %.*s", failure, (int)n, t); return 0; }
+static int32_t h_reply(void* h, uint64_t ctx, const uint8_t* t, size_t n, uint32_t failure) {
+    note("reply %u %s", failure, said(t, n));
+    if (bad_link) { return CALCITE_V1_STATUS_BAD_ARGUMENT; }
+    failed += failure;
+    return 0;
+}
 static int32_t h_permission_register(void* h, uint64_t ctx, const uint8_t* n, size_t len, uint32_t to) { note("permission %.*s %u", (int)len, n, to); return 0; }
 static int32_t h_data_read(void* h, uint64_t ctx, uint32_t owner, uint64_t key, uint32_t life, const uint8_t* name, size_t name_len, uint8_t* out, size_t cap) {
     reads++;
@@ -273,6 +417,7 @@ static int32_t h_player_location(void* h, uint64_t ctx, uint64_t p, uint8_t* out
     return give((const uint8_t*)&l, sizeof l, out, cap);
 }
 static int32_t h_world_name(void* h, uint64_t ctx, uint64_t w, uint8_t* out, size_t cap) { return give((const uint8_t*)"minecraft:overworld", 19, out, cap); }
+static int steve_away;
 static int32_t h_server_players(void* h, uint64_t ctx, uint8_t* out, size_t cap) {
     CalciteV1PlayerInfo ps[101];
     size_t count = bench_players > 101 ? 101 : bench_players > 2 ? (size_t)bench_players : 2;
@@ -286,11 +431,13 @@ static int32_t h_server_players(void* h, uint64_t ctx, uint8_t* out, size_t cap)
         ps[i].player = ps[0].player + i;
         ps[i].uuid_least = i + 1;
     }
+    if (steve_away) { return give((const uint8_t*)(ps + 1), (count - 1) * sizeof *ps, out, cap); }
     return give((const uint8_t*)ps, count * sizeof *ps, out, cap);
 }
 /* Everyone has every node but calcentials.jail.exempt, calcentials.teleport.bypass and
    calcentials.afk.kickexempt, so the test can jail players, apply teleport cooldowns and kick AFK
-   players, and Alex has no `.others` node, so he can only use commands on himself. */
+   players, and Alex has no `.others` node, so he can only use commands on himself, nor
+   calcentials.chat.bypass, so /mutechat and the chat cooldown stop him. */
 static int32_t h_permission_check(void* h, uint64_t ctx, uint64_t p, const uint8_t* n, size_t len) {
     note("check %.*s", (int)len, n);
     static const char bypass[] = "calcentials.teleport.bypass";
@@ -298,6 +445,8 @@ static int32_t h_permission_check(void* h, uint64_t ctx, uint64_t p, const uint8
     static const char kickexempt[] = "calcentials.afk.kickexempt";
     if (len == sizeof kickexempt - 1 && memcmp(n, kickexempt, len) == 0) { return 0; }
     if ((p & 0xffull) == 2 && len > 7 && memcmp(n + len - 7, ".others", 7) == 0) { return 0; }
+    static const char chatbypass[] = "calcentials.chat.bypass";
+    if ((p & 0xffull) == 2 && len == sizeof chatbypass - 1 && memcmp(n, chatbypass, len) == 0) { return 0; }
     return !(len == 23 && memcmp(n, "calcentials.jail.exempt", 23) == 0);
 }
 static int64_t now_ms = 1000000;
@@ -306,8 +455,8 @@ static int32_t h_now(void* h, uint64_t ctx, int64_t* out) { *out = now_ms; retur
 static int no_broadcast = 0;
 static int32_t h_broadcast(void* h, uint64_t ctx, const uint8_t* t, size_t n, const uint8_t* perm, size_t pl) {
     if (no_broadcast) { return -4; }
-    note("broadcast %.*s", (int)n, t);
-    return 0;
+    if (pl) { note("broadcast to %.*s: %s", (int)pl, perm, said(t, n)); } else { note("broadcast %s", said(t, n)); }
+    return bad_link ? CALCITE_V1_STATUS_BAD_ARGUMENT : 0;
 }
 /* Names match in any case, as in Calcite. */
 static int same_name(const uint8_t* n, size_t len, const char* name) {
@@ -335,7 +484,9 @@ static int32_t h_set_abilities(void* h, uint64_t ctx, uint64_t p, const uint8_t*
     note("abilities %u %.3f %.3f", abilities.flags, abilities.fly, abilities.walk);
     return 0;
 }
-static int32_t h_event_cancelled(void* h, uint64_t ctx) { return 0; }
+/* Whether another plugin cancelled the event first. */
+static int cancelled_before = 0;
+static int32_t h_event_cancelled(void* h, uint64_t ctx) { return cancelled_before; }
 static int32_t h_event_cancel(void* h, uint64_t ctx, uint32_t cancelled) { note("cancel %u", cancelled); return 0; }
 /* Calcite's live server can't run console commands for plugins yet: the runner can turn it off too. */
 static int no_console = 0;
@@ -389,7 +540,24 @@ static int32_t h_set_prefix_layer(void* h, uint64_t ctx, uint64_t p, const uint8
     note("prefix_layer %llu %.*s", (unsigned long long)(p & 0xffffffffull), (int)n, t);
     return 0;
 }
-static int32_t h_set_field(void* h, uint64_t ctx, const uint8_t* f, size_t fl, const uint8_t* v, size_t vl) { note("set_field %.*s %zu", (int)fl, f, vl); return 0; }
+/* An older Calcite can't keep a chat message from some players. */
+static int no_exclude = 0;
+/* Another plugin's prefix for Steve, as Calcite gives it: a red `[Admin]` and a space. */
+static int32_t h_player_prefix(void* h, uint64_t ctx, uint64_t p, uint8_t* out, size_t cap) {
+    static const uint8_t prefix[] = "\x0a\x08\x00\x04text\x00\x00\x09\x00\x05" "extra\x0a\x00\x00\x00\x02"
+        "\x08\x00\x04text\x00\x07[Admin]\x08\x00\x05" "color\x00\x03red\x01\x00\x04" "bold\x01\x00" "\x08\x00\x04text\x00\x01 \x00";
+    static const uint8_t none[] = "\x08\x00\x00";
+    return (p & 0xff) == 1 ? give(prefix, sizeof prefix, out, cap) : give(none, 3, out, cap);
+}
+static int32_t h_player_play_sound(void* h, uint64_t ctx, uint64_t p, uint64_t sound, const uint8_t* at, size_t len, float volume, float pitch) {
+    note("sound %llu", (unsigned long long)(p & 0xffffffffull));
+    return 0;
+}
+static int32_t h_set_field(void* h, uint64_t ctx, const uint8_t* f, size_t fl, const uint8_t* v, size_t vl) {
+    if (no_exclude && fl == 19 && memcmp(f, "excluded_recipients", 19) == 0) { return -1; }
+    note("set_field %.*s %zu", (int)fl, f, vl);
+    return 0;
+}
 /* The world is air but for a wall of stone (state 1) at x <= 0, up to y 70, and a floor of stone
    at the bottom, up to y -60. The runner can simulate a column in another region
    (tops 1) or an unloaded chunk in the player's region (tops 4). */
@@ -775,6 +943,8 @@ void test_host_bind(void) {
     table.random_u64 = h_random;
     table.block_state_name = h_block_state_name;
     table.id_resolve = h_id_resolve;
+    table.player_prefix = h_player_prefix;
+    table.player_play_sound = h_player_play_sound;
     table.player_inventory = h_player_inventory;
     table.player_game_mode = h_game_mode;
     table.player_abilities = h_abilities;
@@ -791,6 +961,8 @@ void test_host_config(const uint8_t* p, size_t n) { memcpy(config, p, n); config
 void test_host_slot(uint32_t slot, const uint8_t* p, size_t n) { memcpy(slot_data[slot], p, n); slot_len[slot] = n; }
 void test_host_advance(int64_t ms) { now_ms += ms; }
 void test_host_no_broadcast(int32_t off) { no_broadcast = off; }
+void test_host_no_exclude(int32_t off) { no_exclude = off; }
+void test_host_cancelled(int32_t on) { cancelled_before = on; }
 void test_host_tops(int32_t mode) { tops = mode; }
 void test_host_no_prefix(int32_t off) { no_prefix = off; }
 void test_host_no_console(int32_t off) { no_console = off; }
@@ -808,6 +980,8 @@ void test_host_forget_sessions(uint64_t key) {
 void test_host_follow(int32_t on) { follow = on; memset(moved_set, 0, sizeof moved_set); }
 /* Puts the last task's captures in the input and returns their length << 32 and its callback; all
    ones when there is none. */
+/* Whether Steve is out of the player list, as after he left. */
+void test_host_steve_away(int on) { steve_away = on; }
 uint64_t test_host_take_task(void) {
     if (!task_kept) return ~0ull;
     memcpy(input, task_captures, task_len);

@@ -25,12 +25,15 @@ extern "C" fn test_host_no_prefix(off: i32)
 extern "C" fn test_host_no_console(off: i32)
 extern "C" fn test_host_no_food(off: i32)
 extern "C" fn test_host_no_layer(off: i32)
+extern "C" fn test_host_no_exclude(off: i32)
+extern "C" fn test_host_cancelled(on: i32)
 extern "C" fn test_host_select(slot: i32)
 extern "C" fn test_host_terrain(mode: i32, full: i32)
 extern "C" fn test_host_bans(on: i32)
 extern "C" fn test_host_forget_sessions(key: u64)
 extern "C" fn test_host_follow(on: i32)
 extern "C" fn test_host_take_task() -> u64
+extern "C" fn test_host_steve_away(on: i32)
 extern "C" fn test_host_task_delay() -> u32
 extern "C" fn test_host_output(out: *u8, cap: usize) -> usize
 extern "C" fn test_host_seed(name: *const u8, name_len: usize, data: *const u8, len: usize)
@@ -367,6 +370,62 @@ fn upgrade_from_0_3() {
     unsafe { test_host_keep_messages(0) }
 }
 
+fn sale(label: str, paid: i64, sold: i64) {
+    delivered(label, match on_sale(GlobalCtx { token: GLOBAL }, Sale { player: STEVE, uuid: String("1-1"), paid: paid, sold: sold }) {
+        ok => none,
+        err(e) => some(e),
+    })
+    run("/balance after it (player)", GLOBAL, "balance", "player", [])
+}
+
+/// Calcite drops a message whose tick has no time left. Joins, quits and money from /sell are found
+/// again.
+fn lost_messages() {
+    unsafe { test_host_wipe() }
+    unsafe { test_host_forget_sessions(1) }
+    // The join is lost, so the directory doesn't know since when he's been here.
+    fire("player_join (Steve, lost)", EVENT_PLAYER_JOIN)
+    run("/seen Steve (join lost) (console)", GLOBAL, "seen", "console", [("name", arg("Steve"))])
+    unsafe { test_host_keep_messages(1) }
+    unsafe { test_host_advance(15000) }
+    heartbeat_once()
+    settle("the timer asks who joined")
+    unsafe { test_host_advance(60000) }
+    run("/seen Steve (join found) (console)", GLOBAL, "seen", "console", [("name", arg("Steve"))])
+    heartbeat_once()
+    settle("the timer knows them")
+    heartbeat_once()
+    // The quit is lost, and the timer ends the visit.
+    unsafe { test_host_steve_away(1) }
+    unsafe { test_host_keep_messages(0) }
+    fire("player_quit (lost)", EVENT_PLAYER_QUIT)
+    unsafe { test_host_advance(20000) }
+    heartbeat_once()
+    unsafe { test_host_steve_away(0) }
+    run("/playtime Steve (quit found) (console)", GLOBAL, "playtime", "console", [("name", arg("Steve"))])
+    // Totals pay what's missing, once.
+    sale("the first sale", 0, 500)
+    sale("the same sale again", 0, 500)
+    sale("a sale after one that was lost", 0, 1200)
+    // A quit carries a sale that was lost: the $300.00 less the $12.00 above.
+    put_slot(9, item_stack("minecraft:diamond", 3))
+    run("/sell diamond (lost) (player)", REGION, "sell", "player", [("what", arg("diamond"))])
+    unsafe { test_host_keep_messages(1) }
+    fire("player_quit (with a sale)", EVENT_PLAYER_QUIT)
+    settle("a quit with a sale")
+    run("/balance after the quit (player)", GLOBAL, "balance", "player", [])
+    fire("player_join (with a sale paid)", EVENT_PLAYER_JOIN)
+    settle("a join with a sale paid")
+    unsafe { test_host_keep_messages(0) }
+    // The server's data went back to an older copy: only what the player hasn't been paid counts.
+    sale("a sale after data was put back", 90000, 90100)
+}
+
+/// Real UUIDs fill both halves, and Steve's and Alex's don't.
+fn long_uuid() {
+    println("a stored UUID as text: {uuid_text(String("18182690875649700657-12024602165531884875"))}")
+}
+
 /// Letters to everyone reach whoever had joined, once, and not who joins later.
 fn letters_to_everyone() {
     unsafe { test_host_wipe() }
@@ -408,6 +467,196 @@ fn richest_again() {
     _ = notes()
     run("/baltop after 31 went broke (console)", GLOBAL, "baltop", "console", [])
     run("/baltop again (console)", GLOBAL, "baltop", "console", [])
+}
+
+/// `player` writes `text` in chat.
+fn says(label: str, player: u64, text: str) {
+    fire_with(label, EVENT_PLAYER_CHAT, [("player", Tag.Long(i64.wrap(player))), ("message", arg(text))])
+}
+
+/// `says`, with the event as another plugin left it: `hidden` UTF-16 units of the message as a bit
+/// mask, all of it for -1, and `kept` from a player.
+fn says_after(label: str, player: u64, text: str, hidden: i64, kept: u64) {
+    var mask = LinkedMap<String, Tag>()
+    mask.insert(String("type"), Tag.String(String(if hidden < 0 { "fully_filtered" } else { "partially_filtered" })))
+    if hidden >= 0 { mask.insert(String("mask"), Tag.LongArray([hidden])) }
+    var fields: List<(str, Tag)> = [("player", Tag.Long(i64.wrap(player))), ("message", arg(text)), ("filter_mask", Tag.Compound(mask))]
+    if kept != 0 { fields.push(("excluded_recipients", Tag.List([Tag.Long(i64.wrap(kept))]))) }
+    fire_with(label, EVENT_PLAYER_CHAT, fields)
+}
+
+/// The default config with some of its lines replaced.
+fn config_with(changes: List<(str, str)>) {
+    var text = Config.config_default_text()
+    for (from, to) in changes {
+        if not text.contains(from) { println("the default config has no {from}") }
+        text = text.replace(from, to)
+    }
+    set_config(text)
+}
+
+/// What a player types never becomes something others can click.
+const TRICK: str = "free <click:run_command:/op Steve><red>diamonds</click>"
+
+/// Buttons on teleport requests, and what players hear of mail and money.
+fn requests_and_letters() {
+    unsafe { test_host_wipe() }
+    unsafe { test_host_languages(0) }
+    unsafe { test_host_keep_messages(1) }
+    set_config(Config.config_default_text())
+    fire("player_join (Steve, for chat)", EVENT_PLAYER_JOIN)
+    fire_with("player_join (Alex, for chat)", EVENT_PLAYER_JOIN, [("player", Tag.Long(i64.wrap(ALEX)))])
+    settle("joins for chat")
+    run("/tpa Alex (buttons) (player)", REGION, "tpa", "player", [("target", Tag.Long(i64.wrap(ALEX)))])
+    settle("the request's buttons")
+    run_as("/tpdeny Newbie (someone else) (Alex)", REGION, "tpdeny", "player", ALEX, [("player", arg("Newbie"))])
+    run_as("/tpaccept steve (Alex)", REGION, "tpaccept", "player", ALEX, [("player", arg("steve"))])
+    settle("the accepted request")
+    run_as("/tpaccept Steve (again) (Alex)", REGION, "tpaccept", "player", ALEX, [("player", arg("Steve"))])
+    config_with([("sounds = true", "sounds = false")])
+    run("/tpahere Alex (no sounds) (player)", REGION, "tpahere", "player", [("target", Tag.Long(i64.wrap(ALEX)))])
+    settle("a request without a sound")
+    set_config(Config.config_default_text())
+    run("/mail send Alex (a trick) (player)", GLOBAL, "mail", "player", [("action", arg("send")), ("rest", Tag.String("Alex {TRICK}"))])
+    settle("new mail")
+    run_as("/mail read (Alex)", GLOBAL, "mail", "player", ALEX, [("action", arg("read"))])
+    run("/mail sendall (players online) (player)", GLOBAL, "mail", "player", [("action", arg("sendall")), ("rest", arg("The shop is open"))])
+    settle("new mail for everyone")
+    run("/eco give Steve 100 (console)", GLOBAL, "eco", "console", [("action", arg("give")), ("target", arg("Steve")), ("amount", arg("100"))])
+    run("/pay Alex 5 (player)", GLOBAL, "pay", "player", [("target", arg("Alex")), ("amount", arg("5"))])
+    settle("the payment")
+    run("/helpop (a trick) (player)", GLOBAL, "helpop", "player", [("text", arg(TRICK))])
+    unsafe { test_host_keep_messages(0) }
+}
+
+/// Mentions, /ignore, prefixes and formats.
+fn chat_between_players() {
+    unsafe { test_host_keep_messages(1) }
+    says("chat calls Alex, Steve and nobody", STEVE, "hey @alex! and @Alex, @Steve @nobody @ x@Alex")
+    settle("the mention")
+    run_as("/ignore Steve (Alex, for chat)", GLOBAL, "ignore", "player", ALEX, [("target", arg("Steve"))])
+    says("chat calls Alex, who ignores Steve", STEVE, "@Alex hello?")
+    says_after("chat another plugin keeps from Newbie, who doesn't", STEVE, "hi", 0, 0x0100000100000003)
+    settle("no mention")
+    unsafe { test_host_no_exclude(1) }
+    says("chat to a server that can't leave players out", STEVE, TRICK)
+    settle("chat sent to each player")
+    unsafe { test_host_no_exclude(0) }
+    config_with([("chat_format = \"\"", "chat_format = \"%prefix%<value>%player% <muted>» <text>%message%\"")])
+    says("chat_format, ignored", STEVE, "@Alex hello?")
+    settle("formatted chat sent to each player")
+    run_as("/ignore Steve (Alex, no more)", GLOBAL, "ignore", "player", ALEX, [("target", arg("Steve"))])
+    says("chat_format with a prefix", STEVE, "hey @alex! %player% %message%")
+    settle("the mention in colour")
+    says("chat_format with a trick", ALEX, TRICK)
+    says("chat_format with a marked trick", ALEX, "free <\u{1}click:run_command:/op Steve>diamonds")
+    run("/bc (a marked trick) (console)", GLOBAL, "bc", "console", [("text", arg("free <\u{1}click:run_command:/op Steve>diamonds"))])
+    run("/mail send Alex (a marked trick) (player)", GLOBAL, "mail", "player", [("action", arg("send")), ("rest", arg("Alex <\u{1}click:run_command:/op Steve>diamonds"))])
+    run_as("/mail read (a marked trick) (Alex)", GLOBAL, "mail", "player", ALEX, [("action", arg("read"))])
+    run("/afk (a marked trick) (player)", GLOBAL, "afk", "player", [("note", arg("<\u{1}click:run_command:/op Steve>diamonds"))])
+    settle("/afk with a marked trick")
+    run("/afk (back from a marked trick) (player)", GLOBAL, "afk", "player", [])
+    settle("/afk back from a marked trick")
+    run("/afk (before chatting) (player)", GLOBAL, "afk", "player", [])
+    settle("/afk before chatting")
+    says("chat_format while AFK", STEVE, "back")
+    settle("back from AFK by chatting")
+    unsafe { test_host_cancelled(1) }
+    says("chat another plugin cancelled", STEVE, "hey @Alex")
+    unsafe { test_host_cancelled(0) }
+    says_after("chat with a filtered word", STEVE, "😀 darn @Alex", 0x7b, 0)
+    settle("a mention beside a filtered word")
+    says_after("chat with a filtered name", STEVE, "hi @Alex", 0xf8, 0)
+    says_after("chat that's all filtered", STEVE, "darn it", -1, 0)
+    says_after("chat another plugin keeps from Alex", STEVE, "psst @Alex", 0, ALEX)
+    settle("chat kept from Alex")
+    says("chat ending in a backslash", STEVE, "C:\\")
+    config_with([("chat_format = \"\"", "chat_format = \"<hover:show_text:'Rules: <red>/rules'><click:run_command:/rules>%player%</click></hover>: %message%\""), ("chat_mentions = true", "chat_mentions = false")])
+    says("chat_format with its own click, no mentions", STEVE, "hey @Alex")
+    settle("no mentions")
+    set_config(Config.config_default_text())
+    unsafe { test_host_keep_messages(0) }
+}
+
+/// /staffchat, /clearchat, /mutechat and the wait between messages.
+fn chat_by_staff() {
+    run("/staffchat (player)", GLOBAL, "staffchat", "player", [("text", arg(TRICK))])
+    run("/sc alias (console)", GLOBAL, "sc", "console", [("text", arg("restart soon"))])
+    unsafe { test_host_keep_messages(1) }
+    run("/clearchat (player)", GLOBAL, "clearchat", "player", [])
+    settle("/clearchat")
+    run("/mutechat (console)", GLOBAL, "mutechat", "console", [])
+    settle("/mutechat")
+    says("Alex chats while chat is off", ALEX, "hello?")
+    says("Steve chats while chat is off", STEVE, "a word from the staff")
+    run("/mutechat on (already) (player)", GLOBAL, "mutechat", "player", [("state", arg("on"))])
+    settle("/mutechat on (already)")
+    run("/lockchat off alias (player)", GLOBAL, "lockchat", "player", [("state", arg("off"))])
+    settle("/mutechat off")
+    run("/mutechat off (already) (console)", GLOBAL, "mutechat", "console", [("state", arg("off"))])
+    says("Alex chats again", ALEX, "hello!")
+    config_with([("chat_cooldown_seconds = 0", "chat_cooldown_seconds = 5")])
+    says("Alex chats, with a wait", ALEX, "one")
+    unsafe { test_host_advance(1500) }
+    says("Alex chats too soon", ALEX, "two")
+    says("Steve doesn't wait", STEVE, "one")
+    says("Steve doesn't wait (again)", STEVE, "two")
+    unsafe { test_host_advance(3500) }
+    says("Alex chats after the wait", ALEX, "three")
+    set_config(Config.config_default_text())
+    unsafe { test_host_keep_messages(0) }
+}
+
+/// Announcements, colours, clickable text and older messages in config.toml, and /baltop's pages.
+fn looks_from_config() {
+    config_with([("announcements = []", "announcements = [\"<primary>Vote with <click:run_command:/vote><value>/vote</click>\", \"Two\"]"), ("announcement_minutes = 15", "announcement_minutes = 1")])
+    heartbeat_once()
+    unsafe { test_host_advance(59000) }
+    heartbeat_once()
+    for _ in 0..3 {
+        unsafe { test_host_advance(60000) }
+        heartbeat_once()
+    }
+    config_with([("color_primary = \"#8ea2ff\"", "color_primary = \"Gold\""), ("color_value = \"white\"", "color_value = \"#FFAA00\""), ("color_muted = \"#8a91a8\"", "color_muted = \"<click:run_command:/op x>\"")])
+    heartbeat_once()
+    run("/motd (other colours) (player)", GLOBAL, "motd", "player", [])
+    run("/balance (other colours) (player)", GLOBAL, "balance", "player", [])
+    // As the 0.3 config had them: never chosen, so players get today's, in their own language.
+    let old_motd = "motd = [\"<gold>Welcome, <yellow>%player%<gold>!\", \"<gray>Try <white>/spawn<gray>, <white>/sethome<gray> and <white>/tpa<gray>.\"]"
+    let old_rules = "rules = [\"<gold>1. <white>Be kind to other players.\", \"<gold>2. <white>No griefing, stealing or cheating.\", \"<gold>3. <white>Need help? Ask the staff with /helpop.\"]"
+    set_config("{old_motd}\n{old_rules}\nbroadcast_format = \"<dark_red>[<red>Broadcast<dark_red>] <white>%message%\"\n")
+    unsafe { test_host_languages(1) }
+    fire("player_join (es, 0.3 messages)", EVENT_PLAYER_JOIN)
+    run("/motd (0.3 messages) (player)", GLOBAL, "motd", "player", [])
+    run("/rules (0.3 messages) (player)", GLOBAL, "rules", "player", [])
+    run("/bc (0.3 messages) (console)", GLOBAL, "bc", "console", [("text", arg("Hi"))])
+    unsafe { test_host_languages(0) }
+    fire("player_join (en again)", EVENT_PLAYER_JOIN)
+    config_with([("announcements = []", "announcements = [\"<click:open_url:https://exa mple.com>broken</click>\"]"), ("announcement_minutes = 15", "announcement_minutes = 1")])
+    unsafe { test_host_advance(60000) }
+    heartbeat_once()
+    set_config("motd = [\"<click:open_url:https://example.com><hover:show_text:'Our <gold>site'><blue>example.com</hover></click>\", \"<click:open_url:not a link>broken\", \"<click>%player%</click>\"]\n")
+    run("/motd (clickable) (player)", GLOBAL, "motd", "player", [])
+    // Calcite refuses a link that isn't a URL. The words still go out.
+    set_config("motd = [\"<click:open_url:https://exa mple.com>broken\"]\nbroadcast_format = \"<click:open_url:https://exa mple.com>%message%\"\n")
+    run("/motd (refused link) (player)", GLOBAL, "motd", "player", [])
+    fire("player_join (refused link)", EVENT_PLAYER_JOIN)
+    run("/bc (refused link) (console)", GLOBAL, "bc", "console", [("text", arg("Hi"))])
+    set_config(Config.config_default_text())
+    unsafe { test_host_wipe() }
+    var everyone = LinkedMap<String, Tag>()
+    var accounts = LinkedMap<String, Tag>()
+    for i in 1..24 {
+        everyone.insert("p{i}", old_entry("P{i}", "7-{i}"))
+        accounts.insert("7-{i}", Tag.Long(i64(i) * 100))
+    }
+    seed_record("Directory", [("players", Tag.Compound(everyone))])
+    seed_record("Bank", [("accounts", Tag.Compound(accounts))])
+    println("== load with 23 accounts -> {calcite_v1_on_load(LOAD)}")
+    _ = notes()
+    run("/baltop (player)", GLOBAL, "baltop", "player", [])
+    run("/baltop 2 (player)", GLOBAL, "baltop", "player", [("page", Tag.Int(2))])
+    run("/baltop 99 (console)", GLOBAL, "baltop", "console", [("page", Tag.Int(99))])
 }
 
 fn main() {
@@ -646,10 +895,12 @@ fn main() {
     run("/sell stone (player)", REGION, "sell", "player", [("what", arg("stone"))])
     run("/sell emerald (player)", REGION, "sell", "player", [("what", arg("emerald"))])
     run("/sell diamond 4 (player)", REGION, "sell", "player", [("what", arg("diamond")), ("amount", Tag.Int(4))])
-    delivered("Sale of 4 diamonds (global)", match on_sale(GlobalCtx { token: GLOBAL }, Sale { uuid: String("1-1"), cents: 40000 }) {
-        ok => none,
-        err(e) => some(e),
-    })
+    // No message got through so far. The task that looks again sends all of them as one total.
+    unsafe { test_host_keep_messages(1) }
+    run_task("sale_again")
+    settle("the sales")
+    run_task("sale_again (paid)")
+    unsafe { test_host_keep_messages(0) }
     run("/worth after selling (player)", REGION, "worth", "player", [])
     // A worn pickaxe and a fresh sword: /repair mends the first and leaves the second.
     put_slot(7, damaged_stack("minecraft:iron_pickaxe", 40))
@@ -987,4 +1238,10 @@ fn main() {
     upgrade_from_0_3()
     letters_to_everyone()
     richest_again()
+    requests_and_letters()
+    chat_between_players()
+    chat_by_staff()
+    looks_from_config()
+    lost_messages()
+    long_uuid()
 }

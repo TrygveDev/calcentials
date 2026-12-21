@@ -10,7 +10,8 @@ The name is Calcite and Essentials put together. It is one native Calx file.
 - **Teleporting:** `/back`, `/tpself`, `/tpr` (random teleport) with `/settpr`, `/tpoffline`, `/top`, `/bottom`, `/jump`, and teleport delays and cooldowns
 - **Teleport requests:** `/tpa`, `/tpahere`, `/tpaccept`, `/tpdeny`, `/tpacancel`, `/tptoggle`, `/tpauto`, `/tpaall`
 - **Messages:** `/r` for vanilla `/msg`, `/mail` to offline players, `/ignore`, `/msgtoggle`, `/helpop`, `/socialspy`
-- **Chat:** a chat format with the player's name and world, and chat hidden from players who `/ignore` the sender
+- **Chat:** a chat format with the player's prefix, name and world, `@name` mentions, `/staffchat`, `/clearchat`, `/mutechat`, a wait between messages, and chat hidden from players who `/ignore` the sender
+- **Messages that match:** one look for every message, with colours you can change, clickable homes, warps, kits, names and commands, and announcements on a timer
 - **Money:** `/balance`, `/pay`, `/paytoggle`, `/baltop`, `/eco`, and an economy service other plugins can use, as Vault is used on Paper
 - **Selling:** `/sell`, `/worth`, `/setworth`, with prices in the config
 - **Moderation:** `/mute`, `/unmute`, `/tempban`, `/kickall`
