@@ -1,6 +1,6 @@
-// Renders assets/directory/trailer.mp4 from assets/src/render.html#trailer. Needs Node 22 or later,
-// ffmpeg, the internet for the fonts, and Chrome, Chromium or Edge: BROWSER points at one that isn't
-// found.
+// Renders assets/directory/trailer.webm from assets/src/render.html#trailer. The Calcite plugin
+// directory takes only WebM trailers. Needs Node 22 or later, ffmpeg with VP9, the internet for the
+// fonts, and Chrome, Chromium or Edge: BROWSER points at one that isn't found.
 //
 //   node scripts/render-trailer.mjs
 //
@@ -14,7 +14,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 
 const root = resolve(fileURLToPath(import.meta.url), "../..");
 const page = pathToFileURL(join(root, "assets/src/render.html")).href + "#trailer";
-const out = join(root, "assets/directory/trailer.mp4");
+const out = join(root, "assets/directory/trailer.webm");
 const FPS = 30, PARTS = 4;
 
 const browser = process.env.BROWSER ?? [
@@ -56,8 +56,9 @@ async function open(n) {
 
 async function part(n) {
   const tab = await open(n), frames = Math.round((await tab.run("window.LENGTH")) * FPS);
-  const from = Math.round((frames * n) / PARTS), to = Math.round((frames * (n + 1)) / PARTS), file = join(work, `${n}.mp4`);
-  const ffmpeg = spawn("ffmpeg", ["-v", "error", "-y", "-f", "image2pipe", "-framerate", String(FPS), "-c:v", "png", "-i", "-", "-c:v", "libx264", "-preset", "slow", "-crf", "16", "-pix_fmt", "yuv420p", file], { stdio: ["pipe", "inherit", "inherit"] });
+  const from = Math.round((frames * n) / PARTS), to = Math.round((frames * (n + 1)) / PARTS), file = join(work, `${n}.webm`);
+  const ffmpeg = spawn("ffmpeg", ["-v", "error", "-y", "-f", "image2pipe", "-framerate", String(FPS), "-c:v", "png", "-i", "-", "-vf", "scale=out_color_matrix=bt709:out_range=tv,format=yuv420p", "-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709",
+    "-c:v", "libvpx-vp9", "-crf", "20", "-b:v", "0", "-deadline", "good", "-cpu-used", "4", "-row-mt", "1", "-tune-content", "screen", file], { stdio: ["pipe", "inherit", "inherit"] });
   for (let i = from; i < to; i++) {
     await tab.run(`window.frame(${i / FPS})`);
     if (!ffmpeg.stdin.write(await tab.shot())) await new Promise((done) => ffmpeg.stdin.once("drain", done));
@@ -70,10 +71,10 @@ async function part(n) {
 
 try {
   await Promise.all(Array.from({ length: PARTS }, (_, n) => part(n)));
-  writeFileSync(join(work, "parts.txt"), Array.from({ length: PARTS }, (_, n) => `file '${n}.mp4'\n`).join(""));
-  const joined = spawnSync("ffmpeg", ["-v", "error", "-y", "-f", "concat", "-safe", "0", "-i", join(work, "parts.txt"), "-c", "copy", "-movflags", "+faststart", out], { stdio: "inherit" });
+  writeFileSync(join(work, "parts.txt"), Array.from({ length: PARTS }, (_, n) => `file '${n}.webm'\n`).join(""));
+  const joined = spawnSync("ffmpeg", ["-v", "error", "-y", "-f", "concat", "-safe", "0", "-i", join(work, "parts.txt"), "-c", "copy", out], { stdio: "inherit" });
   if (joined.status !== 0) throw new Error("ffmpeg couldn't join the parts");
-  console.log("assets/directory/trailer.mp4");
+  console.log("assets/directory/trailer.webm");
 } finally {
   rmSync(work, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
 }
