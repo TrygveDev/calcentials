@@ -3,6 +3,7 @@
 # and compares what the host saw with test/expected.txt.
 #
 #   sh test/run.sh            # run and compare
+#   BENCH=1 sh test/run.sh    # time teleport commands in a release build
 #   UPDATE=1 sh test/run.sh   # run and write test/expected.txt (check the diff before committing)
 #
 # CALCITE_SDK points at another SDK checkout, such as a Calcite clone's plugins/sdk.
@@ -13,7 +14,13 @@ build="$here/build"
 rm -rf "$build"
 mkdir -p "$build"
 cp "$here/host.c" "$build/host.c"
-cat "$here/../calcentials.calx" "$here/runner_main.calx" > "$build/calcentials.calx"
+cat "$here/../calcentials.calx" > "$build/calcentials.calx"
+if [ -n "${BENCH:-}" ]; then
+    sed 's/^fn main()/pub fn smoke()/' "$here/runner_main.calx" >> "$build/calcentials.calx"
+    cat "$here/bench.calx" >> "$build/calcentials.calx"
+else
+    cat "$here/runner_main.calx" >> "$build/calcentials.calx"
+fi
 cat > "$build/calx.toml" <<TOML
 [package]
 name = "runner"
@@ -27,6 +34,10 @@ calcite = { path = '$sdk' }
 sources = ["host.c"]
 include = ['$sdk/include']
 TOML
+if [ -n "${BENCH:-}" ]; then
+    cd "$build"
+    exec calx run --release calcentials.calx
+fi
 if ! (cd "$build" && calx run calcentials.calx) > "$build/raw.txt"; then
     cat "$build/raw.txt"
     echo "smoke test failed: the runner didn't build, or it crashed" >&2

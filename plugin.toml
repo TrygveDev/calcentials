@@ -1,6 +1,6 @@
 id = "calcentials"
 name = "Calcentials"
-version = "0.3.0"
+version = "0.3.1"
 api_version = "1.5"
 main = "calcentials.calx"
 # commands and events for what players run and do, persistence for homes, warps and kit cooldowns,
@@ -21,7 +21,7 @@ homepage = "https://github.com/TrygveDev/calcentials"
 source = "https://github.com/TrygveDev/calcentials"
 issues = "https://github.com/TrygveDev/calcentials/issues"
 license = "MIT"
-notes = "Built for Calcite main from 2026-12-20. /tempban puts the ban in Calcite's own ban list where the server grants moderation, and Calcite lifts it when the time is up. /whois shows bans. /tpr reads places in other regions, and has a place loaded while the player stays where they are, then sends them straight to the ground instead of holding them in the air. Older nightlies from 2026-12-16 on still load it and use the old ways."
+notes = "/rtp, /tpr and /wild now wait for a safe landing before moving you. If the chunk fails to load or the destination is unsafe, you stay put and can retry without a cooldown. Teleports and /tpaall do less work per request. Loading new chunks requires Calcite's terrain API (#1222). Clearing a fall that began before teleporting requires Calcite's server fix (#1339)."
 description_file = "assets/description.md"
 # Made by scripts/translations.py.
 translations_file = "assets/translations.json"

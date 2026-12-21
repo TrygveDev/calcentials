@@ -114,7 +114,7 @@ import_worlds = [
 --- manifest ---
 id = "calcentials"
 name = "Calcentials"
-version = "0.3.0"
+version = "0.3.1"
 api_version = "1.5"
 == /homes (player) -> 0
 text <gray>No homes yet. Set one with /sethome.
@@ -1123,6 +1123,11 @@ reply 1 <red>No jail called cell.
 message 1 1968380298 90 0
 text <green>Asked <white>1<green> player to teleport to you.
 reply 0 <green>Asked <white>1<green> player to teleport to you.
+== /tpaall: message 1968380298 -> 0
+message 1 1073477479 67 0
+== /tpaall: message 1073477479 -> 0
+text <red>Alex isn't taking teleport requests.
+send 1 <red>Alex isn't taking teleport requests.
 == /tpacancel with none (player) -> 0
 text <red>You have no request to cancel.
 reply 1 <red>You have no request to cancel.
@@ -1184,10 +1189,24 @@ inventory_set 5 36
 == player_quit -> 0
 message 0 966894330 126 0
 == heartbeat -> 0
+write 0 0 1 QuickSettings 5168
 message 1 1784846100 15 0
 write 0 0 0 Moderation 214
 == heartbeat -> 0
+== /tpself (reload after cached defaults) -> 0
+check calcentials.teleport.bypass
+task 1 60 0 1799242267
+write 1 1 1 EssLive 207
+text <gold>Teleporting in <white>3s<gold>. Don't move.
+reply 0 <gold>Teleporting in <white>3s<gold>. Don't move.
+== /tpself (cached defaults cancel old delay) -> 0
+teleport 1 10.50 64.00 -20.50
+write 1 1 1 EssLive 207
+text <green>You have arrived at your point of departure.
+reply 0 <green>You have arrived at your point of departure.
+== warmup_done (superseded) -> 0
 == heartbeat -> 0
+write 0 0 1 QuickSettings 5168
 check calcentials.afk.kickexempt
 console kick Steve You were AFK for too long.
 check calcentials.afk.kickexempt
@@ -1473,129 +1492,250 @@ reply 0 <gold>Você está olhando para o <white>noroeste<gold>.
 == /jails (unknown language) -> 0
 text <gray>No jails yet. Set one with /setjail.
 reply 0 <gray>No jails yet. Set one with /setjail.
-== /tpr (loaded) (player) -> 0
+== /tpr (loaded locally) (player) -> 0
 check calcentials.teleport.bypass
 top 31 -6
-write 1 1 0 EssData 527
 teleport 1 31.50 -59.00 -5.50
+write 1 1 0 EssData 527
 write 1 1 1 EssLive 207
 text <green>Teleporting to <white>31, -6<green>.
 reply 0 <green>Teleporting to <white>31, -6<green>.
-== /tpr (loading) (player) -> 0
+== /tpr (no terrain support) (player) -> 0
 check calcentials.teleport.bypass
 top 21 -26
-write 1 1 0 EssData 627
-teleport 1 21.50 320.00 -25.50
-write 1 1 0 EssData 627
-write 1 1 1 EssLive 207
-task 1 2 0 1584840768
-text <green>Teleporting to <white>21, -26<green>.
-reply 0 <green>Teleporting to <white>21, -26<green>.
-== tpr_landing (still loading) -> 0
-top 21 -26
-task 1 2 0 1584840768
-== tpr_landing (loaded) -> 0
-top 21 -26
-write 1 1 0 EssData 527
-write 1 1 1 EssLive 207
-teleport 1 21.50 -59.00 -25.50
-== player_teleport (the landing) -> 0
-write 1 1 1 EssLive 207
-== player_teleport (the next teleport) -> 0
-write 1 1 0 EssData 527
-== /tpr (water when loaded) (player) -> 0
+text <red>Loading this place requires a newer version of Calcite.
+reply 1 <red>Loading this place requires a newer version of Calcite.
+== /tpr (local chunk missing, no terrain support) (player) -> 0
 check calcentials.teleport.bypass
 top -49 -85
-write 1 1 0 EssData 627
-teleport 1 -48.50 320.00 -84.50
-write 1 1 1 EssLive 207
-task 1 2 0 1584840768
-text <green>Teleporting to <white>-49, -85<green>.
-reply 0 <green>Teleporting to <white>-49, -85<green>.
-== tpr_landing (water, then one loading) -> 0
-top -49 -85
-top -17 56
-top -69 19
-top -20 -11
-top -5 28
-top -38 22
-top -24 -78
-top 38 -16
-write 1 1 1 EssLive 207
-teleport 1 38.50 320.00 -15.50
-task 1 2 0 1584840768
-== tpr_landing (the next column) -> 0
-top 38 -16
-write 1 1 0 EssData 527
-write 1 1 1 EssLive 207
-teleport 1 38.50 -59.00 -15.50
-== /tpr (all water when loaded) (player) -> 0
+text <red>Loading this place requires a newer version of Calcite.
+reply 1 <red>Loading this place requires a newer version of Calcite.
+== /tpr (no load tickets left) (player) -> 0
 check calcentials.teleport.bypass
-top 2 33
-write 1 1 0 EssData 627
-teleport 1 2.50 320.00 33.50
-write 1 1 0 EssData 627
-write 1 1 1 EssLive 207
-task 1 2 0 1584840768
-text <green>Teleporting to <white>2, 33<green>.
-reply 0 <green>Teleporting to <white>2, 33<green>.
-== tpr_landing (all water) -> 0
-top 2 33
-top -29 1
-top -4 -39
-top 20 -108
-top 95 -5
-top -66 20
-top 102 -26
-top -43 21
-write 1 1 0 EssData 527
-write 1 1 1 EssLive 207
-teleport 1 38.50 -59.00 -15.50
-text <red>Couldn't find a safe place. Try again.
-send 1 <red>Couldn't find a safe place. Try again.
-== /tpr (never loads) (player) -> 0
-check calcentials.teleport.bypass
-top -38 -38
-write 1 1 0 EssData 627
-teleport 1 -37.50 320.00 -37.50
-write 1 1 1 EssLive 207
-task 1 2 0 1584840768
-text <green>Teleporting to <white>-38, -38<green>.
-reply 0 <green>Teleporting to <white>-38, -38<green>.
-== tpr_landing (never loads): 151 runs, the last -> 0
-top -38 -38
-write 1 1 0 EssData 527
-write 1 1 1 EssLive 207
-teleport 1 38.50 -59.00 -15.50
-text <red>That place didn't load in time. Try /tpr again.
-send 1 <red>That place didn't load in time. Try /tpr again.
+terrain_top -17 56
+text <red>Too many places are loading. Try /tpr again shortly.
+reply 1 <red>Too many places are loading. Try /tpr again shortly.
+== no landing task after refused loads: no task
 == /tpr (loading in this region) (player) -> 0
 check calcentials.teleport.bypass
-top 33 -85
-write 1 1 0 EssData 627
-teleport 1 33.50 320.00 -84.50
+terrain_top -69 19
+terrain_request -69 19
+task 1 1 0 749059922
 write 1 1 1 EssLive 207
-task 1 2 0 1584840768
-text <green>Teleporting to <white>33, -85<green>.
-reply 0 <green>Teleporting to <white>33, -85<green>.
-== tpr_landing (still loading in this region) -> 0
-top 33 -85
-task 1 2 0 1584840768
-== tpr_landing (loaded in this region) -> 0
-top 33 -85
+text <gold>Looking for a safe place…
+reply 0 <gold>Looking for a safe place…
+== tpr_look (still loading) -> 0
+terrain_top -69 19
+task 1 4 0 749059922
+== /tpr (already looking) (player) -> 0
+check calcentials.teleport.bypass
+text <gold>Looking for a safe place…
+reply 0 <gold>Looking for a safe place…
+== tpr_look (loaded) -> 0
+terrain_top -69 19
+terrain_block -69 70 19 state 1
+terrain_block -69 71 19 state 0
+terrain_block -69 72 19 state 0
+teleport 1 -68.50 71.00 19.50
 write 1 1 0 EssData 527
 write 1 1 1 EssLive 207
-teleport 1 33.50 -59.00 -84.50
+text <green>Teleporting to <white>-69, 19<green>.
+send 1 <green>Teleporting to <white>-69, 19<green>.
+== /tpr (cooldown after landing) (player) -> 0
+check calcentials.teleport.bypass
+text <red>You can use /tpr again in 5m.
+reply 1 <red>You can use /tpr again in 5m.
+== /back (after loading) (player) -> 0
+message 1 1713307614 175 0
+== /back (after loading): message 1713307614 -> 0
+teleport 1 31.50 -59.00 -5.50
+write 1 1 0 EssData 527
+write 1 1 1 EssLive 207
+text <green>Going back.
+send 1 <green>Going back.
+== /tpr (another region, already loaded) (player) -> 0
+check calcentials.teleport.bypass
+terrain_top -20 -11
+terrain_block -20 70 -11 state 1
+terrain_block -20 71 -11 state 0
+terrain_block -20 72 -11 state 0
+teleport 1 -19.50 71.00 -10.50
+write 1 1 0 EssData 527
+write 1 1 1 EssLive 207
+text <green>Teleporting to <white>-20, -11<green>.
+reply 0 <green>Teleporting to <white>-20, -11<green>.
+== /tpr (another region, loading) (player) -> 0
+check calcentials.teleport.bypass
+terrain_top -5 28
+terrain_request -5 28
+task 1 1 0 749059922
+write 1 1 1 EssLive 207
+text <gold>Looking for a safe place…
+reply 0 <gold>Looking for a safe place…
+== tpr_look (water, request a new chunk) -> 0
+terrain_top -5 28
+terrain_block -5 70 28 state 2
+terrain_top -38 22
+terrain_request -38 22
+task 1 1 0 749059922
+== tpr_look (second chunk safe) -> 0
+terrain_top -38 22
+terrain_block -38 70 22 state 1
+terrain_block -38 71 22 state 0
+terrain_block -38 72 22 state 0
+teleport 1 -37.50 71.00 22.50
+write 1 1 0 EssData 527
+write 1 1 1 EssLive 207
+text <green>Teleporting to <white>-38, 22<green>.
+send 1 <green>Teleporting to <white>-38, 22<green>.
+== /tpr (another region, never loads) (player) -> 0
+check calcentials.teleport.bypass
+terrain_top -24 -78
+terrain_request -24 -78
+task 1 1 0 749059922
+write 1 1 1 EssLive 207
+text <gold>Looking for a safe place…
+reply 0 <gold>Looking for a safe place…
+== tpr_look (never loads): 61 runs in 300 ticks, the last -> 0
+terrain_top -24 -78
+write 1 1 1 EssLive 207
+text <red>That place didn't load in time. Try /tpr again.
+send 1 <red>That place didn't load in time. Try /tpr again.
+== /tpr (right after one that didn't load) (player) -> 0
+check calcentials.teleport.bypass
+terrain_top 38 -16
+terrain_request 38 -16
+task 1 1 0 749059922
+write 1 1 1 EssLive 207
+text <gold>Looking for a safe place…
+reply 0 <gold>Looking for a safe place…
+== tpr_look (all water) -> 0
+terrain_top 38 -16
+terrain_block 38 -60 -16 state 2
+terrain_top 2 33
+terrain_block 2 -60 33 state 2
+terrain_top -29 1
+terrain_block -29 70 1 state 2
+terrain_top -4 -39
+terrain_block -4 70 -39 state 2
+terrain_top 20 -108
+terrain_block 20 -60 -108 state 2
+terrain_top 95 -5
+terrain_block 95 -60 -5 state 2
+terrain_top -66 20
+terrain_block -66 70 20 state 2
+terrain_top 102 -26
+terrain_block 102 -60 -26 state 2
+write 1 1 1 EssLive 207
+text <red>Couldn't find a safe place. Try again.
+send 1 <red>Couldn't find a safe place. Try again.
+== /tpr (fire at feet) (player) -> 0
+check calcentials.teleport.bypass
+terrain_top -43 21
+terrain_block -43 70 21 state 1
+terrain_block -43 71 21 state 4
+terrain_top -38 -38
+terrain_block -38 70 -38 state 1
+terrain_block -38 71 -38 state 4
+terrain_top 33 -85
+terrain_block 33 -60 -85 state 1
+terrain_block 33 -59 -85 state 4
+terrain_top 39 31
+terrain_block 39 -60 31 state 1
+terrain_block 39 -59 31 state 4
+terrain_top 93 -11
+terrain_block 93 -60 -11 state 1
+terrain_block 93 -59 -11 state 4
+terrain_top 9 -80
+terrain_block 9 -60 -80 state 1
+terrain_block 9 -59 -80 state 4
+terrain_top 73 -96
+terrain_block 73 -60 -96 state 1
+terrain_block 73 -59 -96 state 4
+terrain_top -57 -32
+terrain_block -57 70 -32 state 1
+terrain_block -57 71 -32 state 4
+text <red>Couldn't find a safe place. Try again.
+reply 1 <red>Couldn't find a safe place. Try again.
+== /tpr (blocked headroom) (player) -> 0
+check calcentials.teleport.bypass
+terrain_top 18 24
+terrain_block 18 -60 24 state 1
+terrain_block 18 -59 24 state 0
+terrain_block 18 -58 24 state 1
+terrain_top -27 -41
+terrain_block -27 70 -41 state 1
+terrain_block -27 71 -41 state 0
+terrain_block -27 72 -41 state 1
+terrain_top 0 61
+terrain_block 0 70 61 state 1
+terrain_block 0 71 61 state 0
+terrain_block 0 72 61 state 1
+terrain_top 14 -4
+terrain_block 14 -60 -4 state 1
+terrain_block 14 -59 -4 state 0
+terrain_block 14 -58 -4 state 1
+terrain_top 76 -7
+terrain_block 76 -60 -7 state 1
+terrain_block 76 -59 -7 state 0
+terrain_block 76 -58 -7 state 1
+terrain_top -24 -102
+terrain_block -24 70 -102 state 1
+terrain_block -24 71 -102 state 0
+terrain_block -24 72 -102 state 1
+terrain_top 56 28
+terrain_block 56 -60 28 state 1
+terrain_block 56 -59 28 state 0
+terrain_block 56 -58 28 state 1
+terrain_top 8 -42
+terrain_block 8 -60 -42 state 1
+terrain_block 8 -59 -42 state 0
+terrain_block 8 -58 -42 state 1
+text <red>Couldn't find a safe place. Try again.
+reply 1 <red>Couldn't find a safe place. Try again.
+== /tpr (powder snow) (player) -> 0
+check calcentials.teleport.bypass
+terrain_top -10 -115
+terrain_block -10 70 -115 state 5
+terrain_top 44 -10
+terrain_block 44 -60 -10 state 5
+terrain_top 100 -24
+terrain_block 100 -60 -24 state 5
+terrain_top 10 26
+terrain_block 10 -60 26 state 5
+terrain_top -45 -93
+terrain_block -45 70 -93 state 5
+terrain_top 3 48
+terrain_block 3 -60 48 state 5
+terrain_top -24 20
+terrain_block -24 70 20 state 5
+terrain_top 62 -77
+terrain_block 62 -60 -77 state 5
+text <red>Couldn't find a safe place. Try again.
+reply 1 <red>Couldn't find a safe place. Try again.
+== /tpr (block read pending after height) (player) -> 0
+check calcentials.teleport.bypass
+terrain_top 57 -90
+terrain_request 57 -90
+task 1 1 0 749059922
+write 1 1 1 EssLive 207
+text <gold>Looking for a safe place…
+reply 0 <gold>Looking for a safe place…
+== tpr_look (water, no tickets for next chunk) -> 0
+terrain_top 57 -90
+terrain_block 57 -60 -90 state 2
+terrain_top 13 -28
+write 1 1 1 EssLive 207
+text <red>Too many places are loading. Try /tpr again shortly.
+send 1 <red>Too many places are loading. Try /tpr again shortly.
 == /tpr (leaving while it loads) (player) -> 0
 check calcentials.teleport.bypass
-top 39 31
-write 1 1 0 EssData 627
-teleport 1 39.50 320.00 31.50
-write 1 1 0 EssData 627
+terrain_top -23 -37
+terrain_request -23 -37
+task 1 1 0 749059922
 write 1 1 1 EssLive 207
-task 1 2 0 1584840768
-text <green>Teleporting to <white>39, 31<green>.
-reply 0 <green>Teleporting to <white>39, 31<green>.
+text <gold>Looking for a safe place…
+reply 0 <gold>Looking for a safe place…
 == player_join (left while /tpr waited) -> 0
 write 1 1 1 Language 33
 message 0 2117415469 79 0
@@ -1603,89 +1743,48 @@ text <gold>Welcome, <yellow>Steve<gold>!
 <gray>Try <white>/spawn<gray>, <white>/sethome<gray> and <white>/tpa<gray>.
 send 1 <gold>Welcome, <yellow>Steve<gold>!
 <gray>Try <white>/spawn<gray>, <white>/sethome<gray> and <white>/tpa<gray>.
+== tpr_look (old session) -> 0
+== /tpr (safe before delay) (player) -> 0
+check calcentials.teleport.bypass
+terrain_top 5 19
+terrain_block 5 -60 19 state 1
+terrain_block 5 -59 19 state 0
+terrain_block 5 -58 19 state 0
+check calcentials.teleport.bypass
+task 1 60 0 1799242267
 write 1 1 0 EssData 527
 write 1 1 1 EssLive 207
-teleport 1 33.50 -59.00 -84.50
-== tpr_landing (after the join) -> 0
-== /tpr (another region, there) (player) -> 0
-check calcentials.teleport.bypass
-top 93 -11
-terrain_top 93 -11
-write 1 1 0 EssData 527
-teleport 1 93.50 -59.00 -10.50
+text <gold>Teleporting in <white>3s<gold>. Don't move.
+reply 0 <gold>Teleporting in <white>3s<gold>. Don't move.
+== warmup_done (now water) -> 0
+terrain_top 5 19
+terrain_block 5 -60 19 state 2
 write 1 1 1 EssLive 207
-text <green>Teleporting to <white>93, -11<green>.
-reply 0 <green>Teleporting to <white>93, -11<green>.
-== /tpr (another region, loading) (player) -> 0
-check calcentials.teleport.bypass
-top 9 -80
-terrain_top 9 -80
-terrain_request 9 -80
-write 1 1 0 EssData 527
-task 1 5 0 749059922
-text <gold>Looking for a safe place…
-reply 0 <gold>Looking for a safe place…
-== tpr_look (still loading) -> 0
-terrain_top 9 -80
-task 1 5 0 749059922
-== tpr_look (loaded) -> 0
-terrain_top 9 -80
-teleport 1 9.50 -59.00 -79.50
-write 1 1 0 EssData 527
-write 1 1 1 EssLive 207
-text <green>Teleporting to <white>9, -80<green>.
-send 1 <green>Teleporting to <white>9, -80<green>.
-== /tpr (another region, never loads) (player) -> 0
-check calcentials.teleport.bypass
-top 73 -96
-terrain_top 73 -96
-terrain_request 73 -96
-write 1 1 0 EssData 527
-task 1 5 0 749059922
-text <gold>Looking for a safe place…
-reply 0 <gold>Looking for a safe place…
-== tpr_look (never loads): 60 runs, the last -> 0
-terrain_top 73 -96
-write 1 1 0 EssData 527
-text <red>That place didn't load in time. Try /tpr again.
-send 1 <red>That place didn't load in time. Try /tpr again.
-== /tpr (right after one that didn't load) (player) -> 0
-check calcentials.teleport.bypass
-top -57 -32
-terrain_top -57 -32
-terrain_request -57 -32
-write 1 1 0 EssData 527
-task 1 5 0 749059922
-text <gold>Looking for a safe place…
-reply 0 <gold>Looking for a safe place…
-== tpr_look (all water) -> 0
-terrain_top -57 -32
-terrain_top 18 24
-terrain_top -27 -41
-terrain_top 0 61
-terrain_top 14 -4
-terrain_top 76 -7
-terrain_top -24 -102
-terrain_top 56 28
 write 1 1 0 EssData 527
 text <red>Couldn't find a safe place. Try again.
 send 1 <red>Couldn't find a safe place. Try again.
-== /tpr (no load tickets left) (player) -> 0
+== /tpr (retry after changed terrain) (player) -> 0
 check calcentials.teleport.bypass
-top 8 -42
-terrain_top 8 -42
-write 1 1 0 EssData 627
-teleport 1 8.50 320.00 -41.50
-write 1 1 0 EssData 627
-write 1 1 1 EssLive 207
-task 1 2 0 1584840768
-text <green>Teleporting to <white>8, -42<green>.
-reply 0 <green>Teleporting to <white>8, -42<green>.
-== tpr_landing (no load tickets left) -> 0
-top 8 -42
+terrain_top 5 -21
+terrain_block 5 -60 -21 state 1
+terrain_block 5 -59 -21 state 0
+terrain_block 5 -58 -21 state 0
+check calcentials.teleport.bypass
+task 1 60 0 1799242267
 write 1 1 0 EssData 527
 write 1 1 1 EssLive 207
-teleport 1 8.50 -59.00 -41.50
+text <gold>Teleporting in <white>3s<gold>. Don't move.
+reply 0 <gold>Teleporting in <white>3s<gold>. Don't move.
+== warmup_done (still safe) -> 0
+terrain_top 5 -21
+terrain_block 5 -60 -21 state 1
+terrain_block 5 -59 -21 state 0
+terrain_block 5 -58 -21 state 0
+teleport 1 5.50 -59.00 -20.50
+write 1 1 0 EssData 527
+write 1 1 1 EssLive 207
+text <green>Teleporting to <white>5, -21<green>.
+send 1 <green>Teleporting to <white>5, -21<green>.
 == player_move_block subscription (off) -> ok
 == player_move_block subscription (on) -> ok
 subscribe 6 3
@@ -1723,8 +1822,8 @@ write 0 0 1 Idle 199
 == player_move_block (not AFK) -> 0
 == /home home (with a delay) (player) -> 0
 check calcentials.teleport.bypass
-write 1 1 1 EssLive 207
 task 1 60 0 1799242267
+write 1 1 1 EssLive 207
 text <gold>Teleporting in <white>3s<gold>. Don't move.
 reply 0 <gold>Teleporting in <white>3s<gold>. Don't move.
 == player_move_block (waiting to teleport) -> 0

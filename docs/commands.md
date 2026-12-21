@@ -56,9 +56,9 @@ With `warp_permissions` on, each warp also needs its own node, `calcentials.warp
 
 Without `/settpr`, `/tpr` sends players up to `tpr_radius` blocks from the middle of the world. Like EssentialsX, it picks a random direction and a random distance.
 
-A place far from everyone usually isn't loaded yet. On Calcite from 2026-12-20 on ([ellipog/calcite#1222](https://github.com/ellipog/calcite/pull/1222)), `/tpr` has it loaded while the player stays where they are, and sends them straight to the ground once it's there, which takes a moment. If the ground there is water, lava or fire, it tries another place. If nothing loads within 15 seconds, or every place it tries is unsafe, the player is told, and can use `/tpr` again at once.
+You stay where you are while Calcite loads the destination chunk. `/tpr` checks the ground and requires two clear blocks above it. It tries up to eight places, skipping hazards such as water, lava, fire, magma, cactus and powder snow. If a teleport delay is set, it checks the spot again just before you move. `/back` returns you to where you were before the teleport.
 
-On an older Calcite, or while Calcite is loading as many places this way as it will at once, `/tpr` sends the player high above the place, at Y 320, and drops them on the ground once it loads. If the ground there is water, lava or fire, they move above another place. If nothing loads within 15 seconds, or every place it tries is unsafe, they go back to where they started. A player who leaves while they wait goes back to where they started when they join. `/back` after `/tpr` goes to where the player was before it.
+Loading a new chunk requires [Calcite's terrain API](https://github.com/ellipog/calcite/pull/1222). Older builds can still use a loaded spot in your region. If the server can't load a chunk, the load takes more than 15 seconds, or no safe place turns up, you stay put and can try again immediately. Leaving cancels a pending search.
 
 When staff or the console send another player somewhere, that player goes at once, without a delay or cooldown.
 

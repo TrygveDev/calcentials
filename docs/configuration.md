@@ -97,7 +97,7 @@ chat_format = "<gray>[%world%] <white>%player%<gray>: <white>%message%"
 
 Calcite stores Calcentials's data. The server operator does not need to set anything up.
 
-- **For each player:** homes, the `/back` location, kit cooldowns, whether they joined before, `/tptoggle`, `/tpauto`, when they last used `/tpr`, where a `/tpr` that's waiting for its place to load started, and where they were when they were jailed.
+- **For each player:** homes, the `/back` location, kit cooldowns, whether they joined before, `/tptoggle`, `/tpauto`, when they last used `/tpr`, and where they were when they were jailed.
 - **For the server:** the spawn, each world's own spawn, the warps and the jails; a directory of every player who has joined, with their first and last join, play time and where they left; balances; prices from `/setworth`; mail; and mutes, temporary bans, jailed players, ignore lists and who turned messages or payments off.
 - **For each online player, until they leave:** AFK, god mode, the `/r` target, teleport requests, the last teleport and a waiting teleport delay.
 

@@ -1,0 +1,58 @@
+// Appended after the smoke runner's helpers. Time command dispatch with prebuilt inputs,
+// including delivery to the destination region for /warp and /back.
+extern "C" fn test_bench_start(population: i32)
+extern "C" fn test_bench_time() -> i64
+extern "C" fn test_bench_configs() -> i32
+extern "C" fn test_bench_reads() -> i32
+extern "C" fn test_bench_writes() -> i32
+extern "C" fn test_bench_result(n: i32, moves: i32, messages: i32) -> i32
+
+fn bench(name: str, token: u64, args: List<(str, Tag)>, n: i32, population: i32 = 2) {
+    let bytes = input(name, "player", STEVE, args)
+    let travel = token == GLOBAL
+    unsafe { test_host_keep_messages(if travel { 1 } else { 0 }) }
+    unsafe { test_bench_start(population) }
+    let start = unsafe { test_bench_time() }
+    for _ in 0..n {
+        unsafe { test_host_advance(301000) }
+        unsafe { test_host_input(bytes.as_ptr(), bytes.len()) }
+        if calcite_v1_on_call(token, CALL_KIND_COMMAND, 1, u32.wrap(u64(bytes.len()))) != 0 {
+            panic("command failed")
+        }
+        if travel {
+            let m = unsafe { test_host_take_message() }
+            if m == u64.MAX or calcite_v1_on_call(REGION, CALL_KIND_MESSAGE, m & 0xffffffff, u32.wrap((m >> 32) & 0xffff)) != 0 {
+                panic("travel failed")
+            }
+        }
+    }
+    let elapsed = unsafe { test_bench_time() } - start
+    let configs = unsafe { test_bench_configs() } / n
+    let reads = unsafe { test_bench_reads() } / n
+    let writes = unsafe { test_bench_writes() } / n
+    println("/{name} ({n} calls) {elapsed / i64(n)} ns/call, {configs} config reads, {reads} record reads, {writes} writes per call")
+    let moves = if population == 101 { 0 } else { 1 }
+    let messages = if travel { 1 } else if population == 101 { 100 } else { 0 }
+    if unsafe { test_bench_result(n, moves, messages) } == 0 {
+        panic("unexpected operation count")
+    }
+}
+
+fn main() {
+    unsafe { test_host_bind() }
+    if calcite_v1_on_load(LOAD) != 0 { panic("load failed") }
+    _ = notes()
+    unsafe { test_bench_start(2) }
+    unsafe { test_host_languages(1) }
+    fire("join", EVENT_PLAYER_JOIN)
+    run("sethome", REGION, "sethome", "player", [])
+    run("setwarp", REGION, "setwarp", "player", [("name", arg("hub"))])
+    heartbeat_once()
+    unsafe { test_host_follow(1) }
+    unsafe { test_host_terrain(1, 1) }
+    bench("tpr", REGION, [], 3000)
+    bench("home", REGION, [], 3000)
+    bench("back", GLOBAL, [], 3000)
+    bench("warp", GLOBAL, [("name", arg("hub"))], 3000)
+    bench("tpaall", REGION, [], 200, 101)
+}

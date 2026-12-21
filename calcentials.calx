@@ -34,27 +34,29 @@ import calcite.{
     AbiError, BlockBox, BlockPos, CALL_KIND_EVENT, CALL_KIND_SERVICE, EVENT_PLAYER_MOVE_BLOCK, GAME_MODE_CREATIVE,
     GAME_MODE_SPECTATOR, GlobalCtx, HEIGHTMAP_MOTION_BLOCKING, Inventory, LOG_LEVEL_INFO, LOG_LEVEL_WARN, Location,
     PRIORITY_OBSERVE, Player, PlayerInfo, REGISTRY_ITEM, RegionCtx, SCOPE_GLOBAL, STATUS_BAD_LAYOUT,
-    STATUS_CONFLICT, STATUS_PENDING, STATUS_MISSING_CAPABILITY, STATUS_NOT_FOUND, STATUS_OUT_OF_REGION, STATUS_UNSUPPORTED, Uuid,
+    STATUS_BUDGET_EXCEEDED, STATUS_CONFLICT, STATUS_PENDING, STATUS_MISSING_CAPABILITY, STATUS_NOT_FOUND, STATUS_OUT_OF_REGION, STATUS_UNSUPPORTED, STATUS_BAD_UTF8, Uuid,
     Vec3, World,
 }
+import calcite.abi.{config_read}
 import calcite.attrs.{Access, Owner, Priority, command, config, every, io, message, nbt, on, permission, plugin, save, session, task}
 import calcite.kit.{
-    Argument, Delivery, Event, FileOp, Greedy, IoResult, Nbt, Part, Place, Source, TaskOn, Text, TickCtx, To, compound, field,
-    file, from_bytes, has_permission, log, matches_target, nbt_str, now_millis, output, random_below, reply, service_input, str_field,
+    Argument, Configured, Delivery, Event, FileOp, Greedy, IoResult, Nbt, Part, Place, Source, TaskOn, Text, TickCtx, To, checked, compound, field,
+    file, from_bytes, has_permission, log, matches_target, nbt_str, now_millis, output, random_below, reply, send, service_input, str_field,
     tell, to_bytes,
 }
 import std.math.{PI, cos, sin}
-import std.nbt.{Tag}
+import std.nbt.{Tag, encode_any, encode_named}
 import std.uuid.{Uuid as StdUuid}
 import std.yaml.{Yaml, parse as yaml_parse}
 
 // --- the plugin ----------------------------------------------------------------------------------
 
 /// Every part of the plugin, registered in this order as it loads.
-@plugin(id: "calcentials", name: "Calcentials", version: "0.3.0", api: "1.5")
+@plugin(id: "calcentials", name: "Calcentials", version: "0.3.1", api: "1.5")
 pub struct Calcentials {
     // Config and stored data.
     config: Config
+    quick: QuickSettings
     player_data: EssData
     live: EssLive
     language: Language
@@ -281,7 +283,6 @@ pub struct Calcentials {
 
     // Timers and tasks.
     t_warmup: WarmupDone
-    t_tpr_landing: TprLanding
     t_tpr_look: TprLook
     t_heartbeat: Heartbeat
 
@@ -375,6 +376,66 @@ pub struct Config {
     pub import_worlds: List<String> = ["world=minecraft:overworld", "world_nether=minecraft:the_nether", "world_the_end=minecraft:the_end"]
 }
 
+// Keep the cache bounded even on servers with very large kit or worth lists.
+const SETTINGS_LIMIT: usize = 16384
+
+/// Settings used frequently between config reloads. The global heartbeat is the only writer.
+/// Match the complete source so even a reload between ticks takes effect immediately.
+@session(per: Owner.Global)
+pub struct QuickSettings {
+    pub source: String = ""
+    pub language: String = ""
+    pub warp_permissions: bool = false
+    pub teleport_delay_seconds: i32 = 0
+    pub teleport_cooldown_seconds: i32 = 0
+    pub tpa_timeout_seconds: i32 = 0
+    pub tpr_radius: i32 = 0
+    pub tpr_cooldown_seconds: i32 = 0
+    pub jump_max_distance: i32 = 0
+    pub chat_format: String = ""
+    pub respawn_at_spawn: bool = false
+}
+
+impl QuickSettings {
+    fn locale<C: TickCtx>(self, ctx: C, player: u64) -> Lang {
+        return language(ctx, player, some(Lang.parse(self.language) ?? Lang.En))
+    }
+}
+
+fn quick_settings(cfg: Config) -> QuickSettings {
+    return QuickSettings {
+        language: cfg.language.copy(), warp_permissions: cfg.warp_permissions,
+        teleport_delay_seconds: cfg.teleport_delay_seconds, teleport_cooldown_seconds: cfg.teleport_cooldown_seconds,
+        tpa_timeout_seconds: cfg.tpa_timeout_seconds, tpr_radius: cfg.tpr_radius, tpr_cooldown_seconds: cfg.tpr_cooldown_seconds,
+        jump_max_distance: cfg.jump_max_distance, chat_format: cfg.chat_format.copy(), respawn_at_spawn: cfg.respawn_at_spawn,
+    }
+}
+
+/// Parse a cache miss normally. Invalid configs retain the SDK's logging and default values.
+fn settings<C: TickCtx>(ctx: C) -> QuickSettings ! AbiError {
+    var bytes = List<u8>()
+    _ = try checked(config_read(ctx.tick_token(), mut bytes))
+    let source = String.from_utf8(bytes) else fail AbiError { code: STATUS_BAD_UTF8 }
+    if not source.is_empty() and source.len() <= SETTINGS_LIMIT {
+        match QuickSettings.of(ctx) {
+            ok(saved) => if saved.source == source { return saved },
+            err(_) => {},
+        }
+    }
+    return match Config.config_from_text(source) {
+        ok(cfg) => quick_settings(cfg),
+        err(_) => quick_settings(try Config.get(ctx)),
+    }
+}
+
+fn refresh_settings(ctx: GlobalCtx, cfg: Config) ! AbiError {
+    let source = try ctx.config_read()
+    if source.is_empty() or source.len() > SETTINGS_LIMIT or (try QuickSettings.of(ctx)).source == source { return }
+    var next = quick_settings(cfg)
+    next.source = source
+    try next.put(ctx)
+}
+
 // --- stored data ---------------------------------------------------------------------------------
 
 /// What Calcentials saves for each player, beside the world.
@@ -394,8 +455,7 @@ pub struct EssData {
     pub tpa_auto: bool = false
     /// When they last used /tpr.
     pub tpr_used: i64 = 0
-    /// Where a /tpr that's waiting for its place to load started. A player who leaves while it
-    /// waits is put back here when they join.
+    /// Recovery only for players who disconnected in midair on an older Calcentials.
     pub tpr_from: Place? = none
     /// Where they were when they were jailed, to send them back when they're released.
     pub jail_from: Place? = none
@@ -422,8 +482,8 @@ pub struct EssLive {
     pub last_teleport: i64 = 0
     /// The delayed teleport waiting to happen, by when it started, or 0.
     pub warmup: i64 = 0
-    /// When a waiting /tpr last moved the player itself, so that move doesn't become /back, or 0.
-    pub tpr_hop: i64 = 0
+    /// A pending /tpr search belongs to this session. Leaving cancels it without a cooldown.
+    pub tpr_job: i64 = 0
 }
 
 /// What Calcentials saves for the whole server.
@@ -887,6 +947,13 @@ enum Lang {
 
 impl Lang {
     fn parse(code: String) -> Lang? {
+        // Session records already hold a normalized code.
+        if code.is_empty() { return none }
+        if code == "en" { return some(Lang.En) }
+        if code == "zh" { return some(Lang.Zh) }
+        if code == "ja" { return some(Lang.Ja) }
+        if code == "es" { return some(Lang.Es) }
+        if code == "pt" { return some(Lang.Pt) }
         let tag = code.trim().to_lower_root().replace("-", "_").replace(".", "_").replace("@", "_")
         let base = if let i = tag.find("_") { tag[..i].copy() } else { tag }
         if base == "en" { return some(Lang.En) }
@@ -917,13 +984,13 @@ pub struct Language {
 }
 
 fn server_lang<C: TickCtx>(ctx: C) -> Lang {
-    return match Config.get(ctx) {
+    return match settings(ctx) {
         ok(cfg) => Lang.parse(cfg.language) ?? Lang.En,
         err(_) => Lang.En,
     }
 }
 
-fn language<C: TickCtx>(ctx: C, player: u64) -> Lang {
+fn language<C: TickCtx>(ctx: C, player: u64, fallback: Lang? = none) -> Lang {
     if player != 0 {
         match Language.of(ctx, Player { raw: player }) {
             ok(saved) => {
@@ -932,7 +999,7 @@ fn language<C: TickCtx>(ctx: C, player: u64) -> Lang {
             err(_) => {},
         }
     }
-    return server_lang(ctx)
+    return fallback ?? server_lang(ctx)
 }
 
 // --- helpers -------------------------------------------------------------------------------------
@@ -1036,13 +1103,20 @@ fn teleport_at(ctx: RegionCtx, p: Player, to: Location) ! AbiError {
 /// command and the `player_teleport` handler saw.
 fn remember_back(ctx: RegionCtx, p: Player, at: own Place) ! AbiError {
     var data = try EssData.of(ctx, p)
+    if set_back(mut data, at) {
+        try data.put(ctx, p)
+    }
+}
+
+/// Update an already loaded player record, so /back and a cooldown can share one write.
+fn set_back(data: mut EssData, at: own Place) -> bool {
     if let b = data.back {
         if b.world == at.world and b.x == at.x and b.y == at.y and b.z == at.z {
-            return
+            return false
         }
     }
     data.back = some(at)
-    try data.put(ctx, p)
+    return true
 }
 
 /// The names in a map, joined for a list.
@@ -1448,13 +1522,20 @@ pub struct Warmup {
     pub z: f64 = 0.0
     pub to: Place = Place()
     pub note: String = ""
+    /// Recheck random destinations after the delay in case the column changed or unloaded.
+    pub tpr: TprLookJob? = none
 }
 
 /// Sends a player to `to`: at once, or after the configured delay if they stand still. Fails if
 /// their cooldown hasn't run out. calcentials.teleport.bypass skips both.
-fn go(loc: Lang, ctx: RegionCtx, p: Player, to: Place, note: String) -> Text ! Text {
-    let cfg = try Config.get(ctx)
+fn go(loc: Lang, ctx: RegionCtx, cfg: QuickSettings, p: Player, to: Place, note: String, saved: own EssData) -> Text ! Text {
+    var data = saved
     var live = try EssLive.of(ctx, p)
+    return try go_with(loc, ctx, cfg, p, to, note, mut data, mut live, try ctx.player_location(p), none)
+}
+
+/// Use this invocation's snapshots, including the position before a successful teleport.
+fn go_with(loc: Lang, ctx: RegionCtx, cfg: QuickSettings, p: Player, to: Place, note: String, data: mut EssData, live: mut EssLive, here: Location, search: TprLookJob?) -> Text ! Text {
     let now = try now_millis(ctx)
     let limited = cfg.teleport_delay_seconds > 0 or cfg.teleport_cooldown_seconds > 0
     let bypass = limited and (try PermTeleportBypass.check(ctx, p))
@@ -1471,18 +1552,30 @@ fn go(loc: Lang, ctx: RegionCtx, p: Player, to: Place, note: String) -> Text ! T
         }
     }
     if bypass or cfg.teleport_delay_seconds <= 0 {
-        try teleport(ctx, p, to)
+        let from = try to_place(ctx, here)
+        let dest = if let job = search {
+            Location { world: job.world, x: to.x, y: to.y, z: to.z, yaw: to.yaw, pitch: to.pitch }
+        } else {
+            try to_location(ctx, to)
+        }
+        try ctx.player_teleport(p, dest)
+        let changed = set_back(mut data, from)
+        if let job = search { data.tpr_used = job.token }
+        if changed or search != none { try data.put(ctx, p) }
         live.last_teleport = now
         live.warmup = 0
         try live.put(ctx, p)
         return good(note)
     }
-    let here = try ctx.player_location(p)
-    live.warmup = now
-    try live.put(ctx, p)
-    let job = Warmup { who: p.raw, token: now, x: here.x, y: here.y, z: here.z, to: to.copy(), note: note.copy() }
+    let job = Warmup { who: p.raw, token: now, x: here.x, y: here.y, z: here.z, to: to.copy(), note: note.copy(), tpr: search }
     let ticks = u32.wrap(cfg.teleport_delay_seconds * 20)
     _ = try WarmupDone.after(ctx, TaskOn.Player(p), ticks, 0, to_bytes(job.to_nbt()))
+    if let pending = search {
+        data.tpr_used = pending.token
+        try data.put(ctx, p)
+    }
+    live.warmup = now
+    try live.put(ctx, p)
     return Text.parse(match loc {
         Lang.En => "<gold>Teleporting in <white>{cfg.teleport_delay_seconds}s<gold>. Don't move.",
         Lang.Zh => "<gold><white>{cfg.teleport_delay_seconds}<gold> 秒后传送，请勿移动。",
@@ -1529,6 +1622,25 @@ pub fn warmup_done(ctx: RegionCtx, captures: List<u8>) ! AbiError {
         try tell(ctx, p, bad(moved_text(loc)))
         return
     }
+    if let search = job.tpr {
+        let valid = match tpr_spot(ctx, World { raw: search.world }, search.x, search.z) {
+            ok(spot) => match spot {
+                TprSpot.Safe(y) => f64(y) == job.to.y,
+                _ => false,
+            },
+            err(_) => false,
+        }
+        if not valid {
+            try live.put(ctx, p)
+            var data = try EssData.of(ctx, p)
+            if data.tpr_used == search.token {
+                data.tpr_used = search.used
+                try data.put(ctx, p)
+            }
+            try tell(ctx, p, tpr_unsafe(loc))
+            return
+        }
+    }
     try teleport(ctx, p, job.to.copy())
     live.last_teleport = try now_millis(ctx)
     try live.put(ctx, p)
@@ -1551,15 +1663,15 @@ pub struct Travel {
 }
 
 fn on_travel(ctx: RegionCtx, m: Travel) ! AbiError {
-    let loc = language(ctx, m.by)
     let p = Player { raw: m.who }
     if not (try ctx.player_online(p)) {
         return
     }
-    let name = try ctx.player_name(p)
+    let cfg = if m.by == m.who { try settings(ctx) } else { QuickSettings() }
+    let loc = if m.by == m.who { cfg.locale(ctx, m.by) } else { language(ctx, m.by) }
+    var data = try EssData.of(ctx, p)
     var to = m.to.copy()
     if m.back {
-        let data = try EssData.of(ctx, p)
         if let at = data.back {
             to = at.copy()
         } else if m.by == m.who {
@@ -1572,6 +1684,7 @@ fn on_travel(ctx: RegionCtx, m: Travel) ! AbiError {
             )))
             return
         } else {
+            let name = try ctx.player_name(p)
             try report(ctx, m.by, p, match loc {
                 Lang.En => "<red>{name} has nowhere to go back to.",
                 Lang.Zh => "<red>{name} 没有可返回的位置。",
@@ -1583,14 +1696,17 @@ fn on_travel(ctx: RegionCtx, m: Travel) ! AbiError {
         }
     }
     if m.by == m.who {
-        let line = match go(loc, ctx, p, to, m.note.copy()) {
+        let line = match go(loc, ctx, cfg, p, to, m.note, data) {
             ok(t) => t,
             err(t) => t,
         }
         try tell(ctx, p, line)
         return
     }
-    try teleport(ctx, p, to)
+    let name = try ctx.player_name(p)
+    let from = try place_of(ctx, p)
+    try ctx.player_teleport(p, try to_location(ctx, to))
+    if set_back(mut data, from) { try data.put(ctx, p) }
     try tell(ctx, p, good(m.note.copy()))
     try report(ctx, m.by, p, match loc {
         Lang.En => "<green>Sent <white>{name}<green> to {m.dest}.",
@@ -1866,25 +1982,27 @@ pub fn sethome(ctx: RegionCtx, src: Source, name: String = "home") ! Text {
 /// or else it lists them. Someone else's takes calcentials.home.others.
 @command("home", requires: "calcentials.home")
 pub fn home(ctx: RegionCtx, src: Source, name: String = "") ! Text {
-    let loc = language(ctx, asker_of(src))
+    let cfg = try settings(ctx)
+    let loc = cfg.locale(ctx, asker_of(src))
     let p = try me(ctx, src)
     let (whose, k) = split_home(name)
     if let o = (try home_owner(loc, ctx, p, whose, PermHomeOthers.node())) {
         try ask_home(ctx, o, p, HOME_GO, k, String(), Place())
         return
     }
-    let (at, said) = home_to(loc, try EssData.of(ctx, p), k, String())
+    let data = try EssData.of(ctx, p)
+    let (at, said) = home_to(loc, data, k, String())
     let place = at else {
         try reply(ctx, Text.parse(said.copy()), said.starts_with("<red>"))
         return
     }
-    try reply(ctx, try go(loc, ctx, p, place, match loc {
+    try reply(ctx, try go(loc, ctx, cfg, p, place, match loc {
         Lang.En => "Teleporting to <white>{said}<green>.",
         Lang.Zh => "正在传送到 <white>{said}<green>。",
         Lang.Ja => "<white>{said}<green> にテレポートします。",
         Lang.Es => "Te estás teletransportando a <white>{said}<green>.",
         Lang.Pt => "Indo para <white>{said}<green>.",
-    }), false)
+    }, data), false)
 }
 
 /// `/delhome [player:]<name>`: deletes a home. Someone else's takes calcentials.delhome.others.
@@ -1960,7 +2078,7 @@ pub fn setwarp(ctx: RegionCtx, src: Source, name: String) -> Text ! Text {
 
 /// Whether whoever ran a command may use warp `k`: with `warp_permissions` on, a player needs
 /// calcentials.warps.<name>. The console may use them all.
-fn may_warp(ctx: GlobalCtx, cfg: Config, src: Source, k: String) -> bool ! AbiError {
+fn may_warp(ctx: GlobalCtx, cfg: QuickSettings, src: Source, k: String) -> bool ! AbiError {
     if not cfg.warp_permissions {
         return true
     }
@@ -1970,8 +2088,8 @@ fn may_warp(ctx: GlobalCtx, cfg: Config, src: Source, k: String) -> bool ! AbiEr
 
 /// The warps whoever ran a command may use, as a list.
 fn warps_line(ctx: GlobalCtx, src: Source) -> Text ! Text {
-    let loc = language(ctx, asker_of(src))
-    let cfg = try Config.get(ctx)
+    let cfg = try settings(ctx)
+    let loc = cfg.locale(ctx, asker_of(src))
     let server = try ServerData.of(ctx)
     var names = List<String>()
     for (k, _) in server.warps {
@@ -2005,8 +2123,8 @@ pub fn warp(ctx: GlobalCtx, src: Source, name: String = "", target: Player? = no
         try reply(ctx, try warps_line(ctx, src), false)
         return
     }
-    let loc = language(ctx, asker_of(src))
-    let cfg = try Config.get(ctx)
+    let cfg = try settings(ctx)
+    let loc = cfg.locale(ctx, asker_of(src))
     let server = try ServerData.of(ctx)
     let k = key(name)
     let at = server.warps.find(k.copy()) else fail bad(match loc {
@@ -2267,16 +2385,17 @@ pub fn back(ctx: GlobalCtx, src: Source, target: Player?) ! Text {
 /// `/tpself`: teleports you to where you already are.
 @command("tpself", requires: "calcentials.tpself")
 pub fn tpself(ctx: RegionCtx, src: Source) -> Text ! Text {
-    let loc = language(ctx, asker_of(src))
+    let cfg = try settings(ctx)
+    let loc = cfg.locale(ctx, asker_of(src))
     let p = try me(ctx, src)
     let here = try place_of(ctx, p)
-    return try go(loc, ctx, p, here, loc.text(
+    return try go(loc, ctx, cfg, p, here, loc.text(
         "You have arrived at your point of departure.",
         "你已抵达出发地。",
         "出発地点に到着しました。",
         "Has llegado al punto de partida.",
         "Você chegou ao ponto de partida.",
-    ))
+    ), try EssData.of(ctx, p))
 }
 
 // --- teleport requests ---------------------------------------------------------------------------
@@ -2421,16 +2540,15 @@ fn accept(loc: Lang, ctx: RegionCtx, p: Player, from: u64, from_name: String, he
     }
 }
 
-fn ask(ctx: RegionCtx, p: Player, target: Player, here: bool) ! AbiError {
-    let cfg = try Config.get(ctx)
+/// Build the common request once. All recipients have the same sender and expiry.
+fn request_from(ctx: RegionCtx, cfg: QuickSettings, p: Player, here: bool) -> TpaAsk ! AbiError {
     let until = (try now_millis(ctx)) + i64(cfg.tpa_timeout_seconds) * 1000
-    let name = try ctx.player_name(p)
-    let uuid = uuid_key(try ctx.player_uuid(p))
-    try TpaAsk { to: target.raw, from: p.raw, from_name: name, from_uuid: uuid, here: here, until: until }.send(ctx, to_player(target), now_only())
+    return TpaAsk { from: p.raw, from_name: try ctx.player_name(p), from_uuid: uuid_key(try ctx.player_uuid(p)), here: here, until: until }
 }
 
 fn ask_one(ctx: RegionCtx, src: Source, target: Player, here: bool) -> Text ! Text {
-    let loc = language(ctx, asker_of(src))
+    let cfg = try settings(ctx)
+    let loc = cfg.locale(ctx, asker_of(src))
     let p = try me(ctx, src)
     if target.raw == p.raw {
         fail bad(loc.text(
@@ -2441,7 +2559,9 @@ fn ask_one(ctx: RegionCtx, src: Source, target: Player, here: bool) -> Text ! Te
             "Você não pode enviar um pedido para si mesmo.",
         ))
     }
-    try ask(ctx, p, target, here)
+    var request = try request_from(ctx, cfg, p, here)
+    request.to = target.raw
+    try request.send(ctx, to_player(target), now_only())
     var live = try EssLive.of(ctx, p)
     live.tpa_sent_to = target.raw
     try live.put(ctx, p)
@@ -2470,12 +2590,23 @@ pub fn tpahere(ctx: RegionCtx, src: Source, target: Player) -> Text ! Text {
 /// `/tpaall`: asks every online player to teleport to you.
 @command("tpaall", requires: "calcentials.tpaall")
 pub fn tpaall(ctx: RegionCtx, src: Source) -> Text ! Text {
-    let loc = language(ctx, asker_of(src))
+    let cfg = try settings(ctx)
+    let loc = cfg.locale(ctx, asker_of(src))
     let p = try me(ctx, src)
+    // Encode the common fields once. Only the final named tag and compound terminator
+    // change per player. send() hands the bytes to the host before the buffer is reused.
+    var common = (try request_from(ctx, cfg, p, true)).to_nbt()
+    let recipient = String("to")
+    _ = common.remove(recipient)
+    var payload = to_bytes(common)
+    let prefix_len = payload.len() - 1
     var n = 0
     for info in try ctx.server_players() {
         if info.player != p.raw {
-            try ask(ctx, p, Player { raw: info.player }, true)
+            payload.truncate(prefix_len)
+            encode_named(recipient, info.player.to_nbt(), mut payload)
+            encode_any(Tag.End, mut payload)
+            try send(ctx, to_player(Player { raw: info.player }), TpaAsk.channel(), payload, now_only())
             n += 1
         }
     }
@@ -2587,94 +2718,89 @@ pub fn tpauto(ctx: GlobalCtx, src: Source, target: Player?, state: Switch?) ! Te
 }
 
 // --- random teleport -----------------------------------------------------------------------------
-// /tpr picks a random column and reads its top, in another region too where Calcite can read
-// terrain there ([ellipog/calcite#1222]). Far columns usually aren't loaded yet. Where Calcite can
-// load one without moving anyone, it does, and the `tpr_look` task checks it until it can send the
-// player straight to the ground, trying another column if it's unsafe. Otherwise the player waits
-// above the column at `TPR_HOLD_Y` while it loads, and the `tpr_landing` task, which follows them,
-// drops them on the ground once it can read the column, tries another column if it's unsafe, or
-// sends them back if it never loads.
+// Only a checked column can reach go(). A pending chunk gets one temporary loading ticket,
+// then a player task polls it in place. The same checks apply to every retry.
 
-/// How high a player waits above a /tpr column that's loading: above any terrain.
-const TPR_HOLD_Y: f64 = 320.0
-/// How often a waiting /tpr checks its column, in ticks.
-const TPR_POLL_TICKS: u32 = 2
-/// How long a waiting /tpr waits for its column, in seconds, after any teleport delay.
-const TPR_WAIT_SECONDS: i32 = 15
-/// How many columns one /tpr tries.
 const TPR_TRIES: i32 = 8
-/// How often a /tpr that's having its column loaded checks it, in ticks.
 const TPR_LOOK_TICKS: u32 = 5
+const TPR_WAIT_TICKS: u32 = 15 * 20
 
-/// What a /tpr column is like.
 pub enum TprSpot {
-    /// Safe to stand on, at this Y.
     Safe(i32)
-    /// Water, lava or fire on top.
     Unsafe
-    /// Not loaded yet.
     Unknown
 }
 
-/// Whether a block read failed only because the column isn't loaded here yet: it's in another
-/// region (`out_of_region`), or in this one but its chunk isn't loaded (`not_found`).
-fn not_loaded(code: i32) -> bool {
-    return code == STATUS_OUT_OF_REGION or code == STATUS_NOT_FOUND
+/// Unavailable terrain can be requested. An out-of-height read (including the void) is unsafe.
+fn tpr_unreadable(code: i32) -> TprSpot {
+    if code == STATUS_PENDING or code == STATUS_NOT_FOUND or code == STATUS_OUT_OF_REGION {
+        return TprSpot.Unknown
+    }
+    return TprSpot.Unsafe
 }
 
-/// The top of the column at `x`, `z`, and whether a player can land on it.
+fn tpr_block(ctx: RegionCtx, world: World, pos: BlockPos, local: bool) -> u32 ! AbiError {
+    if local {
+        return try ctx.block_get(world, pos)
+    }
+    return try ctx.terrain_block_get(world, pos)
+}
+
+/// Use the full chunk, even across regions. Older hosts can still check a loaded local column.
 fn tpr_spot(ctx: RegionCtx, world: World, x: i32, z: i32) -> TprSpot ! AbiError {
-    let y = match ctx.world_top_y(world, x, z, HEIGHTMAP_MOTION_BLOCKING) {
-        ok(v) => v,
-        err(e) => {
-            if not_loaded(e.code) {
-                return try tpr_spot_far(ctx, world, x, z)
-            }
-            fail e
-        },
-    }
-    // Below a column with nothing in it, such as the End's void, is outside the world.
-    let state = match ctx.block_get(world, BlockPos { x: x, y: y - 1, z: z }) {
-        ok(s) => s,
-        err(e) => return if not_loaded(e.code) { TprSpot.Unknown } else { TprSpot.Unsafe },
-    }
-    return try tpr_ground(ctx, state, y)
-}
-
-/// Whether a terrain read failed only because the chunk isn't loaded in full yet, or because the
-/// host can't read terrain outside the region.
-fn terrain_waits(code: i32) -> bool {
-    return code == STATUS_PENDING or code == STATUS_UNSUPPORTED or code == STATUS_MISSING_CAPABILITY or not_loaded(code)
-}
-
-/// A column outside this region, or not loaded here, read with Calcite's terrain reads, which see
-/// any full chunk and never load one ([ellipog/calcite#1222]).
-fn tpr_spot_far(ctx: RegionCtx, world: World, x: i32, z: i32) -> TprSpot ! AbiError {
+    var local = false
     let y = match ctx.terrain_top_y(world, x, z, HEIGHTMAP_MOTION_BLOCKING) {
         ok(v) => v,
-        err(e) => return if terrain_waits(e.code) { TprSpot.Unknown } else { TprSpot.Unsafe },
+        err(e) => {
+            if e.code != STATUS_UNSUPPORTED and e.code != STATUS_MISSING_CAPABILITY {
+                return tpr_unreadable(e.code)
+            }
+            local = true
+            match ctx.world_top_y(world, x, z, HEIGHTMAP_MOTION_BLOCKING) {
+                ok(v) => v,
+                err(reason) => return tpr_unreadable(reason.code),
+            }
+        },
     }
-    // Below the bottom of the world is `bad_argument`: a column with nothing in it.
-    let state = match ctx.terrain_block_get(world, BlockPos { x: x, y: y - 1, z: z }) {
-        ok(s) => s,
-        err(e) => return if terrain_waits(e.code) { TprSpot.Unknown } else { TprSpot.Unsafe },
-    }
-    return try tpr_ground(ctx, state, y)
-}
-
-/// Whether a player can land on `state`, the top block of a column, standing at `y`.
-fn tpr_ground(ctx: RegionCtx, state: u32, y: i32) -> TprSpot ! AbiError {
-    let ground = try ctx.block_state_name(state)
-    if is_air(ground.copy()) or ground.contains("water") or ground.contains("lava") or ground.contains("fire") {
-        return TprSpot.Unsafe
+    // The motion-blocking heightmap includes fluids and can miss hazards at feet or head level.
+    var at = y - 1
+    var feet_air = u32.MAX
+    while at <= y + 1 {
+        let pos = BlockPos { x: x, y: at, z: z }
+        let state = match tpr_block(ctx, world, pos, local) {
+            ok(v) => v,
+            err(e) => return tpr_unreadable(e.code),
+        }
+        if at == y + 1 and state == feet_air { return TprSpot.Safe(y) }
+        let name = try ctx.block_state_name(state)
+        if at < y {
+            if not tpr_ground(name) {
+                return TprSpot.Unsafe
+            }
+        } else if name != "minecraft:air" and name != "minecraft:cave_air" {
+            return TprSpot.Unsafe
+        } else {
+            feet_air = state
+        }
+        at += 1
     }
     return TprSpot.Safe(y)
 }
 
-/// A random column in `world` for /tpr: around the middle /settpr set, or the world's, between the
+/// Reject damaging surfaces, soft snow, and plants that can occupy a fluid-filled column.
+fn tpr_ground(state: String) -> bool {
+    let parts = state.split("[")
+    let name = parts[0].copy()
+    return footing(name.copy()) == 2 and name != "minecraft:cactus" and name != "minecraft:powder_snow" and
+        name != "minecraft:sweet_berry_bush" and name != "minecraft:wither_rose" and
+        name != "minecraft:pointed_dripstone" and name != "minecraft:bubble_column" and
+        not name.ends_with("_fence") and not name.ends_with("_wall") and not name.ends_with("_fence_gate") and
+        not name.contains("kelp") and not name.contains("seagrass") and not state.contains("waterlogged=true")
+}
+
+/// A random column for /tpr: around the middle /settpr set, or the world's, between the
 /// distances it set, or within `tpr_radius`, in a random direction, as EssentialsX picks them.
-fn tpr_column(ctx: RegionCtx, cfg: Config, server: ServerData, world: String) -> (i32, i32) ! AbiError {
-    let area = server.tpr_areas.get(world) ?? TprArea()
+fn tpr_column(ctx: RegionCtx, cfg: QuickSettings, area: TprArea) -> (i32, i32) ! AbiError {
     let far = i64(if area.max > 0 { area.max } else if cfg.tpr_radius < 16 { 16 } else { cfg.tpr_radius })
     let least = if area.min < 0 { 0i64 } else if i64(area.min) > far { far } else { i64(area.min) }
     let angle = f64.nearest(try random_below(ctx, 36000)) / 36000.0 * 2.0 * PI
@@ -2682,18 +2808,13 @@ fn tpr_column(ctx: RegionCtx, cfg: Config, server: ServerData, world: String) ->
     return (i32.saturate((area.x + cos(angle) * dist).floor()), i32.saturate((area.z + sin(angle) * dist).floor()))
 }
 
-/// The middle of column `x`, `z` in `world`, at height `y`, facing as `look` does.
-fn column_place(world: own String, x: i32, y: f64, z: i32, look: Location) -> Place {
-    return Place { world: world, x: f64(x) + 0.5, y: y, z: f64(z) + 0.5, yaw: look.yaw, pitch: look.pitch }
-}
-
 /// `/tpr`: teleports you to a random safe place in your world: around the middle /settpr set, or
 /// the world's, between the distances it set, or within `tpr_radius`.
 @command("tpr", requires: "calcentials.tpr", aliases: "rtp,wild")
 pub fn tpr(ctx: RegionCtx, src: Source) -> Text ! Text {
-    let loc = language(ctx, asker_of(src))
+    let cfg = try settings(ctx)
+    let loc = cfg.locale(ctx, asker_of(src))
     let p = try me(ctx, src)
-    let cfg = try Config.get(ctx)
     var data = try EssData.of(ctx, p)
     let now = try now_millis(ctx)
     if cfg.tpr_cooldown_seconds > 0 and not (try PermTeleportBypass.check(ctx, p)) {
@@ -2720,85 +2841,22 @@ pub fn tpr(ctx: RegionCtx, src: Source) -> Text ! Text {
             "Você não pode usar /tpr no Nether.",
         ))
     }
-    let server = try ServerData.of(ctx)
-    var tries = 0
-    while tries < TPR_TRIES {
-        tries += 1
-        let (x, z) = try tpr_column(ctx, cfg, server, world_name.copy())
-        let (y, wait) = match try tpr_spot(ctx, world, x, z) {
-            TprSpot.Safe(ground) => (f64(ground), false),
-            TprSpot.Unsafe => continue,
-            TprSpot.Unknown => {
-                // Where Calcite can load the column without moving anyone, the player stays put
-                // until it's there.
-                if tpr_load(ctx, world, x, z) {
-                    let job = TprLookJob {
-                        who: p.raw, token: now, used: data.tpr_used, world: world.raw, x: x, z: z,
-                        tries: TPR_TRIES - tries, polls: tpr_look_polls(),
-                    }
-                    data.tpr_used = now
-                    data.tpr_from = none
-                    try data.put(ctx, p)
-                    _ = try TprLook.after(ctx, TaskOn.Player(p), TPR_LOOK_TICKS, 0, to_bytes(job.to_nbt()))
-                    return Text.parse(match loc {
-                        Lang.En => "<gold>Looking for a safe place…",
-                        Lang.Zh => "<gold>正在寻找安全的落脚点…",
-                        Lang.Ja => "<gold>安全な場所を探しています…",
-                        Lang.Es => "<gold>Buscando un lugar seguro…",
-                        Lang.Pt => "<gold>Procurando um local seguro…",
-                    })
-                }
-                (TPR_HOLD_Y, true)
-            },
+    var live = try EssLive.of(ctx, p)
+    if live.tpr_job == 0 {
+        var job = TprLookJob { who: p.raw, token: now, used: data.tpr_used, world: world.raw, tries: TPR_TRIES }
+        if let y = try tpr_find(ctx, loc, cfg, p, mut job, world_name) {
+            return try tpr_go(ctx, loc, cfg, p, job, y, mut data, mut live, here, world_name)
         }
-        // The cooldown starts now, unless the teleport can't start.
-        let used = data.tpr_used
-        data.tpr_used = now
-        data.tpr_from = if wait { some(try to_place(ctx, here)) } else { none }
-        try data.put(ctx, p)
-        let note = match go(loc, ctx, p, column_place(world_name.copy(), x, y, z, here), match loc {
-            Lang.En => "Teleporting to <white>{x}, {z}<green>.",
-            Lang.Zh => "正在传送到 <white>{x}, {z}<green>。",
-            Lang.Ja => "<white>{x}, {z}<green> にテレポートします。",
-            Lang.Es => "Te estás teletransportando a <white>{x}, {z}<green>.",
-            Lang.Pt => "Indo para <white>{x}, {z}<green>.",
-        }) {
-            ok(t) => t,
-            err(why) => {
-                data.tpr_used = used
-                data.tpr_from = none
-                try data.put(ctx, p)
-                fail why
-            },
-        }
-        if wait {
-            let delay = if cfg.teleport_delay_seconds > 0 { cfg.teleport_delay_seconds } else { 0 }
-            let job = TprJob { who: p.raw, token: now, x: x, z: z, tries: TPR_TRIES - tries, polls: tpr_polls(delay) }
-            _ = try TprLanding.after(ctx, TaskOn.Player(p), TPR_POLL_TICKS, 0, to_bytes(job.to_nbt()))
-        }
-        return note
+        live.tpr_job = now
+        try live.put(ctx, p)
     }
-    fail bad(loc.text(
-        "Couldn't find a safe place. Try again.",
-        "找不到安全的落脚点，请重试。",
-        "安全な場所が見つかりません。もう一度お試しください。",
-        "No se ha encontrado un lugar seguro. Inténtalo de nuevo.",
-        "Não foi possível encontrar um local seguro. Tente de novo.",
-    ))
-}
-
-/// Asks Calcite to load the chunk of column `x`, `z` without moving anyone. False where the host
-/// can't, or is loading as many chunks this way as it will at once.
-fn tpr_load(ctx: RegionCtx, world: World, x: i32, z: i32) -> bool {
-    return match ctx.terrain_request(world, x, z) {
-        ok => true,
-        err(_) => false,
-    }
-}
-
-/// How many times a /tpr that's having its column loaded checks it, over `TPR_WAIT_SECONDS`.
-fn tpr_look_polls() -> i32 {
-    return TPR_WAIT_SECONDS * 20 / i32.wrap(TPR_LOOK_TICKS)
+    return Text.parse(match loc {
+        Lang.En => "<gold>Looking for a safe place…",
+        Lang.Zh => "<gold>正在寻找安全的落脚点…",
+        Lang.Ja => "<gold>安全な場所を探しています…",
+        Lang.Es => "<gold>Buscando un lugar seguro…",
+        Lang.Pt => "<gold>Procurando um local seguro…",
+    })
 }
 
 /// A /tpr whose column Calcite is loading while the player stays put, captured by the `tpr_look`
@@ -2806,7 +2864,7 @@ fn tpr_look_polls() -> i32 {
 @nbt
 pub struct TprLookJob {
     pub who: u64 = 0
-    /// When the /tpr started: its `EssData.tpr_used`, so a newer one replaces it.
+    /// When the /tpr started, matched against the session while the chunk loads.
     pub token: i64 = 0
     /// The `EssData.tpr_used` from before, which comes back if the /tpr doesn't go anywhere.
     pub used: i64 = 0
@@ -2815,111 +2873,39 @@ pub struct TprLookJob {
     pub z: i32 = 0
     /// Columns left to try after this one.
     pub tries: i32 = 0
-    /// Checks left before it gives up.
-    pub polls: i32 = 0
+    /// Time left after the next scheduled check, in ticks.
+    pub ticks_left: u32 = 0
 }
 
-/// Column `x`, `z` for `tpr_look`, which is Unknown where it can't be read yet.
-fn tpr_look_at(ctx: RegionCtx, world: World, x: i32, z: i32) -> TprSpot {
-    return match tpr_spot_far(ctx, world, x, z) {
-        ok(s) => s,
-        err(_) => TprSpot.Unknown,
-    }
-}
-
-/// Ends a /tpr that didn't go anywhere: its cooldown is undone, and the player hears why.
-fn tpr_look_fail(ctx: RegionCtx, p: Player, data: mut EssData, used: i64, why: String) ! AbiError {
-    data.tpr_used = used
-    try data.put(ctx, p)
-    try tell(ctx, p, bad(why))
-}
-
-/// Checks a /tpr's column while Calcite loads it. Once it's there, the player goes to the ground,
-/// with any teleport delay. An unsafe column has the next one loaded, until the tries run out.
-@task
-pub fn tpr_look(ctx: RegionCtx, captures: List<u8>) ! AbiError {
-    let job = match TprLookJob.from_nbt(try from_bytes(captures)) {
-        ok(j) => j,
-        err(_) => return,
-    }
-    let p = Player { raw: job.who }
-    if not (try ctx.player_online(p)) {
-        return
-    }
-    var data = try EssData.of(ctx, p)
-    if data.tpr_used != job.token {
-        return
-    }
-    let loc = language(ctx, p.raw)
+/// Check fresh columns until one is safe or needs a ticket. Only the first check requests it.
+fn tpr_find(ctx: RegionCtx, loc: Lang, cfg: QuickSettings, p: Player, job: mut TprLookJob, world_name: String) -> i32? ! Text {
     let world = World { raw: job.world }
-    let world_name = try ctx.world_name(world)
-    var x = job.x
-    var z = job.z
-    var tries = job.tries
-    var polls = job.polls - 1
-    var spot = tpr_look_at(ctx, world, x, z)
-    loop {
-        match spot {
-            TprSpot.Safe(y) => {
-                let here = try ctx.player_location(p)
-                let note = match loc {
-                    Lang.En => "Teleporting to <white>{x}, {z}<green>.",
-                    Lang.Zh => "正在传送到 <white>{x}, {z}<green>。",
-                    Lang.Ja => "<white>{x}, {z}<green> にテレポートします。",
-                    Lang.Es => "Te estás teletransportando a <white>{x}, {z}<green>.",
-                    Lang.Pt => "Indo para <white>{x}, {z}<green>.",
-                }
-                match go(loc, ctx, p, column_place(world_name.copy(), x, f64(y), z, here), note) {
-                    ok(t) => try tell(ctx, p, t),
-                    err(why) => {
-                        data.tpr_used = job.used
-                        try data.put(ctx, p)
-                        try tell(ctx, p, why)
-                    },
-                }
-                return
-            },
+    let server = try ServerData.of(ctx)
+    let area = server.tpr_areas.get(world_name) ?? TprArea()
+    while job.tries > 0 {
+        let (x, z) = try tpr_column(ctx, cfg, area)
+        job.x = x
+        job.z = z
+        job.tries -= 1
+        match try tpr_spot(ctx, world, x, z) {
+            TprSpot.Safe(y) => return some(y),
+            TprSpot.Unsafe => continue,
             TprSpot.Unknown => {
-                if polls <= 0 {
-                    try tpr_look_fail(ctx, p, mut data, job.used, loc.text(
-                        "That place didn't load in time. Try /tpr again.",
-                        "那个地方没能及时加载，请重新使用 /tpr。",
-                        "その場所の読み込みが間に合いませんでした。もう一度 /tpr をお試しください。",
-                        "Ese lugar no cargó a tiempo. Vuelve a usar /tpr.",
-                        "Esse lugar não carregou a tempo. Use /tpr de novo.",
-                    ))
-                    return
+                match ctx.terrain_request(world, x, z) {
+                    ok => job.ticks_left = TPR_WAIT_TICKS - 1,
+                    err(e) => fail bad(tpr_load_error(loc, e.code)),
                 }
-                let again = TprLookJob { who: job.who, token: job.token, used: job.used, world: job.world, x: x, z: z, tries: tries, polls: polls }
-                _ = try TprLook.after(ctx, TaskOn.Player(p), TPR_LOOK_TICKS, 0, to_bytes(again.to_nbt()))
-                return
-            },
-            TprSpot.Unsafe => {
-                // The next column: read at once if it's there, and loaded if it isn't.
-                if tries <= 0 {
-                    break
-                }
-                tries -= 1
-                let cfg = try Config.get(ctx)
-                let server = try ServerData.of(ctx)
-                let (nx, nz) = try tpr_column(ctx, cfg, server, world_name.copy())
-                x = nx
-                z = nz
-                spot = tpr_look_at(ctx, world, x, z)
-                let waits = match spot {
-                    TprSpot.Unknown => true,
-                    _ => false,
-                }
-                if waits {
-                    if not tpr_load(ctx, world, x, z) {
-                        break
-                    }
-                    polls = tpr_look_polls()
-                }
+                // A chunk already being prepared may be available on the next tick.
+                _ = try TprLook.after(ctx, TaskOn.Player(p), 1, 0, to_bytes(job.to_nbt()))
+                return none
             },
         }
     }
-    try tpr_look_fail(ctx, p, mut data, job.used, loc.text(
+    fail tpr_unsafe(loc)
+}
+
+fn tpr_unsafe(loc: Lang) -> Text {
+    return bad(loc.text(
         "Couldn't find a safe place. Try again.",
         "找不到安全的落脚点，请重试。",
         "安全な場所が見つかりません。もう一度お試しください。",
@@ -2928,48 +2914,91 @@ pub fn tpr_look(ctx: RegionCtx, captures: List<u8>) ! AbiError {
     ))
 }
 
-/// How many times a waiting /tpr checks its column, over `delay` seconds and then `TPR_WAIT_SECONDS`.
-fn tpr_polls(delay: i32) -> i32 {
-    return (delay + TPR_WAIT_SECONDS) * 20 / i32.wrap(TPR_POLL_TICKS)
+/// Why Calcite couldn't start loading a destination.
+fn tpr_load_error(loc: Lang, code: i32) -> String {
+    if code == STATUS_BUDGET_EXCEEDED {
+        return loc.text(
+            "Too many places are loading. Try /tpr again shortly.",
+            "正在加载的地点过多，请稍后再试 /tpr。",
+            "読み込み中の場所が多すぎます。しばらくしてから /tpr をお試しください。",
+            "Se están cargando demasiados lugares. Vuelve a usar /tpr en un momento.",
+            "Muitos locais estão sendo carregados. Tente /tpr de novo em breve.",
+        )
+    }
+    if code == STATUS_UNSUPPORTED {
+        return loc.text(
+            "Loading this place requires a newer version of Calcite.",
+            "加载此地点需要更新版本的 Calcite。",
+            "この場所の読み込みには新しいバージョンの Calcite が必要です。",
+            "Cargar este lugar requiere una versión más reciente de Calcite.",
+            "Para carregar este local, é preciso uma versão mais recente do Calcite.",
+        )
+    }
+    return loc.text(
+        "Couldn't load that place. Try /tpr again.",
+        "无法加载该地点，请重试 /tpr。",
+        "その場所を読み込めませんでした。もう一度 /tpr をお試しください。",
+        "No se pudo cargar ese lugar. Vuelve a usar /tpr.",
+        "Não foi possível carregar esse local. Tente /tpr de novo.",
+    )
 }
 
-/// A /tpr waiting above column `x`, `z` for it to load, captured by the `tpr_landing` task.
-@nbt
-pub struct TprJob {
-    pub who: u64 = 0
-    /// When the /tpr started: its `EssData.tpr_used`, so a newer one replaces it.
-    pub token: i64 = 0
-    pub x: i32 = 0
-    pub z: i32 = 0
-    /// Columns left to try after this one.
-    pub tries: i32 = 0
-    /// Checks left before it gives up.
-    pub polls: i32 = 0
+/// Send the player to the middle of the checked column, facing the same way.
+fn tpr_go(ctx: RegionCtx, loc: Lang, cfg: QuickSettings, p: Player, job: TprLookJob, y: i32, data: mut EssData, live: mut EssLive, here: Location, world_name: String) -> Text ! Text {
+    let x = job.x
+    let z = job.z
+    let to = Place { world: world_name.copy(), x: f64(x) + 0.5, y: f64(y), z: f64(z) + 0.5, yaw: here.yaw, pitch: here.pitch }
+    let note = match loc {
+        Lang.En => "Teleporting to <white>{x}, {z}<green>.",
+        Lang.Zh => "正在传送到 <white>{x}, {z}<green>。",
+        Lang.Ja => "<white>{x}, {z}<green> にテレポートします。",
+        Lang.Es => "Te estás teletransportando a <white>{x}, {z}<green>.",
+        Lang.Pt => "Indo para <white>{x}, {z}<green>.",
+    }
+    return try go_with(loc, ctx, cfg, p, to, note, mut data, mut live, here, some(job))
 }
 
-/// Moves a player for a waiting /tpr, marked so the move doesn't become their /back.
-fn tpr_hop(ctx: RegionCtx, p: Player, to: Place) ! AbiError {
-    var live = try EssLive.of(ctx, p)
-    live.tpr_hop = try now_millis(ctx)
-    try live.put(ctx, p)
-    try ctx.player_teleport(p, try to_location(ctx, to))
+/// Most checks only need a terrain read. Defer config, locale and saved data until ready.
+fn tpr_resume(ctx: RegionCtx, p: Player, job: mut TprLookJob, live: mut EssLive) -> Text? ! Text {
+    let world = World { raw: job.world }
+    let ready = match try tpr_spot(ctx, world, job.x, job.z) {
+        TprSpot.Safe(y) => some(y),
+        TprSpot.Unsafe => none,
+        TprSpot.Unknown => {
+            if job.ticks_left == 0 {
+                let loc = language(ctx, p.raw)
+                fail bad(loc.text(
+                    "That place didn't load in time. Try /tpr again.",
+                    "那个地方没能及时加载，请重新使用 /tpr。",
+                    "その場所の読み込みが間に合いませんでした。もう一度 /tpr をお試しください。",
+                    "Ese lugar no cargó a tiempo. Vuelve a usar /tpr.",
+                    "Esse lugar não carregou a tempo. Use /tpr de novo.",
+                ))
+            }
+            // Rejoin the five-tick schedule without extending the timeout.
+            let rest = job.ticks_left % TPR_LOOK_TICKS
+            let delay = if rest == 0 { TPR_LOOK_TICKS } else { rest }
+            job.ticks_left -= delay
+            _ = try TprLook.after(ctx, TaskOn.Player(p), delay, 0, to_bytes(job.to_nbt()))
+            return none
+        },
+    }
+    let cfg = try settings(ctx)
+    let loc = cfg.locale(ctx, p.raw)
+    let world_name = try ctx.world_name(world)
+    let y = if let ground = ready { ground } else {
+        let next = try tpr_find(ctx, loc, cfg, p, mut job, world_name) else return none
+        next
+    }
+    live.tpr_job = 0
+    var data = try EssData.of(ctx, p)
+    return some(try tpr_go(ctx, loc, cfg, p, job, y, mut data, mut live, try ctx.player_location(p), world_name))
 }
 
-/// Ends a waiting /tpr that didn't land: back to where it started, with why.
-fn tpr_give_up(ctx: RegionCtx, p: Player, data: mut EssData, why: String) ! AbiError {
-    let from = if let f = data.tpr_from { f.copy() } else { return }
-    data.tpr_from = none
-    try data.put(ctx, p)
-    try tpr_hop(ctx, p, from)
-    try tell(ctx, p, bad(why))
-}
-
-/// Checks a waiting /tpr: once its column loads, drops the player on the ground there, or moves them
-/// above another column if it's unsafe. If none works out in time, the player goes back to where
-/// they started.
+/// Resume a pending search without moving the player or charging for a failed attempt.
 @task
-pub fn tpr_landing(ctx: RegionCtx, captures: List<u8>) ! AbiError {
-    let job = match TprJob.from_nbt(try from_bytes(captures)) {
+pub fn tpr_look(ctx: RegionCtx, captures: List<u8>) ! AbiError {
+    var job = match TprLookJob.from_nbt(try from_bytes(captures)) {
         ok(j) => j,
         err(_) => return,
     }
@@ -2977,88 +3006,16 @@ pub fn tpr_landing(ctx: RegionCtx, captures: List<u8>) ! AbiError {
     if not (try ctx.player_online(p)) {
         return
     }
-    var data = try EssData.of(ctx, p)
-    if data.tpr_used != job.token or data.tpr_from == none {
+    var live = try EssLive.of(ctx, p)
+    if live.tpr_job != job.token {
         return
     }
-    let here = try ctx.player_location(p)
-    let again = TprJob { who: job.who, token: job.token, x: job.x, z: job.z, tries: job.tries, polls: job.polls - 1 }
-    if (here.x - (f64(job.x) + 0.5)).abs() >= 1.0 or (here.z - (f64(job.z) + 0.5)).abs() >= 1.0 {
-        // Not there yet: still waiting out the teleport delay. If it never gets there, the delay was
-        // cancelled, which already told them.
-        if job.polls > 0 {
-            _ = try TprLanding.after(ctx, TaskOn.Player(p), TPR_POLL_TICKS, 0, to_bytes(again.to_nbt()))
-        } else {
-            data.tpr_from = none
-            try data.put(ctx, p)
-        }
-        return
-    }
-    let world = World { raw: here.world }
-    let world_name = try ctx.world_name(world)
-    let spot = match tpr_spot(ctx, world, job.x, job.z) {
-        ok(s) => s,
-        err(_) => TprSpot.Unknown,
-    }
-    match spot {
-        TprSpot.Safe(y) => {
-            data.tpr_from = none
-            try data.put(ctx, p)
-            try tpr_hop(ctx, p, column_place(world_name, job.x, f64(y), job.z, here))
-        },
-        TprSpot.Unknown => {
-            if job.polls <= 0 {
-                try tpr_give_up(ctx, p, mut data, language(ctx, p.raw).text(
-                    "That place didn't load in time. Try /tpr again.",
-                    "那个地方没能及时加载，请重新使用 /tpr。",
-                    "その場所の読み込みが間に合いませんでした。もう一度 /tpr をお試しください。",
-                    "Ese lugar no cargó a tiempo. Vuelve a usar /tpr.",
-                    "Esse lugar não carregou a tempo. Use /tpr de novo.",
-                ))
-                return
-            }
-            // Keep them up while it loads, so they don't fall onto it.
-            if here.y < TPR_HOLD_Y - 16.0 {
-                try tpr_hop(ctx, p, column_place(world_name, job.x, TPR_HOLD_Y, job.z, here))
-            }
-            _ = try TprLanding.after(ctx, TaskOn.Player(p), TPR_POLL_TICKS, 0, to_bytes(again.to_nbt()))
-        },
-        TprSpot.Unsafe => {
-            // The next columns: one already loaded is landed on at once, and the player waits above
-            // the first that isn't.
-            let cfg = try Config.get(ctx)
-            let server = try ServerData.of(ctx)
-            var tries = job.tries
-            while tries > 0 {
-                tries -= 1
-                let (x, z) = try tpr_column(ctx, cfg, server, world_name.copy())
-                let next = match tpr_spot(ctx, world, x, z) {
-                    ok(s) => s,
-                    err(_) => TprSpot.Unknown,
-                }
-                match next {
-                    TprSpot.Safe(y) => {
-                        data.tpr_from = none
-                        try data.put(ctx, p)
-                        try tpr_hop(ctx, p, column_place(world_name, x, f64(y), z, here))
-                        return
-                    },
-                    TprSpot.Unsafe => continue,
-                    TprSpot.Unknown => {
-                        try tpr_hop(ctx, p, column_place(world_name, x, TPR_HOLD_Y, z, here))
-                        let wait = TprJob { who: job.who, token: job.token, x: x, z: z, tries: tries, polls: tpr_polls(0) }
-                        _ = try TprLanding.after(ctx, TaskOn.Player(p), TPR_POLL_TICKS, 0, to_bytes(wait.to_nbt()))
-                        return
-                    },
-                }
-            }
-            try tpr_give_up(ctx, p, mut data, language(ctx, p.raw).text(
-                "Couldn't find a safe place. Try again.",
-                "找不到安全的落脚点，请重试。",
-                "安全な場所が見つかりません。もう一度お試しください。",
-                "No se ha encontrado un lugar seguro. Inténtalo de nuevo.",
-                "Não foi possível encontrar um local seguro. Tente de novo.",
-            ))
+    match tpr_resume(ctx, p, mut job, mut live) {
+        ok(note) => if let t = note { try tell(ctx, p, t) },
+        err(why) => {
+            live.tpr_job = 0
+            try live.put(ctx, p)
+            try tell(ctx, p, why)
         },
     }
 }
@@ -3157,7 +3114,8 @@ pub fn settpr(ctx: RegionCtx, src: Source, setting: TprSetting, blocks: i32 = -1
 /// `/tpoffline <player>`: teleports you to where an offline player last left.
 @command("tpoffline", requires: "calcentials.tpoffline")
 pub fn tpoffline(ctx: RegionCtx, src: Source, name: String) -> Text ! Text {
-    let loc = language(ctx, asker_of(src))
+    let cfg = try settings(ctx)
+    let loc = cfg.locale(ctx, asker_of(src))
     let p = try me(ctx, src)
     let dir = try Directory.of(ctx)
     let e = dir.players.find(key(name)) else fail bad(match loc {
@@ -3183,13 +3141,13 @@ pub fn tpoffline(ctx: RegionCtx, src: Source, name: String) -> Text ! Text {
         Lang.Es => "No se sabe dónde se desconectó {e.name}.",
         Lang.Pt => "Não há registro de onde {e.name} saiu.",
     })
-    return try go(loc, ctx, p, at, match loc {
+    return try go(loc, ctx, cfg, p, at, match loc {
         Lang.En => "Teleporting to where <white>{e.name}<green> left.",
         Lang.Zh => "正在传送到 <white>{e.name}<green> 下线的位置。",
         Lang.Ja => "<white>{e.name}<green> がログアウトした場所にテレポートします。",
         Lang.Es => "Vas al lugar donde se desconectó <white>{e.name}<green>.",
         Lang.Pt => "Indo para onde <white>{e.name}<green> saiu.",
-    })
+    }, try EssData.of(ctx, p))
 }
 
 // --- /r for vanilla's private messages -----------------------------------------------------------
@@ -5208,9 +5166,9 @@ fn air_at(ctx: RegionCtx, world: World, pos: BlockPos) -> bool ! AbiError {
 /// `/jump`: teleports you onto the block you're looking at, up to `jump_max_distance` away.
 @command("jump", requires: "calcentials.jump", aliases: "jumpto")
 pub fn jump(ctx: RegionCtx, src: Source) -> Text ! Text {
-    let loc = language(ctx, asker_of(src))
+    let cfg = try settings(ctx)
+    let loc = cfg.locale(ctx, asker_of(src))
     let p = try me(ctx, src)
-    let cfg = try Config.get(ctx)
     let here = try ctx.player_location(p)
     let world = World { raw: here.world }
     // Minecraft's yaw is 0 facing south (+z) and grows clockwise; pitch is positive looking down.
@@ -5260,13 +5218,13 @@ pub fn jump(ctx: RegionCtx, src: Source) -> Text ! Text {
         if (try air_at(ctx, world, BlockPos { x: block.x, y: y, z: block.z })) and (try air_at(ctx, world, BlockPos { x: block.x, y: y + 1, z: block.z })) {
             let world_name = try ctx.world_name(world)
             let to = Place { world: world_name, x: f64(block.x) + 0.5, y: f64(y), z: f64(block.z) + 0.5, yaw: here.yaw, pitch: here.pitch }
-            return try go(loc, ctx, p, to, match loc {
+            return try go(loc, ctx, cfg, p, to, match loc {
                 Lang.En => "Jumping to <white>{block.x}, {y}, {block.z}<green>.",
                 Lang.Zh => "正在跳转到 <white>{block.x}, {y}, {block.z}<green>。",
                 Lang.Ja => "<white>{block.x}, {y}, {block.z}<green> にジャンプします。",
                 Lang.Es => "Saltas a <white>{block.x}, {y}, {block.z}<green>.",
                 Lang.Pt => "Indo para <white>{block.x}, {y}, {block.z}<green>.",
-            })
+            }, try EssData.of(ctx, p))
         }
         y += 1
     }
@@ -6986,6 +6944,11 @@ fn on_seen_quit(ctx: GlobalCtx, m: SeenQuit) ! AbiError {
 @every(ticks: 400, delay: 400)
 pub fn heartbeat(ctx: GlobalCtx) ! AbiError {
     let cfg = try Config.get(ctx)
+    // An unavailable cache must never interrupt AFK checks or moderation.
+    match refresh_settings(ctx, cfg) {
+        ok => {},
+        err(_) => {},
+    }
     let now = try now_millis(ctx)
     if cfg.afk_after_minutes > 0 {
         try check_idle(ctx, cfg, now)
@@ -7688,7 +7651,7 @@ pub fn on_join(ctx: RegionCtx, e: Event) ! AbiError {
         changed = true
     }
     let back_to = if released { try release_to(ctx, mut data) } else { none }
-    // One who left while a /tpr waited above a place that was loading goes back where they started.
+    // Recover anyone still stranded by an older version's /tpr.
     let tpr_from = if let f = data.tpr_from { some(f.copy()) } else { none }
     if tpr_from != none {
         data.tpr_from = none
@@ -7718,7 +7681,7 @@ pub fn on_join(ctx: RegionCtx, e: Event) ! AbiError {
             "Você foi solto enquanto estava offline.",
         )))
     } else if let at = tpr_from {
-        try tpr_hop(ctx, p, at)
+        try ctx.player_teleport(p, try to_location(ctx, at))
     }
     if first {
         try welcome(loc, ctx, p, cfg, name, not jailed)
@@ -7796,7 +7759,7 @@ pub fn on_respawn(ctx: RegionCtx, e: Event) ! AbiError {
             return
         }
     }
-    let cfg = try Config.get(ctx)
+    let cfg = try settings(ctx)
     if not cfg.respawn_at_spawn {
         return
     }
@@ -7830,16 +7793,6 @@ pub fn on_teleport(ctx: RegionCtx, e: Event) ! AbiError {
                 )))
                 return
             }
-        }
-    }
-    // A waiting /tpr's own moves keep /back where the player was before /tpr.
-    var live = try EssLive.of(ctx, p)
-    if live.tpr_hop != 0 {
-        let hopped = (try now_millis(ctx)) - live.tpr_hop < 5000
-        live.tpr_hop = 0
-        try live.put(ctx, p)
-        if hopped {
-            return
         }
     }
     try remember_back(ctx, p, try place_of(ctx, p))
@@ -7878,7 +7831,7 @@ pub fn on_chat(ctx: RegionCtx, e: Event) ! AbiError {
             return
         }
     }
-    let cfg = try Config.get(ctx)
+    let cfg = try settings(ctx)
     let formatted = not cfg.chat_format.is_empty()
     // The player list is read only when it's needed: to format chat, or when anyone ignores anyone.
     var online = List<PlayerInfo>()

@@ -1,6 +1,6 @@
 [package]
 name = "calcentials"
-version = "0.3.0"
+version = "0.3.1"
 description = "Calcentials: the essentials of a Calcite server. Homes, warps, spawn, teleport requests, kits and more, in one Calx file"
 # The SDK's glue module is the only one allowed `unsafe` and `extern`.
 allow_unsafe_modules = ["calcite.abi"]

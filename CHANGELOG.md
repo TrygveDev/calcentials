@@ -4,6 +4,21 @@ All notable changes to Calcentials are listed here. The format follows [Keep a C
 
 ## [Unreleased]
 
+## [0.3.1] - 2026-12-21
+
+### Changed
+
+- Teleports reuse player data and parsed settings. `/rtp` checks newly requested chunks on the next tick, and `/tpaall` prepares the shared part of the request once for everyone.
+
+### Fixed
+
+- `/rtp`, `/tpr` and `/wild` keep players in place while the destination chunk loads. They check the ground and space for the player before teleporting, including after a teleport delay. A failed load or unsafe destination no longer sends the player into the sky or uses their cooldown.
+
+### Server compatibility
+
+- Loading new chunks requires [Calcite #1222](https://github.com/ellipog/calcite/pull/1222). Older builds can use already loaded terrain in the player's region.
+- Clearing fall damage from before a successful plugin teleport requires the server fix in [Calcite #1339](https://github.com/ellipog/calcite/pull/1339). Updating Calcentials alone cannot clear a fall.
+
 ## [0.3.0] - 2026-12-20
 
 ### Added
@@ -111,7 +126,8 @@ All notable changes to Calcentials are listed here. The format follows [Keep a C
 - `/heal`, `/feed`, `/broadcast` (`/bc`), `/god`, `/top`, `/afk`, `/motd`, `/ping`
 - Permission nodes of the form `calcentials.<command>`
 
-[Unreleased]: https://github.com/TrygveDev/calcentials/compare/v0.3.0...HEAD
+[Unreleased]: https://github.com/TrygveDev/calcentials/compare/v0.3.1...HEAD
+[0.3.1]: https://github.com/TrygveDev/calcentials/compare/v0.3.0...v0.3.1
 [0.3.0]: https://github.com/TrygveDev/calcentials/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/TrygveDev/calcentials/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/TrygveDev/calcentials/releases/tag/v0.1.0

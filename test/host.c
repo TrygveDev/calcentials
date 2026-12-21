@@ -7,6 +7,7 @@
 #include <stdio.h>
 #include <ctype.h>
 #include <string.h>
+#include <time.h>
 
 static CalciteHostV1 table;
 static char notes[1 << 16];
@@ -28,11 +29,31 @@ static int allow_persistence = 1;
 static char rec_name[RECORDS][64];
 static uint64_t rec_key[RECORDS];
 static uint32_t rec_life[RECORDS];
-static uint8_t rec_data[RECORDS][4096];
+static uint8_t rec_data[RECORDS][32768];
 static size_t rec_len[RECORDS];
 static int rec_used[RECORDS];
 
+/* Benchmark the plugin without formatting the mock's trace. Count completed operations so
+   a refused command cannot look like a faster teleport. */
+static int bench_players, teleports, sent, config_reads, reads, writes, failed;
+void test_bench_start(int32_t players) {
+    bench_players = players;
+    teleports = sent = config_reads = reads = writes = failed = 0;
+}
+int64_t test_bench_time(void) {
+    struct timespec t;
+    timespec_get(&t, TIME_UTC);
+    return (int64_t)t.tv_sec * 1000000000 + t.tv_nsec;
+}
+int32_t test_bench_configs(void) { return config_reads; }
+int32_t test_bench_reads(void) { return reads; }
+int32_t test_bench_writes(void) { return writes; }
+int32_t test_bench_result(int32_t n, int32_t moves, int32_t messages) {
+    return !failed && teleports == n * moves && sent == n * messages;
+}
+
 static void note(const char* fmt, ...) {
+    if (bench_players) { return; }
     va_list ap;
     va_start(ap, fmt);
     int n = vsnprintf(notes + notes_len, sizeof(notes) - notes_len, fmt, ap);
@@ -92,9 +113,10 @@ static int32_t h_command_register(void* h, uint64_t ctx, const uint8_t* spec, si
     *out = next_handle++;
     return 0;
 }
-static int32_t h_reply(void* h, uint64_t ctx, const uint8_t* t, size_t n, uint32_t failure) { note("reply %u %.*s", failure, (int)n, t); return 0; }
+static int32_t h_reply(void* h, uint64_t ctx, const uint8_t* t, size_t n, uint32_t failure) { failed += failure; note("reply %u %.*s", failure, (int)n, t); return 0; }
 static int32_t h_permission_register(void* h, uint64_t ctx, const uint8_t* n, size_t len, uint32_t to) { note("permission %.*s %u", (int)len, n, to); return 0; }
 static int32_t h_data_read(void* h, uint64_t ctx, uint32_t owner, uint64_t key, uint32_t life, const uint8_t* name, size_t name_len, uint8_t* out, size_t cap) {
+    reads++;
     if (!allow_persistence) { return CALCITE_V1_STATUS_MISSING_CAPABILITY; }
     uint32_t scope = (uint32_t)((ctx >> 56) & 15u);
     if (scope != 1u && scope != 2u) { return CALCITE_V1_STATUS_WRONG_SCOPE; }
@@ -106,6 +128,7 @@ static int32_t h_data_write(void* h, uint64_t ctx, uint32_t owner, uint64_t key,
     if (!allow_persistence) { return CALCITE_V1_STATUS_MISSING_CAPABILITY; }
     uint32_t scope = (uint32_t)((ctx >> 56) & 15u);
     if (scope != 1u && scope != 2u) { return CALCITE_V1_STATUS_WRONG_SCOPE; }
+    writes++;
     if (len == 0 || data[0] != 10) { return CALCITE_V1_STATUS_BAD_LAYOUT; }
     int i = find(key, life, name, name_len);
     for (int j = 0; i < 0 && j < RECORDS; j++) {
@@ -124,18 +147,21 @@ static int32_t h_data_remove(void* h, uint64_t ctx, uint32_t owner, uint64_t key
     note("remove %llu %u %.*s", (unsigned long long)(key & 0xffffffffull), life, (int)name_len, name);
     return 0;
 }
-static int32_t h_config_read(void* h, uint64_t ctx, uint8_t* out, size_t cap) { return give(config, config_len, out, cap); }
+static int32_t h_config_read(void* h, uint64_t ctx, uint8_t* out, size_t cap) { config_reads++; return give(config, config_len, out, cap); }
 static int32_t h_config_default(void* h, uint64_t ctx, const uint8_t* t, size_t n) { memcpy(config, t, n); config_len = n; note("config %zu", n); return 0; }
 /* The last task scheduled is kept, so the runner can run it as its time comes. */
 static uint8_t task_captures[4096];
 static size_t task_len;
 static uint32_t task_cb;
 static int task_kept;
+static uint32_t task_delay;
+uint32_t test_host_task_delay(void) { return task_delay; }
 static int32_t h_task(void* h, uint64_t ctx, uint32_t owner, uint64_t key, uint32_t delay, uint32_t period, uint32_t cb, const uint8_t* c, size_t cl, uint64_t* out) {
     note("task %u %u %u %u", owner, delay, period, cb);
     if (cl <= sizeof task_captures) {
         memcpy(task_captures, c, cl);
         task_len = cl;
+        task_delay = delay;
         task_cb = cb;
         task_kept = 1;
     }
@@ -147,6 +173,8 @@ static int32_t h_task(void* h, uint64_t ctx, uint32_t owner, uint64_t key, uint3
 static struct { uint32_t target, channel; uint8_t body[4096]; size_t len; } msgs[MSGS];
 static int msgs_count, msgs_keep;
 static int32_t h_message(void* h, uint64_t ctx, uint32_t target, uint64_t key, uint32_t channel, const uint8_t* p, size_t n, uint32_t flags) {
+    if (bench_players == 101 && key != 0x0100000100000002ull + (uint64_t)(sent % 100)) { failed = 1; }
+    sent++;
     note("message %u %u %zu %u", target, channel, n, flags);
     if (msgs_keep && msgs_count < MSGS && n <= sizeof msgs[0].body) {
         msgs[msgs_count].target = target;
@@ -196,6 +224,12 @@ static int follow = 0;
 static CalciteV1Location moved[4];
 static int moved_set[4];
 static int32_t h_player_location(void* h, uint64_t ctx, uint64_t p, uint8_t* out, size_t cap) {
+    /* In the benchmark, start every trip somewhere new so /back has to be saved. */
+    if (bench_players && follow && moved_set[p & 3]) {
+        CalciteV1Location here = moved[p & 3];
+        here.x += (double)(teleports % 100 + 1);
+        return give((const uint8_t*)&here, sizeof here, out, cap);
+    }
     if (follow && moved_set[p & 3]) { return give((const uint8_t*)&moved[p & 3], sizeof moved[0], out, cap); }
     /* Where the player list has them: Alex stands 20 blocks east of the others. */
     CalciteV1Location l = { 0x0300000100000001ull, (p & 0xffull) == 2 ? 30.5 : 10.5, 64.0, -20.5, 135.0f, 0.0f };
@@ -203,13 +237,19 @@ static int32_t h_player_location(void* h, uint64_t ctx, uint64_t p, uint8_t* out
 }
 static int32_t h_world_name(void* h, uint64_t ctx, uint64_t w, uint8_t* out, size_t cap) { return give((const uint8_t*)"minecraft:overworld", 19, out, cap); }
 static int32_t h_server_players(void* h, uint64_t ctx, uint8_t* out, size_t cap) {
-    CalciteV1PlayerInfo ps[2];
-    memset(ps, 0, sizeof ps);
+    CalciteV1PlayerInfo ps[101];
+    size_t count = bench_players == 101 ? 101 : 2;
+    memset(ps, 0, count * sizeof *ps);
     ps[0].player = 0x0100000100000001ull; ps[0].world = 0x0300000100000001ull; ps[0].uuid_most = 1; ps[0].uuid_least = 1;
     ps[0].x = 10.5; ps[0].y = 64.0; ps[0].z = -20.5; ps[0].ping_ms = 42; ps[0].name_len = 5; memcpy(ps[0].name, "Steve", 5);
     ps[1].player = 0x0100000100000002ull; ps[1].world = 0x0300000100000001ull; ps[1].uuid_most = 2; ps[1].uuid_least = 2;
     ps[1].x = 30.5; ps[1].y = 64.0; ps[1].z = -20.5; ps[1].ping_ms = 7; ps[1].name_len = 4; memcpy(ps[1].name, "Alex", 4);
-    return give((const uint8_t*)ps, sizeof ps, out, cap);
+    for (size_t i = 2; i < count; i++) {
+        ps[i] = ps[1];
+        ps[i].player = ps[0].player + i;
+        ps[i].uuid_least = i + 1;
+    }
+    return give((const uint8_t*)ps, count * sizeof *ps, out, cap);
 }
 /* Everyone has every node but calcentials.jail.exempt, calcentials.teleport.bypass and
    calcentials.afk.kickexempt, so the test can jail players, apply teleport cooldowns and kick AFK
@@ -292,6 +332,7 @@ static int32_t h_teleport(void* h, uint64_t ctx, uint64_t p, const uint8_t* to, 
     CalciteV1Location l;
     if (n != sizeof l) { return -4; }
     memcpy(&l, to, sizeof l);
+    teleports++;
     note("teleport %llu %.2f %.2f %.2f", (unsigned long long)(p & 0xffffffffull), l.x, l.y, l.z);
     if (follow) { moved[p & 3] = l; moved_set[p & 3] = 1; }
     return 0;
@@ -313,15 +354,12 @@ static int32_t h_set_prefix_layer(void* h, uint64_t ctx, uint64_t p, const uint8
 }
 static int32_t h_set_field(void* h, uint64_t ctx, const uint8_t* f, size_t fl, const uint8_t* v, size_t vl) { note("set_field %.*s %zu", (int)fl, f, vl); return 0; }
 /* The world is air but for a wall of stone (state 1) at x <= 0, up to y 70, and a floor of stone
-   at the bottom, up to y -60. The runner can make every column one Calcite hasn't loaded (`tops`
-   1), put water (state 2) on top of each (`tops` 2), or both: water at x <= 0 and columns past it
-   not loaded (`tops` 3). A column that isn't loaded is in another region, `out_of_region`, or with
-   `tops` 4 in this one, where Calcite says `not_found` until its chunk loads. */
+   at the bottom, up to y -60. The runner can simulate a column in another region
+   (tops 1) or an unloaded chunk in the player's region (tops 4). */
 static int tops = 0;
 /* The world goes from y -64 to 319. Calcite reads blocks outside it as void air (state 3). */
 static uint32_t state_at(int32_t x, int32_t y, int32_t z) {
     if (y < -64 || y > 319) { return 3u; }
-    if ((tops == 2 || (tops == 3 && x <= 0)) && y == (x <= 0 ? 70 : -60)) { return 2u; }
     return (x <= 0 && y <= 70) || y <= -60 ? 1u : 0u;
 }
 static int32_t h_block_get(void* h, uint64_t ctx, uint64_t w, const uint8_t* pos, size_t n, uint32_t* out) {
@@ -354,7 +392,7 @@ static int32_t h_blocks_read(void* h, uint64_t ctx, uint64_t w, const uint8_t* b
 }
 static int32_t h_world_top_y(void* h, uint64_t ctx, uint64_t w, int32_t x, int32_t z, uint32_t heightmap, int32_t* out) {
     note("top %d %d", x, z);
-    if (tops == 1 || (tops == 3 && x > 0)) { return CALCITE_V1_STATUS_OUT_OF_REGION; }
+    if (tops == 1) { return CALCITE_V1_STATUS_OUT_OF_REGION; }
     if (tops == 4) { return CALCITE_V1_STATUS_NOT_FOUND; }
     *out = x <= 0 ? 71 : -59;
     return 0;
@@ -363,18 +401,23 @@ static int32_t h_block_state_name(void* h, uint64_t ctx, uint32_t state, uint8_t
     if (state == 1) { return give((const uint8_t*)"minecraft:stone", 15, out, cap); }
     if (state == 2) { return give((const uint8_t*)"minecraft:water", 15, out, cap); }
     if (state == 3) { return give((const uint8_t*)"minecraft:void_air", 18, out, cap); }
+    if (state == 4) { return give((const uint8_t*)"minecraft:fire", 14, out, cap); }
+    if (state == 5) { return give((const uint8_t*)"minecraft:powder_snow", 21, out, cap); }
     return give((const uint8_t*)"minecraft:air", 13, out, cap);
 }
 /* Calcite's terrain reads, which see a full chunk in any region and never load one. Off unless the
    runner turns them on (`terrain` 1), as on a host from before them, or on with as many chunks
    loading as Calcite allows (`terrain` 2). Until the runner says the chunks are full
-   (`terrain_full` 1), they're `pending`. With `terrain_full` 2, every column has water on top. */
+   (`terrain_full` 1), they're `pending`. Mode 2 puts water on top, 3 puts fire at the feet, 4 blocks the
+   head, 5 puts powder snow on top and 6 makes only the requested column full of water.
+   Mode 7 simulates a chunk that becomes unavailable between height and block reads. */
 static int terrain = 0;
 static int terrain_full = 0;
+static int32_t requested_x, requested_z;
 static int32_t h_terrain_top_y(void* h, uint64_t ctx, uint64_t w, int32_t x, int32_t z, uint32_t heightmap, int32_t* out) {
     if (!terrain) { return CALCITE_V1_STATUS_UNSUPPORTED; }
     note("terrain_top %d %d", x, z);
-    if (!terrain_full) { return CALCITE_V1_STATUS_PENDING; }
+    if (!terrain_full || (terrain_full == 6 && (x != requested_x || z != requested_z))) { return CALCITE_V1_STATUS_PENDING; }
     *out = x <= 0 ? 71 : -59;
     return 0;
 }
@@ -383,14 +426,22 @@ static int32_t h_terrain_block_get(void* h, uint64_t ctx, uint64_t w, const uint
     if (!terrain) { return CALCITE_V1_STATUS_UNSUPPORTED; }
     if (n != sizeof b) { return -4; }
     memcpy(&b, pos, sizeof b);
-    if (!terrain_full) { return CALCITE_V1_STATUS_PENDING; }
+    if (!terrain_full || terrain_full == 7) { return CALCITE_V1_STATUS_PENDING; }
     if (b.y < -64 || b.y > 319) { return CALCITE_V1_STATUS_BAD_ARGUMENT; }
-    *out = terrain_full == 2 && b.y == (b.x <= 0 ? 70 : -60) ? 2u : state_at(b.x, b.y, b.z);
+    int32_t ground = b.x <= 0 ? 70 : -60;
+    *out = state_at(b.x, b.y, b.z);
+    if ((terrain_full == 2 || terrain_full == 6) && b.y == ground) { *out = 2u; }
+    if (terrain_full == 3 && b.y == ground + 1) { *out = 4u; }
+    if (terrain_full == 4 && b.y == ground + 2) { *out = 1u; }
+    if (terrain_full == 5 && b.y == ground) { *out = 5u; }
+    note("terrain_block %d %d %d state %u", b.x, b.y, b.z, *out);
     return 0;
 }
 static int32_t h_terrain_request(void* h, uint64_t ctx, uint64_t w, int32_t x, int32_t z) {
     if (!terrain) { return CALCITE_V1_STATUS_UNSUPPORTED; }
     if (terrain == 2) { return CALCITE_V1_STATUS_BUDGET_EXCEEDED; }
+    requested_x = x;
+    requested_z = z;
     note("terrain_request %d %d", x, z);
     return 0;
 }

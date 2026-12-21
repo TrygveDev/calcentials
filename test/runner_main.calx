@@ -6,7 +6,6 @@ import calcite.{
     CALL_KIND_ASYNC, CALL_KIND_COMMAND, CALL_KIND_MESSAGE, CALL_KIND_TASK, EVENT_COMMAND_PREPROCESS, EVENT_PLAYER_CHAT,
     EVENT_PLAYER_JOIN, EVENT_PLAYER_QUIT, EVENT_PLAYER_RESPAWN, EVENT_PLAYER_TELEPORT,
 }
-import calcite.kit.{Configured}
 
 extern "C" fn test_host_bind()
 extern "C" fn test_host_input(p: *const u8, n: usize)
@@ -32,6 +31,7 @@ extern "C" fn test_host_bans(on: i32)
 extern "C" fn test_host_forget_sessions(key: u64)
 extern "C" fn test_host_follow(on: i32)
 extern "C" fn test_host_take_task() -> u64
+extern "C" fn test_host_task_delay() -> u32
 extern "C" fn test_host_output(out: *u8, cap: usize) -> usize
 
 const REGION: u64 = 0x0100000000000001
@@ -258,6 +258,7 @@ fn run_task(label: str) {
 /// and prints the last run.
 fn run_task_out(label: str) {
     var runs = 0
+    var ticks = 0u32
     var last = String()
     var status: i32 = 0
     loop {
@@ -265,11 +266,12 @@ fn run_task_out(label: str) {
         if t == 0xffffffffffffffff {
             break
         }
+        ticks += unsafe { test_host_task_delay() }
         status = calcite_v1_on_call(REGION, CALL_KIND_TASK, t & 0xffffffff, u32.wrap(t >> 32))
         runs += 1
         last = notes()
     }
-    println("== {label}: {runs} runs, the last -> {status}")
+    println("== {label}: {runs} runs in {ticks} ticks, the last -> {status}")
     print(last)
 }
 
@@ -647,7 +649,10 @@ fn main() {
     run("/deljail cell (player)", REGION, "deljail", "player", [("name", arg("cell"))])
     run("/deljail cell again (player)", REGION, "deljail", "player", [("name", arg("cell"))])
     // Teleport requests and AFK.
+    unsafe { test_host_keep_messages(1) }
     run("/tpaall (player)", REGION, "tpaall", "player", [])
+    settle("/tpaall")
+    unsafe { test_host_keep_messages(0) }
     run("/tpacancel with none (player)", REGION, "tpacancel", "player", [])
     run("/tpa Alex (player)", REGION, "tpa", "player", [("target", Tag.Long(i64.wrap(ALEX)))])
     run("/tpacancel (player)", REGION, "tpacancel", "player", [])
@@ -675,6 +680,13 @@ fn main() {
     // Nobody moved and nothing ran out, so the timer writes nothing.
     unsafe { test_host_advance(20000) }
     heartbeat_once()
+    // Replacing one digit keeps the config length unchanged. Readers must notice the reload
+    // before the next heartbeat and be able to use the cached defaults again afterwards.
+    set_config(Config.config_default_text().replace("teleport_delay_seconds = 0", "teleport_delay_seconds = 3"))
+    run("/tpself (reload after cached defaults)", REGION, "tpself", "player", [])
+    set_config(Config.config_default_text())
+    run("/tpself (cached defaults cancel old delay)", REGION, "tpself", "player", [])
+    run_task("warmup_done (superseded)")
     // With afk_kick_minutes set, players who stood still long enough are kicked by the console. A
     // host that can't run console commands kicks nobody, and the rest of the timer still runs.
     set_config(Config.config_default_text().replace("afk_kick_minutes = 0", "afk_kick_minutes = 5"))
@@ -746,80 +758,75 @@ fn main() {
     run("/jails (unknown language)", GLOBAL, "jails", "console", [])
     set_config(Config.config_default_text())
     unsafe { test_host_keep_messages(0) }
-    // /tpr, with teleports moving Steve. A column that isn't loaded yet has the player wait above it
-    // until it loads, then land, and the landing doesn't become their /back.
+    // Discard the last task from the earlier moderation tests.
+    _ = unsafe { test_host_take_task() }
+    // An older host can still use a loaded local column, but never moves Steve to load one.
     unsafe { test_host_follow(1) }
-    run("/tpr (loaded) (player)", REGION, "tpr", "player", [])
+    run("/tpr (loaded locally) (player)", REGION, "tpr", "player", [])
     unsafe { test_host_advance(301000) }
     unsafe { test_host_tops(1) }
-    run("/tpr (loading) (player)", REGION, "tpr", "player", [])
-    run_task("tpr_landing (still loading)")
-    unsafe { test_host_tops(0) }
-    run_task("tpr_landing (loaded)")
-    teleport_to("player_teleport (the landing)", 50.5, -59.0, 50.5)
-    teleport_to("player_teleport (the next teleport)", 10.5, 64.0, -20.5)
-    // Water on top: the player moves above the next column that isn't water, or goes back if all
-    // the columns it tries are water.
-    unsafe { test_host_advance(301000) }
-    unsafe { test_host_tops(1) }
-    run("/tpr (water when loaded) (player)", REGION, "tpr", "player", [])
-    unsafe { test_host_tops(3) }
-    run_task("tpr_landing (water, then one loading)")
-    unsafe { test_host_tops(0) }
-    run_task("tpr_landing (the next column)")
-    unsafe { test_host_advance(301000) }
-    unsafe { test_host_tops(1) }
-    run("/tpr (all water when loaded) (player)", REGION, "tpr", "player", [])
-    unsafe { test_host_tops(2) }
-    run_task("tpr_landing (all water)")
-    // A column that never loads sends the player back where they started.
-    unsafe { test_host_advance(301000) }
-    unsafe { test_host_tops(1) }
-    run("/tpr (never loads) (player)", REGION, "tpr", "player", [])
-    run_task_out("tpr_landing (never loads)")
-    // A column in the player's own region that isn't loaded yet is `not_found`, and they wait above
-    // it the same way.
-    unsafe { test_host_advance(301000) }
+    run("/tpr (no terrain support) (player)", REGION, "tpr", "player", [])
     unsafe { test_host_tops(4) }
+    run("/tpr (local chunk missing, no terrain support) (player)", REGION, "tpr", "player", [])
+    unsafe { test_host_terrain(2, 0) }
+    run("/tpr (no load tickets left) (player)", REGION, "tpr", "player", [])
+    run_task("no landing task after refused loads")
+    // Immediate retry, one ticket, no teleport until all three blocks are checked.
+    unsafe { test_host_terrain(1, 0) }
     run("/tpr (loading in this region) (player)", REGION, "tpr", "player", [])
-    run_task("tpr_landing (still loading in this region)")
-    unsafe { test_host_tops(0) }
-    run_task("tpr_landing (loaded in this region)")
-    unsafe { test_host_tops(1) }
-    // A player who leaves while they wait goes back where they started when they join.
-    unsafe { test_host_advance(301000) }
-    run("/tpr (leaving while it loads) (player)", REGION, "tpr", "player", [])
-    fire("player_join (left while /tpr waited)", EVENT_PLAYER_JOIN)
-    run_task("tpr_landing (after the join)")
-    unsafe { test_host_tops(0) }
-    // Where Calcite reads terrain in other regions, a column that's there is read at once, and one
-    // that isn't is loaded while the player stays put. They go straight to the ground once it's
-    // there, or hear why not, with the cooldown undone.
-    unsafe { test_host_advance(301000) }
-    unsafe { test_host_tops(1) }
+    run_task("tpr_look (still loading)")
+    run("/tpr (already looking) (player)", REGION, "tpr", "player", [])
     unsafe { test_host_terrain(1, 1) }
-    run("/tpr (another region, there) (player)", REGION, "tpr", "player", [])
+    run_task("tpr_look (loaded)")
+    run("/tpr (cooldown after landing) (player)", REGION, "tpr", "player", [])
+    unsafe { test_host_keep_messages(1) }
+    run("/back (after loading) (player)", GLOBAL, "back", "player", [])
+    settle("/back (after loading)")
+    unsafe { test_host_keep_messages(0) }
+    unsafe { test_host_advance(301000) }
+    unsafe { test_host_tops(1) }
+    run("/tpr (another region, already loaded) (player)", REGION, "tpr", "player", [])
     unsafe { test_host_advance(301000) }
     unsafe { test_host_terrain(1, 0) }
     run("/tpr (another region, loading) (player)", REGION, "tpr", "player", [])
-    run_task("tpr_look (still loading)")
+    unsafe { test_host_terrain(1, 6) }
+    run_task("tpr_look (water, request a new chunk)")
     unsafe { test_host_terrain(1, 1) }
-    run_task("tpr_look (loaded)")
+    run_task("tpr_look (second chunk safe)")
     unsafe { test_host_advance(301000) }
     unsafe { test_host_terrain(1, 0) }
     run("/tpr (another region, never loads) (player)", REGION, "tpr", "player", [])
     run_task_out("tpr_look (never loads)")
-    unsafe { test_host_terrain(1, 0) }
     run("/tpr (right after one that didn't load) (player)", REGION, "tpr", "player", [])
     unsafe { test_host_terrain(1, 2) }
     run_task("tpr_look (all water)")
-    // With as many chunks loading as Calcite allows, the player waits above the column as before.
-    unsafe { test_host_advance(301000) }
-    unsafe { test_host_terrain(2, 0) }
-    run("/tpr (no load tickets left) (player)", REGION, "tpr", "player", [])
-    unsafe { test_host_tops(0) }
-    run_task("tpr_landing (no load tickets left)")
+    unsafe { test_host_terrain(1, 3) }
+    run("/tpr (fire at feet) (player)", REGION, "tpr", "player", [])
+    unsafe { test_host_terrain(1, 4) }
+    run("/tpr (blocked headroom) (player)", REGION, "tpr", "player", [])
+    unsafe { test_host_terrain(1, 5) }
+    run("/tpr (powder snow) (player)", REGION, "tpr", "player", [])
+    unsafe { test_host_terrain(1, 7) }
+    run("/tpr (block read pending after height) (player)", REGION, "tpr", "player", [])
+    unsafe { test_host_terrain(2, 6) }
+    run_task("tpr_look (water, no tickets for next chunk)")
+    unsafe { test_host_terrain(1, 0) }
+    run("/tpr (leaving while it loads) (player)", REGION, "tpr", "player", [])
+    unsafe { test_host_forget_sessions(1) }
+    fire("player_join (left while /tpr waited)", EVENT_PLAYER_JOIN)
+    unsafe { test_host_terrain(1, 1) }
+    run_task("tpr_look (old session)")
+    // The destination can change during a configured delay.
+    set_config(Config.config_default_text().replace("teleport_delay_seconds = 0", "teleport_delay_seconds = 3"))
+    run("/tpr (safe before delay) (player)", REGION, "tpr", "player", [])
+    unsafe { test_host_terrain(1, 2) }
+    run_task("warmup_done (now water)")
+    unsafe { test_host_terrain(1, 1) }
+    run("/tpr (retry after changed terrain) (player)", REGION, "tpr", "player", [])
+    run_task("warmup_done (still safe)")
+    set_config(Config.config_default_text())
     unsafe { test_host_terrain(0, 0) }
+    unsafe { test_host_tops(0) }
     unsafe { test_host_follow(0) }
     // Walking. Calcentials listens only with cancel_afk_on_move on. Then an AFK player is back, and a
     // teleport delay is cancelled, as soon as they walk into another block.
