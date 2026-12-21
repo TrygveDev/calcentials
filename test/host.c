@@ -6,10 +6,13 @@
 #include <stdarg.h>
 #include <stdio.h>
 #include <ctype.h>
+#include <stdlib.h>
 #include <string.h>
 #include <time.h>
 
 static CalciteHostV1 table;
+/* The longest result the mock gives in two calls: a record as big as Calcite stores. */
+#define MAX_KEPT 1048576
 static char notes[1 << 16];
 static size_t notes_len;
 static uint8_t input[1 << 14];
@@ -18,27 +21,29 @@ static uint8_t output[1 << 14];
 static size_t output_len;
 static uint8_t config[1 << 14];
 static size_t config_len;
-static uint8_t kept[1 << 16];
+static uint8_t kept[MAX_KEPT];
 static size_t kept_len;
 static char specs[1 << 16];
 static size_t specs_len;
 static uint64_t next_handle = 0x1000000000000001ull;
 static int allow_persistence = 1;
 
-#define RECORDS 32
-static char rec_name[RECORDS][64];
-static uint64_t rec_key[RECORDS];
-static uint32_t rec_life[RECORDS];
-static uint8_t rec_data[RECORDS][32768];
-static size_t rec_len[RECORDS];
-static int rec_used[RECORDS];
+/* Stored records, in a hash table that grows, so a benchmark can hold a big server's data without
+   the mock's own lookups showing up in the times. A removed record keeps its slot. */
+struct record { char* name; size_t name_len; uint64_t key; uint32_t life; uint8_t* data; size_t len, cap; int used; };
+static struct record* recs;
+static size_t recs_cap, recs_count;
+/* The most bytes Calcite stores in one record, `MAX_RECORD` in its src/plugin/storage.calx. */
+#define MAX_RECORD 1048576
 
 /* Benchmark the plugin without formatting the mock's trace. Count completed operations so
    a refused command cannot look like a faster teleport. */
 static int bench_players, teleports, sent, config_reads, reads, writes, failed;
+static size_t read_bytes, write_bytes;
 void test_bench_start(int32_t players) {
     bench_players = players;
     teleports = sent = config_reads = reads = writes = failed = 0;
+    read_bytes = write_bytes = 0;
 }
 int64_t test_bench_time(void) {
     struct timespec t;
@@ -48,6 +53,11 @@ int64_t test_bench_time(void) {
 int32_t test_bench_configs(void) { return config_reads; }
 int32_t test_bench_reads(void) { return reads; }
 int32_t test_bench_writes(void) { return writes; }
+int64_t test_bench_bytes(void) { return (int64_t)(read_bytes + write_bytes); }
+int32_t test_bench_failed(void) { return failed; }
+/* Stores a global saved record as an older Calcentials left it. */
+void test_host_seed(const uint8_t* name, size_t name_len, const uint8_t* data, size_t len);
+void test_host_wipe(void);
 int32_t test_bench_result(int32_t n, int32_t moves, int32_t messages) {
     return !failed && teleports == n * moves && sent == n * messages;
 }
@@ -74,13 +84,44 @@ static int32_t give(const uint8_t* data, size_t len, uint8_t* out, size_t cap) {
     return (int32_t)len;
 }
 
-static int find(uint64_t key, uint32_t life, const uint8_t* name, size_t name_len) {
-    for (int i = 0; i < RECORDS; i++) {
-        if (rec_used[i] && rec_key[i] == key && rec_life[i] == life && strlen(rec_name[i]) == name_len && memcmp(rec_name[i], name, name_len) == 0) {
-            return i;
-        }
+static size_t slot_of(uint64_t key, uint32_t life, const uint8_t* name, size_t name_len) {
+    uint64_t h = 0xcbf29ce484222325ull ^ key ^ ((uint64_t)life << 32);
+    for (size_t i = 0; i < name_len; i++) { h = (h ^ name[i]) * 0x100000001b3ull; }
+    size_t at = (size_t)(h ^ (h >> 29)) & (recs_cap - 1);
+    while (recs[at].name) {
+        struct record* r = &recs[at];
+        if (r->key == key && r->life == life && r->name_len == name_len && memcmp(r->name, name, name_len) == 0) { return at; }
+        at = (at + 1) & (recs_cap - 1);
     }
-    return -1;
+    return at;
+}
+static struct record* find(uint64_t key, uint32_t life, const uint8_t* name, size_t name_len) {
+    if (!recs_cap) { return NULL; }
+    struct record* r = &recs[slot_of(key, life, name, name_len)];
+    return r->name && r->used ? r : NULL;
+}
+static void store(uint64_t key, uint32_t life, const uint8_t* name, size_t name_len, const uint8_t* data, size_t len) {
+    if ((recs_count + 1) * 2 > recs_cap) {
+        struct record* old = recs;
+        size_t old_cap = recs_cap;
+        recs_cap = old_cap ? old_cap * 2 : 1024;
+        recs = calloc(recs_cap, sizeof *recs);
+        for (size_t i = 0; i < old_cap; i++) {
+            if (old[i].name) { recs[slot_of(old[i].key, old[i].life, (const uint8_t*)old[i].name, old[i].name_len)] = old[i]; }
+        }
+        free(old);
+    }
+    struct record* r = &recs[slot_of(key, life, name, name_len)];
+    if (!r->name) {
+        r->name = malloc(name_len + 1);
+        memcpy(r->name, name, name_len); r->name[name_len] = 0;
+        r->name_len = name_len; r->key = key; r->life = life;
+        recs_count++;
+    }
+    if (len > r->cap) { r->cap = len * 2; r->data = realloc(r->data, r->cap); }
+    memcpy(r->data, data, len);
+    r->len = len;
+    r->used = 1;
 }
 
 static int32_t h_log(void* h, uint64_t ctx, uint32_t level, const uint8_t* m, size_t n) { note("log %u %.*s", level, (int)n, m); return 0; }
@@ -109,7 +150,7 @@ static int32_t h_command_register(void* h, uint64_t ctx, const uint8_t* spec, si
     for (size_t i = 0; i < len && specs_len + 3 < sizeof(specs); i++) {
         specs_len += (size_t)snprintf(specs + specs_len, sizeof(specs) - specs_len, "%02x", spec[i]);
     }
-    specs[specs_len++] = '\n';
+    if (specs_len < sizeof(specs)) { specs[specs_len++] = '\n'; }
     *out = next_handle++;
     return 0;
 }
@@ -120,9 +161,10 @@ static int32_t h_data_read(void* h, uint64_t ctx, uint32_t owner, uint64_t key, 
     if (!allow_persistence) { return CALCITE_V1_STATUS_MISSING_CAPABILITY; }
     uint32_t scope = (uint32_t)((ctx >> 56) & 15u);
     if (scope != 1u && scope != 2u) { return CALCITE_V1_STATUS_WRONG_SCOPE; }
-    int i = find(key, life, name, name_len);
-    if (i < 0) { return 0; }
-    return give(rec_data[i], rec_len[i], out, cap);
+    struct record* r = find(key, life, name, name_len);
+    if (!r) { return 0; }
+    read_bytes += r->len;
+    return give(r->data, r->len, out, cap);
 }
 static int32_t h_data_write(void* h, uint64_t ctx, uint32_t owner, uint64_t key, uint32_t life, const uint8_t* name, size_t name_len, const uint8_t* data, size_t len) {
     if (!allow_persistence) { return CALCITE_V1_STATUS_MISSING_CAPABILITY; }
@@ -130,20 +172,15 @@ static int32_t h_data_write(void* h, uint64_t ctx, uint32_t owner, uint64_t key,
     if (scope != 1u && scope != 2u) { return CALCITE_V1_STATUS_WRONG_SCOPE; }
     writes++;
     if (len == 0 || data[0] != 10) { return CALCITE_V1_STATUS_BAD_LAYOUT; }
-    int i = find(key, life, name, name_len);
-    for (int j = 0; i < 0 && j < RECORDS; j++) {
-        if (!rec_used[j]) { i = j; }
-    }
-    if (i < 0 || len > sizeof(rec_data[0]) || name_len >= sizeof(rec_name[0])) { return -1; }
-    rec_used[i] = 1; rec_key[i] = key; rec_life[i] = life; rec_len[i] = len;
-    memcpy(rec_name[i], name, name_len); rec_name[i][name_len] = 0;
-    memcpy(rec_data[i], data, len);
+    if (name_len == 0 || name_len > 256 || len > MAX_RECORD) { failed = 1; return CALCITE_V1_STATUS_BAD_ARGUMENT; }
+    store(key, life, name, name_len, data, len);
+    write_bytes += len;
     note("write %u %llu %u %.*s %zu", owner, (unsigned long long)(key & 0xffffffffull), life, (int)name_len, name, len);
     return 0;
 }
 static int32_t h_data_remove(void* h, uint64_t ctx, uint32_t owner, uint64_t key, uint32_t life, const uint8_t* name, size_t name_len) {
-    int i = find(key, life, name, name_len);
-    if (i >= 0) { rec_used[i] = 0; }
+    struct record* r = find(key, life, name, name_len);
+    if (r) { r->used = 0; }
     note("remove %llu %u %.*s", (unsigned long long)(key & 0xffffffffull), life, (int)name_len, name);
     return 0;
 }
@@ -238,7 +275,7 @@ static int32_t h_player_location(void* h, uint64_t ctx, uint64_t p, uint8_t* out
 static int32_t h_world_name(void* h, uint64_t ctx, uint64_t w, uint8_t* out, size_t cap) { return give((const uint8_t*)"minecraft:overworld", 19, out, cap); }
 static int32_t h_server_players(void* h, uint64_t ctx, uint8_t* out, size_t cap) {
     CalciteV1PlayerInfo ps[101];
-    size_t count = bench_players == 101 ? 101 : 2;
+    size_t count = bench_players > 101 ? 101 : bench_players > 2 ? (size_t)bench_players : 2;
     memset(ps, 0, count * sizeof *ps);
     ps[0].player = 0x0100000100000001ull; ps[0].world = 0x0300000100000001ull; ps[0].uuid_most = 1; ps[0].uuid_least = 1;
     ps[0].x = 10.5; ps[0].y = 64.0; ps[0].z = -20.5; ps[0].ping_ms = 42; ps[0].name_len = 5; memcpy(ps[0].name, "Steve", 5);
@@ -764,8 +801,8 @@ void test_host_terrain(int32_t mode, int32_t full) { terrain = mode; terrain_ful
 void test_host_bans(int32_t on) { bans = on; ban_set = 0; }
 /* Drops player `key`'s session records (lifetime 1), as Calcite does when they leave. */
 void test_host_forget_sessions(uint64_t key) {
-    for (int i = 0; i < RECORDS; i++) {
-        if (rec_used[i] && rec_life[i] == 1u && (rec_key[i] & 0xffffffffull) == key) { rec_used[i] = 0; }
+    for (size_t i = 0; i < recs_cap; i++) {
+        if (recs[i].name && recs[i].life == 1u && (recs[i].key & 0xffffffffull) == key) { recs[i].used = 0; }
     }
 }
 void test_host_follow(int32_t on) { follow = on; memset(moved_set, 0, sizeof moved_set); }
@@ -797,3 +834,11 @@ uint64_t test_host_take_message(void) {
     return r;
 }
 uint32_t test_host_op_callback(uint64_t handle) { for (int i = 0; i < ops_count; i++) { if (ops[i].handle == handle) return ops[i].callback; } return 0; }
+void test_host_seed(const uint8_t* name, size_t name_len, const uint8_t* data, size_t len) { store(0, 0u, name, name_len, data, len); }
+/* Forgets every record, as on a new server. */
+void test_host_wipe(void) {
+    for (size_t i = 0; i < recs_cap; i++) { free(recs[i].name); free(recs[i].data); }
+    free(recs);
+    recs = NULL;
+    recs_cap = recs_count = 0;
+}

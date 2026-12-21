@@ -13,13 +13,14 @@
 //
 // How it stays cheap, following Calcite's rules for plugins:
 // - Region code keeps no state (D42). Everything lives in host-owned records: one saved record per
-//   player (`EssData`), two session records (`EssLive`, `Language`) and a few records for the
-//   server (`ServerData`, `Directory`, `Bank`, `Prices`, `MadeKits`, `Mailboxes`, `Moderation` and
-//   `Idle`). A command reads each record it needs once and writes it at most once.
-// - Server-wide records that many players change (the directory, the bank, prices, mail and
-//   moderation, which holds the jailed players) are written only in the global phase, which runs one
-//   thing at a time, so two regions never race. Regions read them, and send a message to the global
-//   instance to change them.
+//   player (`EssData`), two session records (`EssLive`, `Language`), a few small ones the server
+//   keeps about each player, online or not (`PlayerEntry`, `Account`, `Mailbox`, `Standing`), and a
+//   few for the server. A command reads each record it needs once and writes it at most once.
+// - No record that chat, commands, joins or payments read holds every player, so what they cost
+//   doesn't grow with how many have joined.
+// - Records the server keeps are written only in the global phase, which runs one thing at a time,
+//   so two regions never race. Regions read them, and send a message to the global instance to
+//   change them.
 // - Only coarse events are subscribed: join, quit, respawn, commands, teleport and chat. There is
 //   no per-move handler, the most common source of plugin lag, no damage handler, the busiest
 //   event, as god mode is vanilla's invulnerable flag, and no death handler, as respawning sets
@@ -31,19 +32,20 @@
 module calcentials
 
 import calcite.{
-    AbiError, BlockBox, BlockPos, CALL_KIND_EVENT, CALL_KIND_SERVICE, EVENT_PLAYER_MOVE_BLOCK, GAME_MODE_CREATIVE,
-    GAME_MODE_SPECTATOR, GlobalCtx, HEIGHTMAP_MOTION_BLOCKING, Inventory, LOG_LEVEL_INFO, LOG_LEVEL_WARN, Location,
-    PRIORITY_OBSERVE, Player, PlayerInfo, REGISTRY_ITEM, RegionCtx, SCOPE_GLOBAL, STATUS_BAD_LAYOUT,
-    STATUS_BUDGET_EXCEEDED, STATUS_CONFLICT, STATUS_PENDING, STATUS_MISSING_CAPABILITY, STATUS_NOT_FOUND, STATUS_OUT_OF_REGION, STATUS_UNSUPPORTED, STATUS_BAD_UTF8, Uuid,
+    AbiError, BlockBox, BlockPos, CALL_KIND_EVENT, CALL_KIND_SERVICE, DATA_OWNER_GLOBAL, EVENT_PLAYER_MOVE_BLOCK,
+    GAME_MODE_CREATIVE, GAME_MODE_SPECTATOR, GlobalCtx, HEIGHTMAP_MOTION_BLOCKING, Inventory, LIFETIME_SAVED,
+    LOG_LEVEL_INFO, LOG_LEVEL_WARN, Location, PRIORITY_OBSERVE, Player, PlayerInfo, REGISTRY_ITEM, RegionCtx, SCOPE_GLOBAL, STATUS_BAD_LAYOUT,
+    STATUS_BUDGET_EXCEEDED, STATUS_CONFLICT, STATUS_PENDING, STATUS_MISSING_CAPABILITY, STATUS_NOT_FOUND, STATUS_OUT_OF_REGION, STATUS_UNSUPPORTED, Uuid,
     Vec3, World,
 }
-import calcite.abi.{config_read}
+import calcite.abi.{config_read, data_read}
 import calcite.attrs.{Access, Owner, Priority, command, config, every, io, message, nbt, on, permission, plugin, save, session, task}
 import calcite.kit.{
-    Argument, Configured, Delivery, Event, FileOp, Greedy, IoResult, Nbt, Part, Place, Source, TaskOn, Text, TickCtx, To, checked, compound, field,
-    file, from_bytes, has_permission, log, matches_target, nbt_str, now_millis, output, random_below, reply, send, service_input, str_field,
-    tell, to_bytes,
+    Argument, Configured, Delivery, Event, FileOp, Greedy, IoResult, Nbt, Part, Per, Place, Source, Stored, TaskOn, Text, TickCtx, To,
+    checked, compound, field, file, forget, from_bytes, has_permission, load, log, matches_target, nbt_str, now_millis, output,
+    random_below, reply, send, service_input, str_field, tell, to_bytes,
 }
+import std.bytes.{u64_le as word_at}
 import std.math.{PI, cos, sin}
 import std.nbt.{Tag, encode_any, encode_named}
 import std.uuid.{Uuid as StdUuid}
@@ -57,19 +59,21 @@ pub struct Calcentials {
     // Config and stored data.
     config: Config
     quick: QuickSettings
+    parsed: ParsedConfig
     player_data: EssData
     live: EssLive
     language: Language
     server_data: ServerData
     import_run: EssImport
-    import_money: EssMoney
-    directory: Directory
-    bank: Bank
+    ranks: Ranks
     prices: Prices
     made_kits: MadeKits
-    mailboxes: Mailboxes
-    moderation: Moderation
+    mail_all: MailAll
+    census: Census
+    sanctions: Sanctions
+    spies: Spies
     idle: Idle
+    upgrade: Upgrade
 
     // Permission nodes.
     p_home: PermHome
@@ -294,6 +298,7 @@ pub struct Calcentials {
 
 /// `plugins/calcentials/config.toml`. Messages use Calcite's markup, such as `<green>` and `<bold>`.
 /// `%player%` is replaced with the player's name.
+@nbt
 @config
 pub struct Config {
     /// Language for the console and players without a supported client locale: en, zh, ja, es or pt.
@@ -376,14 +381,12 @@ pub struct Config {
     pub import_worlds: List<String> = ["world=minecraft:overworld", "world_nether=minecraft:the_nether", "world_the_end=minecraft:the_end"]
 }
 
-// Keep the cache bounded even on servers with very large kit or worth lists.
-const SETTINGS_LIMIT: usize = 16384
-
-/// Settings used frequently between config reloads. The global heartbeat is the only writer.
-/// Match the complete source so even a reload between ticks takes effect immediately.
+/// The settings commands and events use most, without parsing the config. `mark` says which text of
+/// config.toml they're from, so a reload takes effect at once, even between two runs of the timer.
+/// The load and the timer write it, in the global phase.
 @session(per: Owner.Global)
 pub struct QuickSettings {
-    pub source: String = ""
+    pub mark: i64 = 0
     pub language: String = ""
     pub warp_permissions: bool = false
     pub teleport_delay_seconds: i32 = 0
@@ -394,6 +397,21 @@ pub struct QuickSettings {
     pub jump_max_distance: i32 = 0
     pub chat_format: String = ""
     pub respawn_at_spawn: bool = false
+    pub quit_message: String = ""
+    pub afk_prefix: String = ""
+    pub cancel_afk_on_move: bool = false
+    pub afk_after_minutes: i32 = 0
+    pub afk_kick_minutes: i32 = 0
+    pub currency_symbol: String = ""
+    /// The starting balance, in cents.
+    pub starting_cents: i64 = 0
+}
+
+/// The whole config, parsed, for the commands that need the rest of it. Kept as `QuickSettings` is.
+@session(per: Owner.Global)
+pub struct ParsedConfig {
+    pub mark: i64 = 0
+    pub config: Config = Config()
 }
 
 impl QuickSettings {
@@ -402,38 +420,82 @@ impl QuickSettings {
     }
 }
 
-fn quick_settings(cfg: Config) -> QuickSettings {
+fn quick_settings(cfg: Config, mark: i64) -> QuickSettings {
     return QuickSettings {
-        language: cfg.language.copy(), warp_permissions: cfg.warp_permissions,
+        mark: mark, language: cfg.language.copy(), warp_permissions: cfg.warp_permissions,
         teleport_delay_seconds: cfg.teleport_delay_seconds, teleport_cooldown_seconds: cfg.teleport_cooldown_seconds,
         tpa_timeout_seconds: cfg.tpa_timeout_seconds, tpr_radius: cfg.tpr_radius, tpr_cooldown_seconds: cfg.tpr_cooldown_seconds,
         jump_max_distance: cfg.jump_max_distance, chat_format: cfg.chat_format.copy(), respawn_at_spawn: cfg.respawn_at_spawn,
+        quit_message: cfg.quit_message.copy(), afk_prefix: cfg.afk_prefix.copy(), cancel_afk_on_move: cfg.cancel_afk_on_move,
+        afk_after_minutes: cfg.afk_after_minutes, afk_kick_minutes: cfg.afk_kick_minutes,
+        currency_symbol: cfg.currency_symbol.copy(), starting_cents: cents_of(cfg),
     }
 }
 
-/// Parse a cache miss normally. Invalid configs retain the SDK's logging and default values.
-fn settings<C: TickCtx>(ctx: C) -> QuickSettings ! AbiError {
+/// A 64-bit mark of config.toml's text, never 0. Each step can be undone, so two texts of the same
+/// length that differ in one place never get the same mark, and any other two do by chance once in 2^64.
+fn config_mark<C: TickCtx>(ctx: C) -> i64 ! AbiError {
     var bytes = List<u8>()
+    // Room for most configs, so the host gives the text in one call.
+    bytes.reserve(16384)
     _ = try checked(config_read(ctx.tick_token(), mut bytes))
-    let source = String.from_utf8(bytes) else fail AbiError { code: STATUS_BAD_UTF8 }
-    if not source.is_empty() and source.len() <= SETTINGS_LIMIT {
-        match QuickSettings.of(ctx) {
-            ok(saved) => if saved.source == source { return saved },
-            err(_) => {},
-        }
+    var h = 0x9e3779b97f4a7c15u64 ^ u64(bytes.len())
+    var at: usize = 0
+    while at + 8 <= bytes.len() {
+        h = (h ^ word_at(bytes, at)).wrapping_mul(0xff51afd7ed558ccdu64)
+        h ^= h >> 32
+        at += 8
     }
-    return match Config.config_from_text(source) {
-        ok(cfg) => quick_settings(cfg),
-        err(_) => quick_settings(try Config.get(ctx)),
+    while at < bytes.len() {
+        h = (h ^ u64(bytes[at])).wrapping_mul(0xff51afd7ed558ccdu64)
+        h ^= h >> 32
+        at += 1
     }
+    let mark = i64.wrap(h)
+    return if mark == 0 { 1 } else { mark }
 }
 
-fn refresh_settings(ctx: GlobalCtx, cfg: Config) ! AbiError {
-    let source = try ctx.config_read()
-    if source.is_empty() or source.len() > SETTINGS_LIMIT or (try QuickSettings.of(ctx)).source == source { return }
-    var next = quick_settings(cfg)
-    next.source = source
-    try next.put(ctx)
+/// The settings used most. Parses the config only if the cache is from another text of it. Invalid
+/// configs keep the SDK's logging and default values.
+fn settings<C: TickCtx>(ctx: C) -> QuickSettings ! AbiError {
+    let mark = try config_mark(ctx)
+    match QuickSettings.of(ctx) {
+        ok(saved) => if saved.mark == mark { return saved },
+        err(_) => {},
+    }
+    return quick_settings(try Config.get(ctx), mark)
+}
+
+/// The whole config, as `settings` gives the ones used most.
+fn whole_config<C: TickCtx>(ctx: C) -> Config ! AbiError {
+    let mark = try config_mark(ctx)
+    match ParsedConfig.of(ctx) {
+        ok(saved) => if saved.mark == mark { return saved.config },
+        err(_) => {},
+    }
+    return try Config.get(ctx)
+}
+
+/// `settings`, keeping what it parsed for the calls after this one.
+fn refresh_settings(ctx: GlobalCtx) -> QuickSettings ! AbiError {
+    let mark = try config_mark(ctx)
+    match QuickSettings.of(ctx) {
+        ok(saved) => if saved.mark == mark { return saved },
+        err(_) => {},
+    }
+    let cfg = try Config.get(ctx)
+    let quick = quick_settings(cfg, mark)
+    // Without a cache, each call parses the config. It mustn't stop AFK checks or moderation.
+    let parsed = ParsedConfig { mark: mark, config: cfg }
+    match parsed.put(ctx) {
+        ok => {},
+        err(_) => {},
+    }
+    match quick.put(ctx) {
+        ok => {},
+        err(_) => {},
+    }
+    return quick
 }
 
 // --- stored data ---------------------------------------------------------------------------------
@@ -511,7 +573,12 @@ pub struct TprArea {
     pub max: i32 = 0
 }
 
-/// One player the server has seen.
+// What the server keeps about each player is a record of its own, named by what it is and whose,
+// such as `Account/1-1`. A command reads only the players it's about, so it costs the same on a
+// server that ten players have joined and on one that a hundred thousand have. One record for
+// everyone would also stop at 1 MiB, the most Calcite stores in one.
+
+/// One player the server has seen: `Seen/<lower-case name>`. Written only in the global phase.
 @nbt
 pub struct PlayerEntry {
     pub name: String = ""
@@ -526,16 +593,69 @@ pub struct PlayerEntry {
     pub place: Place? = none
 }
 
-/// Every player who has joined, by lower-case name. Written only in the global phase.
-@save(per: Owner.Global)
-pub struct Directory {
-    pub players: SortedMap<String, PlayerEntry> = SortedMap<String, PlayerEntry>()
+/// The name a player last joined with, to find them by UUID: `SeenAs/<uuid>`. Written only in the
+/// global phase.
+@nbt
+pub struct SeenAs {
+    pub name: String = ""
 }
 
-/// Balances in cents, by UUID. Written only in the global phase.
+/// How many players have joined. Written only in the global phase, when a new one does.
 @save(per: Owner.Global)
-pub struct Bank {
-    pub accounts: SortedMap<String, i64> = SortedMap<String, i64>()
+pub struct Census {
+    pub players: i32 = 0
+}
+
+/// One player's money: `Account/<uuid>`. Written only in the global phase, by `set_balances`.
+@nbt
+pub struct Account {
+    /// Their balance in cents, or -1 while they have no account, and so the starting balance.
+    pub cents: i64 = -1
+    /// Their EssentialsX balance was imported. Running the import again doesn't take away what
+    /// they've earned here since.
+    pub imported: bool = false
+}
+
+/// An account in `Ranks`.
+@nbt
+pub struct Rank {
+    pub uuid: String = ""
+    pub cents: i64 = 0
+}
+
+impl Rank {
+    /// Whether this one is richer, or as rich with a lower UUID.
+    fn before(self, other: Rank) -> bool {
+        return self.cents > other.cents or (self.cents == other.cents and self.uuid < other.uuid)
+    }
+}
+
+/// How many of the richest accounts `Ranks` keeps, and how many of them /baltop shows. The rest are
+/// spare, for when some of the ten lose their money.
+const RANKS: usize = 40
+const RANKS_SHOWN: usize = 10
+/// How many accounts `AccountList/<n>` lists, and how many one search for the richest reads. A
+/// thousand take a few of the 10 ms Calcite gives a plugin in a tick.
+const ACCOUNT_LIST: i64 = 64
+const RANK_SEARCH: i64 = 1000
+
+/// The richest accounts, so /baltop doesn't read them all. Written only in the global phase.
+@save(per: Owner.Global)
+pub struct Ranks {
+    /// Richest first.
+    pub top: List<Rank> = List<Rank>()
+    /// No account outside `top` comes before this one. None while `top` has them all.
+    pub floor: Rank? = none
+    /// How many accounts there are.
+    pub accounts: i64 = 0
+    /// The next account to read while the richest are found again, or -1.
+    pub next: i64 = -1
+}
+
+/// UUIDs with an account, `ACCOUNT_LIST` to a record, in the order they got it: `AccountList/<n>`.
+@nbt
+pub struct AccountList {
+    pub uuids: List<String> = List<String>()
 }
 
 /// What one of an item sells for, set with /setworth, in cents by item ID. These win over `worth` in
@@ -578,10 +698,31 @@ impl Nbt for ItemNbt {
     }
 }
 
-/// Mail waiting to be read, by the recipient's UUID. Written only in the global phase.
+/// One player's mail: `Mailbox/<uuid>`. Written only in the global phase.
+@nbt
+pub struct Mailbox {
+    pub letters: List<String> = List<String>()
+    /// The last letter to everyone, and the last `/mail clearall`, that this mailbox has had.
+    pub seen: i64 = 0
+    pub cleared: i64 = 0
+}
+
+/// A letter to everyone.
+@nbt
+pub struct Circular {
+    pub number: i64 = 0
+    pub text: String = ""
+}
+
+/// Letters from `/mail sendall`, which reach each mailbox when it's next opened, so mailing everyone
+/// doesn't write everyone's. Written only in the global phase.
 @save(per: Owner.Global)
-pub struct Mailboxes {
-    pub boxes: SortedMap<String, List<String>> = SortedMap<String, List<String>>()
+pub struct MailAll {
+    /// The newest ones, as many as a mailbox holds, oldest first.
+    pub letters: List<Circular> = List<Circular>()
+    /// The last letter's number, and how many times everyone's mail was cleared.
+    pub sent: i64 = 0
+    pub cleared: i64 = 0
 }
 
 /// A mute: until when (0 for until /unmute) and why.
@@ -600,24 +741,38 @@ pub struct JailEntry {
     pub reason: String = ""
 }
 
-/// Mutes, temporary bans, jails, ignore lists and who turned messages or payments off. Written only
-/// in the global phase.
+/// One player's mute, jail, ignore list and message and payment settings: `Standing/<uuid>`. A player
+/// with none of them has no record. Written only in the global phase, by `set_standing`.
+@nbt
+pub struct Standing {
+    pub mute: MuteEntry? = none
+    pub jail: JailEntry? = none
+    /// Who they ignore, and who ignores them, by UUID. /ignore writes both, so chat can tell from the
+    /// sender's record alone whether anyone ignores them.
+    pub ignoring: List<String> = List<String>()
+    pub ignored_by: List<String> = List<String>()
+    /// They turned private messages, or payments, off.
+    pub no_msg: bool = false
+    pub no_pay: bool = false
+}
+
+/// What the timer has to end, so it doesn't read every player: when each ends, or 0 for never. The
+/// rest of a mute or a jailing is in the player's `Standing`. Written only in the global phase.
 @save(per: Owner.Global)
-pub struct Moderation {
-    /// Mutes by UUID.
-    pub mutes: SortedMap<String, MuteEntry> = SortedMap<String, MuteEntry>()
-    /// Temporary bans by lower-case name: when they end.
+pub struct Sanctions {
+    /// Temporary bans by lower-case name, on a host without plugin bans.
     pub bans: SortedMap<String, i64> = SortedMap<String, i64>()
-    /// Who each player ignores, by UUID.
-    pub ignores: SortedMap<String, List<String>> = SortedMap<String, List<String>>()
-    /// Players who turned private messages off.
-    pub no_msg: List<String> = List<String>()
-    /// Players who turned payments off.
-    pub no_pay: List<String> = List<String>()
-    /// Jailed players by UUID.
-    pub jailed: SortedMap<String, JailEntry> = SortedMap<String, JailEntry>()
-    /// Players who turned social spy on, who see everyone's private messages.
-    pub spies: List<String> = List<String>()
+    /// Mutes that end, by UUID.
+    pub mutes: SortedMap<String, i64> = SortedMap<String, i64>()
+    /// Everyone in jail, by UUID.
+    pub jailed: SortedMap<String, i64> = SortedMap<String, i64>()
+}
+
+/// Players who turned social spy on, who see everyone's private messages, by UUID. Written only in
+/// the global phase.
+@save(per: Owner.Global)
+pub struct Spies {
+    pub players: List<String> = List<String>()
 }
 
 /// Where a player stood at the last auto-AFK check, and since when.
@@ -635,13 +790,6 @@ pub struct IdleMark {
 @session(per: Owner.Global)
 pub struct Idle {
     pub marks: SortedMap<String, IdleMark> = SortedMap<String, IdleMark>()
-}
-
-/// Whose EssentialsX balance was imported, by UUID, with how much in cents. Running the import again
-/// doesn't take away what they've earned here since. Written only in the global phase.
-@save(per: Owner.Global)
-pub struct EssMoney {
-    pub players: SortedMap<String, i64> = SortedMap<String, i64>()
 }
 
 /// The EssentialsX import's queue of files to read, kept between reads and cleared when it's empty.
@@ -1264,28 +1412,63 @@ fn because(why: String) -> String {
     return if why.is_empty() { String("") } else { ": {plain(why)}" }
 }
 
+/// The record of `kind` about `whose`, or none.
+fn read_one<C: TickCtx, T: Nbt>(ctx: C, kind: str, whose: String) -> T? ! AbiError {
+    var bytes = List<u8>()
+    _ = try checked(data_read(ctx.tick_token(), DATA_OWNER_GLOBAL, 0, LIFETIME_SAVED, "{kind}/{whose}", mut bytes))
+    if bytes.is_empty() {
+        return none
+    }
+    return match T.from_nbt(try from_bytes(bytes)) {
+        ok(v) => some(v),
+        err(_) => fail AbiError { code: STATUS_BAD_LAYOUT },
+    }
+}
+
+/// Stores `value` as the record of `kind` about `whose`. It takes a `GlobalCtx`, so region code can't
+/// write these.
+fn write_one<T: Nbt>(ctx: GlobalCtx, kind: str, whose: String, value: T) ! AbiError {
+    try ctx.data_write(DATA_OWNER_GLOBAL, 0, LIFETIME_SAVED, "{kind}/{whose}", to_bytes(value.to_nbt()))
+}
+
+/// Removes the record of `kind` about `whose`, if there is one.
+fn drop_one(ctx: GlobalCtx, kind: str, whose: String) ! AbiError {
+    match ctx.data_remove(DATA_OWNER_GLOBAL, 0, LIFETIME_SAVED, "{kind}/{whose}") {
+        ok => {},
+        err(e) => if e.code != STATUS_NOT_FOUND { fail e },
+    }
+}
+
+/// The player the server has seen by the name `name`, in any case.
+fn seen_player<C: TickCtx>(ctx: C, name: String) -> PlayerEntry? ! AbiError {
+    // Longer than any player's name. It's what someone typed, and a record's name has a limit.
+    if name.len() > 64 {
+        return none
+    }
+    return try read_one<C, PlayerEntry>(ctx, "Seen", key(name))
+}
+
+fn standing_of<C: TickCtx>(ctx: C, uuid: String) -> Standing ! AbiError {
+    return (try read_one<C, Standing>(ctx, "Standing", uuid)) ?? Standing()
+}
+
+/// Stores a player's standing, or removes it once there's nothing in it.
+fn set_standing(ctx: GlobalCtx, uuid: String, s: Standing) ! AbiError {
+    if s.mute == none and s.jail == none and s.ignoring.is_empty() and s.ignored_by.is_empty() and not s.no_msg and not s.no_pay {
+        try drop_one(ctx, "Standing", uuid)
+        return
+    }
+    try write_one(ctx, "Standing", uuid, s)
+}
+
 /// How long and why a player is muted, such as ` for 5m: spam`, or none if they aren't.
-fn muted(loc: Lang, mods: Moderation, uuid: String, now: i64) -> String? {
-    let m = mods.mutes.find(uuid) else return none
+fn muted(loc: Lang, s: Standing, now: i64) -> String? {
+    let m = s.mute else return none
     if m.until != 0 and m.until <= now {
         return none
     }
     let how_long = if m.until == 0 { String("") } else if loc == Lang.Ja or loc == Lang.Zh { "（{for_how_long(loc, m.until, now, "")}）" } else { " {for_how_long(loc, m.until, now, "")}" }
     return some("{how_long}{because(m.reason)}")
-}
-
-/// Whether `who` ignores `whom`.
-fn ignores(mods: Moderation, owner: String, whom: String) -> bool {
-    let list = mods.ignores.find(owner) else return false
-    return list.contains(whom)
-}
-
-/// Who `owner` ignores.
-fn ignore_list(mods: Moderation, owner: String) -> List<String> {
-    if let list = mods.ignores.find(owner) {
-        return list.copy()
-    }
-    return List<String>()
 }
 
 /// `list` with `item` added, or taken out if it was there, and whether it's there now.
@@ -1305,15 +1488,29 @@ fn toggled(list: List<String>, item: String) -> (List<String>, bool) {
     return (out, not had)
 }
 
-/// The names of everyone the server has seen and everyone online, by UUID.
-fn names_by_uuid(ctx: GlobalCtx) -> SortedMap<String, String> ! AbiError {
-    var names = SortedMap<String, String>()
-    let dir = try Directory.of(ctx)
-    for (_, e) in dir.players {
-        names.insert(e.uuid.copy(), e.name.copy())
-    }
-    for info in try ctx.server_players() {
-        names.insert(info_key(info), info_name(info))
+/// Players' names by UUID: what they last joined as, their name in the player list if the server
+/// hasn't seen them join, or `?`.
+fn names_by_uuid(ctx: GlobalCtx, uuids: List<String>) -> List<String> ! AbiError {
+    var names = List<String>()
+    var online: List<PlayerInfo>? = none
+    for uuid in uuids {
+        if let s = try read_one<GlobalCtx, SeenAs>(ctx, "SeenAs", uuid) {
+            names.push(s.name.copy())
+            continue
+        }
+        if online == none {
+            online = some(try ctx.server_players())
+        }
+        var name = String("?")
+        if let list = online {
+            for info in list {
+                if info_key(info) == uuid {
+                    name = info_name(info)
+                    break
+                }
+            }
+        }
+        names.push(name)
     }
     return names
 }
@@ -1335,8 +1532,7 @@ fn who(loc: Lang, ctx: GlobalCtx, name: String) -> Who ! Text {
         },
         err(_) => {},
     }
-    let dir = try Directory.of(ctx)
-    let e = dir.players.find(key(name)) else fail bad(match loc {
+    let e = (try seen_player(ctx, name)) else fail bad(match loc {
         Lang.En => "No player called {name} has been here.",
         Lang.Zh => "玩家 {name} 从未加入过服务器。",
         Lang.Ja => "{name} はこのサーバーに参加したことがありません。",
@@ -1848,7 +2044,7 @@ fn edit_home(loc: Lang, ctx: RegionCtx, owner: Player, op: i32, k: String, new_k
     let label = if whose.is_empty() { k.copy() } else { "{whose}:{k}" }
     if op == HOME_SET {
         if whose.is_empty() and not data.homes.contains(k) {
-            let cfg = try Config.get(ctx)
+            let cfg = try whole_config(ctx)
             let limit = usize.try_from(cfg.max_homes) ?? 0
             if data.homes.len() >= limit and not (try PermUnlimitedHomes.check(ctx, owner)) {
                 fail bad(match loc {
@@ -2427,7 +2623,7 @@ fn on_tpa_ask(ctx: RegionCtx, m: TpaAsk) ! AbiError {
         return
     }
     // A player who ignores the sender never hears of it.
-    if ignores(try Moderation.of(ctx), uuid_key(try ctx.player_uuid(target)), m.from_uuid.copy()) {
+    if (try standing_of(ctx, uuid_key(try ctx.player_uuid(target)))).ignoring.contains(m.from_uuid) {
         return
     }
     if data.tpa_auto {
@@ -3117,8 +3313,7 @@ pub fn tpoffline(ctx: RegionCtx, src: Source, name: String) -> Text ! Text {
     let cfg = try settings(ctx)
     let loc = cfg.locale(ctx, asker_of(src))
     let p = try me(ctx, src)
-    let dir = try Directory.of(ctx)
-    let e = dir.players.find(key(name)) else fail bad(match loc {
+    let e = (try seen_player(ctx, name)) else fail bad(match loc {
         Lang.En => "No player called {name} has been here.",
         Lang.Zh => "玩家 {name} 从未加入过服务器。",
         Lang.Ja => "{name} はこのサーバーに参加したことがありません。",
@@ -3180,14 +3375,13 @@ fn is_whisper(word: String) -> bool {
     return w == "msg" or w == "tell" or w == "w"
 }
 
-/// Why `p` can't send `target` a private message, or "" if they can. "-" means drop it quietly:
-/// the target ignores them. Without `known`, `p`'s language is read only if there is a reason to
-/// give, so an ordinary whisper costs no extra read.
-fn whisper_block(known: Lang?, ctx: RegionCtx, mods: Moderation, p: Player, target: Player) -> String ! AbiError {
-    let mine = uuid_key(try ctx.player_uuid(p))
-    if mods.mutes.contains(mine.copy()) {
+/// Why `p`, whose UUID is `mine`, can't send `target` a private message, or "" if they can. "-" means
+/// drop it quietly: the target ignores them. Without `known`, `p`'s language is read only if there is
+/// a reason to give, so an ordinary whisper costs no extra read.
+fn whisper_block(known: Lang?, ctx: RegionCtx, p: Player, mine: String, own_standing: Standing, target: Player) -> String ! AbiError {
+    if own_standing.mute != none {
         let loc = if let l = known { l } else { language(ctx, p.raw) }
-        if let why = muted(loc, mods, mine.copy(), try now_millis(ctx)) {
+        if let why = muted(loc, own_standing, try now_millis(ctx)) {
             return match loc {
                 Lang.En => "You're muted{why}.",
                 Lang.Zh => "你已被禁言{why}。",
@@ -3197,8 +3391,8 @@ fn whisper_block(known: Lang?, ctx: RegionCtx, mods: Moderation, p: Player, targ
             }
         }
     }
-    let theirs = uuid_key(try ctx.player_uuid(target))
-    if mods.no_msg.contains(theirs) {
+    let theirs = try standing_of(ctx, uuid_key(try ctx.player_uuid(target)))
+    if theirs.no_msg {
         let loc = if let l = known { l } else { language(ctx, p.raw) }
         let name = try ctx.player_name(target)
         return match loc {
@@ -3209,21 +3403,22 @@ fn whisper_block(known: Lang?, ctx: RegionCtx, mods: Moderation, p: Player, targ
             Lang.Pt => "{name} não está recebendo mensagens privadas.",
         }
     }
-    if ignores(mods, theirs, mine) {
+    if theirs.ignoring.contains(mine) {
         return String("-")
     }
     return String()
 }
 
 /// Shows a private message to the players who turned /socialspy on, but not the two in it.
-fn spy(ctx: RegionCtx, mods: Moderation, from: Player, to: Player, text: String) ! AbiError {
-    if mods.spies.is_empty() {
+fn spy(ctx: RegionCtx, from: Player, to: Player, text: String) ! AbiError {
+    let spies = (try Spies.of(ctx)).players
+    if spies.is_empty() {
         return
     }
     let from_name = try ctx.player_name(from)
     let to_name = try ctx.player_name(to)
     for info in try ctx.server_players() {
-        if info.player != from.raw and info.player != to.raw and mods.spies.contains(info_key(info)) {
+        if info.player != from.raw and info.player != to.raw and spies.contains(info_key(info)) {
             let label = language(ctx, info.player).text("Spy", "私聊监控", "個別チャット監視", "Espía", "Monitoramento")
             try notify_from(ctx, info.player, "<dark_gray>[{label}] <gray>{from_name} → {to_name}: {plain(text)}")
         }
@@ -3264,10 +3459,11 @@ pub fn on_command(ctx: RegionCtx, e: Event) ! AbiError {
     if words.is_empty() {
         return
     }
-    let mods = try Moderation.of(ctx)
-    if not mods.jailed.is_empty() and mods.jailed.contains(uuid_key(try ctx.player_uuid(p))) {
+    let mine = uuid_key(try ctx.player_uuid(p))
+    let standing = try standing_of(ctx, mine)
+    if standing.jail != none {
         let name = command_name(words[0].copy())
-        if not jail_allows(try Config.get(ctx), name.copy()) {
+        if not jail_allows(try whole_config(ctx), name.copy()) {
             try Event.cancel(ctx, true)
             try tell(ctx, p, bad(match language(ctx, p.raw) {
                 Lang.En => "You can't use /{name} in jail.",
@@ -3286,7 +3482,7 @@ pub fn on_command(ctx: RegionCtx, e: Event) ! AbiError {
     if target.raw == p.raw {
         return
     }
-    let why = try whisper_block(none, ctx, mods, p, target)
+    let why = try whisper_block(none, ctx, p, mine, standing, target)
     if not why.is_empty() {
         try Event.cancel(ctx, true)
         if why != "-" {
@@ -3300,7 +3496,7 @@ pub fn on_command(ctx: RegionCtx, e: Event) ! AbiError {
     for i in 2..words.len() {
         text.push(words[i].copy())
     }
-    try spy(ctx, mods, p, target, text.join(" "))
+    try spy(ctx, p, target, text.join(" "))
 }
 
 /// A reply, delivered to the recipient's region in vanilla's whisper style.
@@ -3352,14 +3548,14 @@ pub fn reply_to(ctx: RegionCtx, src: Source, text: Greedy) -> Text ! Text {
     }
     let name = try ctx.player_name(p)
     let other = try ctx.player_name(target)
-    let mods = try Moderation.of(ctx)
-    let why = try whisper_block(some(loc), ctx, mods, p, target)
+    let mine = uuid_key(try ctx.player_uuid(p))
+    let why = try whisper_block(some(loc), ctx, p, mine, try standing_of(ctx, mine), target)
     if not why.is_empty() and why != "-" {
         fail bad(why)
     }
     if why.is_empty() {
         try PrivateMsg { to: target.raw, from: p.raw, from_name: name.copy(), text: text.text.copy() }.send(ctx, to_player(target), now_only())
-        try spy(ctx, mods, p, target, text.text.copy())
+        try spy(ctx, p, target, text.text.copy())
     }
     return Text.parse(match loc {
         Lang.En => "<gray><italic>You whisper to {other}: {plain(text.text)}",
@@ -3371,29 +3567,38 @@ pub fn reply_to(ctx: RegionCtx, src: Source, text: Greedy) -> Text ! Text {
 }
 
 // --- mail ----------------------------------------------------------------------------------------
-// Mail lives in one server record, written in the global phase, so it reaches players who are
-// offline and two senders never race.
+// Each player's mail is a record of its own, written in the global phase, so it reaches players who
+// are offline and two senders never race. Mail for everyone is kept once, in `MailAll`.
 
 /// How many letters a mailbox holds.
 const MAILBOX_SIZE: usize = 50
 
-/// The letters in `uuid`'s mailbox.
-fn letters(box: Mailboxes, uuid: String) -> List<String> {
-    if let items = box.boxes.find(uuid) {
-        return items.copy()
+/// `uuid`'s mailbox, with the letters to everyone that it hasn't had yet.
+fn open_mailbox<C: TickCtx>(ctx: C, uuid: String) -> Mailbox ! AbiError {
+    var box = (try read_one<C, Mailbox>(ctx, "Mailbox", uuid)) ?? Mailbox()
+    let everyone = try MailAll.of(ctx)
+    if box.cleared < everyone.cleared {
+        box.letters.clear()
+        box.cleared = everyone.cleared
     }
-    return List<String>()
+    if box.seen < everyone.sent {
+        for c in everyone.letters {
+            if c.number > box.seen and box.letters.len() < MAILBOX_SIZE {
+                box.letters.push(c.text.copy())
+            }
+        }
+        box.seen = everyone.sent
+    }
+    return box
 }
 
-/// Adds a letter to `uuid`'s mailbox, unless it's full.
-fn post(box: mut Mailboxes, uuid: own String, letter: own String) -> bool {
-    var items = letters(box, uuid.copy())
-    if items.len() >= MAILBOX_SIZE {
-        return false
+/// Stores a mailbox, or removes it if a new one would be the same.
+fn close_mailbox(ctx: GlobalCtx, uuid: String, box: Mailbox) ! AbiError {
+    if box.letters.is_empty() and box.seen == 0 and box.cleared == 0 {
+        try drop_one(ctx, "Mailbox", uuid)
+        return
     }
-    items.push(letter)
-    box.boxes.insert(uuid, items)
-    return true
+    try write_one(ctx, "Mailbox", uuid, box)
 }
 
 /// `/mail [read|send|clear|sendall|clearall] [player] [message]`: reads your mail, sends a letter
@@ -3413,9 +3618,8 @@ pub fn mail(ctx: GlobalCtx, src: Source, action: String?, rest: Greedy?) -> Text
         tail.push(words[i].copy())
     }
     let body = tail.join(" ")
-    var box = try Mailboxes.of(ctx)
     if act == "read" {
-        let items = letters(box, mine)
+        let items = (try open_mailbox(ctx, mine)).letters
         if items.is_empty() {
             return Text.parse(loc.text(
                 "<gray>You have no mail.",
@@ -3445,9 +3649,10 @@ pub fn mail(ctx: GlobalCtx, src: Source, action: String?, rest: Greedy?) -> Text
         return Text.parse(out)
     }
     if act == "clear" {
+        var box = try open_mailbox(ctx, mine)
         if target.is_empty() {
-            _ = box.boxes.remove(mine)
-            try box.put(ctx)
+            box.letters.clear()
+            try close_mailbox(ctx, mine, box)
             return good(loc.text(
                 "Mail cleared.",
                 "已清空邮箱。",
@@ -3463,9 +3668,8 @@ pub fn mail(ctx: GlobalCtx, src: Source, action: String?, rest: Greedy?) -> Text
             "Indica el número del mensaje o déjalo en blanco para borrarlos todos.",
             "Informe o número da mensagem ou deixe em branco para apagar todas.",
         ))
-        let all = letters(box, mine.copy())
-        let at = usize.try_from(n - 1) ?? all.len()
-        if at >= all.len() {
+        let at = usize.try_from(n - 1) ?? box.letters.len()
+        if at >= box.letters.len() {
             fail bad(match loc {
                 Lang.En => "You have no letter {n}.",
                 Lang.Zh => "没有编号为 {n} 的邮件。",
@@ -3474,18 +3678,8 @@ pub fn mail(ctx: GlobalCtx, src: Source, action: String?, rest: Greedy?) -> Text
                 Lang.Pt => "Não há mensagem de número {n}.",
             })
         }
-        var items = List<String>()
-        for i in 0..all.len() {
-            if i != at {
-                items.push(all[i].copy())
-            }
-        }
-        if items.is_empty() {
-            _ = box.boxes.remove(mine)
-        } else {
-            box.boxes.insert(mine, items)
-        }
-        try box.put(ctx)
+        _ = box.letters.remove(at)
+        try close_mailbox(ctx, mine, box)
         return good(match loc {
             Lang.En => "Letter {n} deleted.",
             Lang.Zh => "已删除第 {n} 封邮件。",
@@ -3504,8 +3698,7 @@ pub fn mail(ctx: GlobalCtx, src: Source, action: String?, rest: Greedy?) -> Text
                 "Use /mail send <jogador> <mensagem>.",
             ))
         }
-        let mods = try Moderation.of(ctx)
-        if let why = muted(loc, mods, mine.copy(), try now_millis(ctx)) {
+        if let why = muted(loc, try standing_of(ctx, mine), try now_millis(ctx)) {
             fail bad(match loc {
                 Lang.En => "You're muted{why}.",
                 Lang.Zh => "你已被禁言{why}。",
@@ -3516,8 +3709,9 @@ pub fn mail(ctx: GlobalCtx, src: Source, action: String?, rest: Greedy?) -> Text
         }
         let to = try who(loc, ctx, target)
         // A player who ignores the sender never gets it, but the sender isn't told.
-        if not ignores(mods, to.uuid.copy(), mine) {
-            if not post(mut box, to.uuid.copy(), "{name}: {body}") {
+        if not (try standing_of(ctx, to.uuid)).ignoring.contains(mine) {
+            var box = try open_mailbox(ctx, to.uuid)
+            if box.letters.len() >= MAILBOX_SIZE {
                 fail bad(match loc {
                     Lang.En => "{to.name}'s mailbox is full.",
                     Lang.Zh => "{to.name} 的邮箱已满。",
@@ -3526,7 +3720,8 @@ pub fn mail(ctx: GlobalCtx, src: Source, action: String?, rest: Greedy?) -> Text
                     Lang.Pt => "A caixa de entrada de {to.name} está cheia.",
                 })
             }
-            try box.put(ctx)
+            box.letters.push("{name}: {body}")
+            try close_mailbox(ctx, to.uuid, box)
             if to.player != 0 {
                 try notify(ctx, to.player, match language(ctx, to.player) {
                     Lang.En => "<gold>New mail from <white>{name}<gold>. Read it with /mail read.",
@@ -3555,8 +3750,10 @@ pub fn mail(ctx: GlobalCtx, src: Source, action: String?, rest: Greedy?) -> Text
                 "Você não pode apagar as mensagens de todos os jogadores.",
             ))
         }
-        box.boxes = SortedMap<String, List<String>>()
-        try box.put(ctx)
+        var everyone = try MailAll.of(ctx)
+        everyone.letters.clear()
+        everyone.cleared += 1
+        try everyone.put(ctx)
         return good(loc.text(
             "Everyone's mail cleared.",
             "已清空所有人的邮箱。",
@@ -3585,14 +3782,14 @@ pub fn mail(ctx: GlobalCtx, src: Source, action: String?, rest: Greedy?) -> Text
                 "Use /mail sendall <mensagem>.",
             ))
         }
-        let dir = try Directory.of(ctx)
-        var n = 0
-        for (_, e) in dir.players {
-            if post(mut box, e.uuid.copy(), "{name}: {all}") {
-                n += 1
-            }
+        var everyone = try MailAll.of(ctx)
+        everyone.sent += 1
+        everyone.letters.push(Circular { number: everyone.sent, text: "{name}: {all}" })
+        if everyone.letters.len() > MAILBOX_SIZE {
+            _ = everyone.letters.remove(0)
         }
-        try box.put(ctx)
+        try everyone.put(ctx)
+        let n = (try Census.of(ctx)).players
         return good(match loc {
             Lang.En => "Mail sent to {players(loc, n)}.",
             Lang.Zh => "已向 {players(loc, n)} 发送邮件。",
@@ -3621,7 +3818,7 @@ pub fn ignore(ctx: GlobalCtx, src: Source, target: String = "") -> Text ! Text {
     let p = try me(ctx, src)
     let mine = uuid_key(try ctx.player_uuid(p))
     if target.is_empty() {
-        let list = ignore_list(try Moderation.of(ctx), mine)
+        let list = (try standing_of(ctx, mine)).ignoring
         if list.is_empty() {
             return Text.parse(loc.text(
                 "<gray>You're not ignoring anyone.",
@@ -3631,11 +3828,7 @@ pub fn ignore(ctx: GlobalCtx, src: Source, target: String = "") -> Text ! Text {
                 "<gray>Você não está ignorando ninguém.",
             ))
         }
-        let known = try names_by_uuid(ctx)
-        var names = List<String>()
-        for uuid in list {
-            names.push(if let n = known.find(uuid.copy()) { n.copy() } else { String("?") })
-        }
+        let names = try names_by_uuid(ctx, list)
         return Text.parse(match loc {
             Lang.En => "<gold>Ignoring ({list.len()}): <white>{names.join(", ")}",
             Lang.Zh => "<gold>已屏蔽（{list.len()}）：<white>{names.join(", ")}",
@@ -3654,14 +3847,14 @@ pub fn ignore(ctx: GlobalCtx, src: Source, target: String = "") -> Text ! Text {
             "Você não pode ignorar a si mesmo.",
         ))
     }
-    var mods = try Moderation.of(ctx)
-    let (list, now_on) = toggled(ignore_list(mods, mine.copy()), them.uuid.copy())
-    if list.is_empty() {
-        _ = mods.ignores.remove(mine)
-    } else {
-        mods.ignores.insert(mine, list)
-    }
-    try mods.put(ctx)
+    var standing = try standing_of(ctx, mine)
+    let (list, now_on) = toggled(standing.ignoring, them.uuid.copy())
+    standing.ignoring = list
+    try set_standing(ctx, mine, standing)
+    var theirs = try standing_of(ctx, them.uuid)
+    let (by, _) = switched(theirs.ignored_by, mine, if now_on { 1 } else { 0 })
+    theirs.ignored_by = by
+    try set_standing(ctx, them.uuid, theirs)
     let name = "<white>{them.name}<green>"
     return good(match loc {
         Lang.En => if now_on { "You're ignoring {name}." } else { "You're no longer ignoring {name}." },
@@ -3756,21 +3949,16 @@ fn cared_line(loc: Lang, healed: bool, name: String) -> String {
     }
 }
 
-/// A switch for a list of who turned something off: on takes them out, off puts them in.
-fn off_list(state: i32) -> i32 {
-    return if state < 0 { -1 } else { 1 - state }
-}
-
 /// `/msgtoggle [player] [on|off]`: turns private messages to you off, or back on. Another player
 /// takes calcentials.msgtoggle.others.
 @command("msgtoggle", requires: "calcentials.msgtoggle")
 pub fn msgtoggle(ctx: GlobalCtx, src: Source, target: Player?, state: Switch?) -> Text ! Text {
     let p = try subject(ctx, src, target, PermMsgToggleOthers.node())
-    var mods = try Moderation.of(ctx)
-    let (list, off) = switched(mods.no_msg.copy(), uuid_key(try ctx.player_uuid(p)), off_list(state_of(state)))
-    mods.no_msg = list
-    try mods.put(ctx)
-    return try told(ctx, src, p, Setting.Messages, not off)
+    let uuid = uuid_key(try ctx.player_uuid(p))
+    var standing = try standing_of(ctx, uuid)
+    standing.no_msg = not switch_to(not standing.no_msg, state_of(state))
+    try set_standing(ctx, uuid, standing)
+    return try told(ctx, src, p, Setting.Messages, not standing.no_msg)
 }
 
 /// `/socialspy [player] [on|off]`: shows you everyone's private messages, or stops. Another player
@@ -3778,10 +3966,10 @@ pub fn msgtoggle(ctx: GlobalCtx, src: Source, target: Player?, state: Switch?) -
 @command("socialspy", requires: "calcentials.socialspy")
 pub fn socialspy(ctx: GlobalCtx, src: Source, target: Player?, state: Switch?) -> Text ! Text {
     let p = try subject(ctx, src, target, PermSocialSpyOthers.node())
-    var mods = try Moderation.of(ctx)
-    let (list, spying) = switched(mods.spies.copy(), uuid_key(try ctx.player_uuid(p)), state_of(state))
-    mods.spies = list
-    try mods.put(ctx)
+    var spies = try Spies.of(ctx)
+    let (list, spying) = switched(spies.players, uuid_key(try ctx.player_uuid(p)), state_of(state))
+    spies.players = list
+    try spies.put(ctx)
     return try told(ctx, src, p, Setting.Spy, spying)
 }
 
@@ -3806,7 +3994,7 @@ pub fn helpop(ctx: GlobalCtx, src: Source, text: Greedy) -> Text ! Text {
 @command("rules", requires: "calcentials.rules")
 pub fn rules(ctx: GlobalCtx, src: Source) -> Text ! Text {
     let loc = language(ctx, asker_of(src))
-    let cfg = try Config.get(ctx)
+    let cfg = try whole_config(ctx)
     if cfg.rules.is_empty() {
         return Text.parse(loc.text(
             "<gray>No rules are set.",
@@ -3934,7 +4122,7 @@ fn audience<C: TickCtx>(ctx: C, online: List<PlayerInfo>) -> List<Lang> {
 /// `/broadcast <message>`: sends a message to everyone. Markup in it is kept.
 @command("broadcast", requires: "calcentials.broadcast", aliases: "bc,bcast")
 pub fn broadcast(ctx: GlobalCtx, text: Greedy) ! Text {
-    let cfg = try Config.get(ctx)
+    let cfg = try whole_config(ctx)
     if cfg.broadcast_format != Config().broadcast_format {
         try shout(ctx, cfg.broadcast_format.replace("%message%", text.text), String())
         return
@@ -3957,7 +4145,7 @@ pub fn broadcast(ctx: GlobalCtx, text: Greedy) ! Text {
 @command("broadcastworld", requires: "calcentials.broadcastworld", aliases: "bcw")
 pub fn broadcastworld(ctx: GlobalCtx, src: Source, text: Greedy) -> Text ! Text {
     let loc = language(ctx, asker_of(src))
-    let cfg = try Config.get(ctx)
+    let cfg = try whole_config(ctx)
     let words = text.text.trim().split(" ")
     var said = text.text.trim()
     var world: u64 = 0
@@ -4078,7 +4266,7 @@ fn set_afk(ctx: RegionCtx, p: Player, away: bool, note: String) ! AbiError {
 /// host without layers gets it as the player's prefix, and a host that can't show prefixes, or
 /// didn't grant the `virtual` capability, shows nothing.
 fn afk_prefix(ctx: RegionCtx, p: Player, away: bool) ! AbiError {
-    let prefix = (try Config.get(ctx)).afk_prefix
+    let prefix = (try settings(ctx)).afk_prefix
     if prefix.is_empty() {
         return
     }
@@ -4367,7 +4555,7 @@ fn change(ctx: RegionCtx, p: Player, m: Change, name: String) -> (Setting, bool)
         try ctx.player_set_abilities(p, a)
         return (Setting.Flight, allow)
     }
-    let cfg = try Config.get(ctx)
+    let cfg = try whole_config(ctx)
     let n = f64.parse(m.speed.copy()) ?? 1.0
     let flying = m.what == CHANGE_FLY_SPEED or (m.what == CHANGE_SPEED and a.flags & ABILITY_FLYING != 0)
     // Vanilla's speeds are half of EssentialsX's numbers: 0.05 flying and 0.1 walking, up to 0.5.
@@ -4463,7 +4651,7 @@ fn motd_lines(loc: Lang, cfg: Config, name: String) -> String {
 @command("motd", requires: "calcentials.motd")
 pub fn motd(ctx: GlobalCtx, src: Source) -> Text ! Text {
     let loc = language(ctx, asker_of(src))
-    let cfg = try Config.get(ctx)
+    let cfg = try whole_config(ctx)
     let name = if let p = src.player() { try ctx.player_name(p) } else { loc.text("Console", "控制台", "コンソール", "Consola", "Console") }
     return Text.parse(motd_lines(loc, cfg, name))
 }
@@ -4661,7 +4849,7 @@ fn kit_for(ctx: RegionCtx, p: Player, m: KitGive, name: String) -> (String, Stri
             Lang.Pt => "Você liberou o kit {kit_label} de novo para {player}.",
         })
     }
-    let cfg = try Config.get(ctx)
+    let cfg = try whole_config(ctx)
     let contents = try kit_or_fail(loc, cfg, try MadeKits.of(ctx), k.copy())
     let now = try now_millis(ctx)
     let yours = m.by == m.to
@@ -4745,7 +4933,7 @@ fn kit_named(ctx: GlobalCtx, cfg: Config, src: Source, name: String) -> String !
 /// The kits whoever ran a command may use, as a list.
 fn kits_line(ctx: GlobalCtx, src: Source) -> Text ! Text {
     let loc = language(ctx, asker_of(src))
-    let cfg = try Config.get(ctx)
+    let cfg = try whole_config(ctx)
     var names = List<String>()
     for k in kit_names(cfg, try MadeKits.of(ctx)) {
         let usable = if let p = src.player() { not cfg.kit_permissions or (try has_permission(ctx, p, "calcentials.kits.{k}")) } else { true }
@@ -4779,7 +4967,7 @@ pub fn kit(ctx: GlobalCtx, src: Source, name: String = "", target: Player? = non
         try reply(ctx, try kits_line(ctx, src), false)
         return
     }
-    let k = try kit_named(ctx, try Config.get(ctx), src, name)
+    let k = try kit_named(ctx, try whole_config(ctx), src, name)
     let p = try subject(ctx, src, target, PermKitOthers.node())
     try KitGive { to: p.raw, by: asker_of(src), kit: k }.send(ctx, to_player(p), now_only())
 }
@@ -4796,7 +4984,7 @@ pub fn kits(ctx: GlobalCtx, src: Source) -> Text ! Text {
 pub fn kitreset(ctx: GlobalCtx, src: Source, name: String, target: Player?) ! Text {
     let loc = language(ctx, asker_of(src))
     let k = key(name)
-    _ = try kit_or_fail(loc, try Config.get(ctx), try MadeKits.of(ctx), k.copy())
+    _ = try kit_or_fail(loc, try whole_config(ctx), try MadeKits.of(ctx), k.copy())
     let p = try subject(ctx, src, target, PermKitResetOthers.node())
     try KitGive { to: p.raw, by: asker_of(src), kit: k, reset: true }.send(ctx, to_player(p), now_only())
 }
@@ -4806,7 +4994,7 @@ pub fn kitreset(ctx: GlobalCtx, src: Source, name: String, target: Player?) ! Te
 pub fn showkit(ctx: GlobalCtx, src: Source, name: String) -> Text ! Text {
     let loc = language(ctx, asker_of(src))
     let k = key(name)
-    let contents = try kit_or_fail(loc, try Config.get(ctx), try MadeKits.of(ctx), k.copy())
+    let contents = try kit_or_fail(loc, try whole_config(ctx), try MadeKits.of(ctx), k.copy())
     var lines = List<String>()
     for it in contents.lines {
         lines.push("{it.count} × {item_label(it.item.copy())}")
@@ -4867,7 +5055,7 @@ pub fn createkit(ctx: RegionCtx, src: Source, name: String, cooldown: String = "
     let loc = language(ctx, asker_of(src))
     let p = try me(ctx, src)
     let k = key(name)
-    let cfg = try Config.get(ctx)
+    let cfg = try whole_config(ctx)
     if not kit_items(cfg, k.copy()).is_empty() {
         fail bad(match loc {
             Lang.En => "{k} is a kit in config.toml. Pick another name.",
@@ -4951,7 +5139,7 @@ pub fn delkit(ctx: GlobalCtx, src: Source, name: String) -> Text ! Text {
     let k = key(name)
     var made = try MadeKits.of(ctx)
     if made.kits.remove(k.copy()) == none {
-        if not kit_items(try Config.get(ctx), k.copy()).is_empty() {
+        if not kit_items(try whole_config(ctx), k.copy()).is_empty() {
             fail bad(match loc {
                 Lang.En => "The {k} kit is in config.toml. Take its lines out there.",
                 Lang.Zh => "礼包 {k} 在 config.toml 中定义，请在该文件中删除对应的行。",
@@ -5276,10 +5464,9 @@ fn played(e: PlayerEntry, online: bool, now: i64) -> i64 {
 @command("seen", requires: "calcentials.seen")
 pub fn seen(ctx: GlobalCtx, src: Source, name: String) -> Text ! Text {
     let loc = language(ctx, asker_of(src))
-    let dir = try Directory.of(ctx)
     let now = try now_millis(ctx)
     let online = is_online(ctx, name.copy())
-    let e = dir.players.find(key(name)) else {
+    let e = (try seen_player(ctx, name)) else {
         if online {
             return Text.parse(match loc {
                 Lang.En => "<white>{name}<gold> is online now.",
@@ -5331,8 +5518,7 @@ pub fn playtime(ctx: GlobalCtx, src: Source, name: String = "") -> Text ! Text {
     } else {
         name.copy()
     }
-    let dir = try Directory.of(ctx)
-    let e = dir.players.find(key(who_name)) else fail bad(match loc {
+    let e = (try seen_player(ctx, who_name)) else fail bad(match loc {
         Lang.En => "No player called {who_name} has been here.",
         Lang.Zh => "玩家 {who_name} 从未加入过服务器。",
         Lang.Ja => "{who_name} はこのサーバーに参加したことがありません。",
@@ -5354,11 +5540,10 @@ pub fn playtime(ctx: GlobalCtx, src: Source, name: String = "") -> Text ! Text {
 pub fn whois(ctx: GlobalCtx, src: Source, name: String) -> Text ! Text {
     let loc = language(ctx, asker_of(src))
     let them = try who(loc, ctx, name)
-    let cfg = try Config.get(ctx)
+    let cfg = try settings(ctx)
     let now = try now_millis(ctx)
-    let dir = try Directory.of(ctx)
-    let bank = try Bank.of(ctx)
-    let mods = try Moderation.of(ctx)
+    let account = try account_of(ctx, them.uuid)
+    let standing = try standing_of(ctx, them.uuid)
     var lines = List<String>()
     lines.push(match loc {
         Lang.En => "<gold>Whois <white>{them.name}",
@@ -5368,7 +5553,7 @@ pub fn whois(ctx: GlobalCtx, src: Source, name: String) -> Text ! Text {
         Lang.Pt => "<gold>Informações de <white>{them.name}",
     })
     lines.push("<gold>UUID: <white>{them.uuid}")
-    if let e = dir.players.find(key(them.name)) {
+    if let e = try seen_player(ctx, them.name) {
         lines.push(match loc {
             Lang.En => "<gold>First joined: <white>{span(loc, now - e.first)}<gold> ago",
             Lang.Zh => "<gold>首次加入：<white>{span(loc, now - e.first)}<gold>前",
@@ -5415,14 +5600,15 @@ pub fn whois(ctx: GlobalCtx, src: Source, name: String) -> Text ! Text {
             }
         }
     }
+    let have = money(cfg.currency_symbol, balance_of(cfg, account))
     lines.push(match loc {
-        Lang.En => "<gold>Balance: <white>{money(cfg, balance_of(cfg, bank, them.uuid.copy()))}",
-        Lang.Zh => "<gold>余额：<white>{money(cfg, balance_of(cfg, bank, them.uuid.copy()))}",
-        Lang.Ja => "<gold>残高：<white>{money(cfg, balance_of(cfg, bank, them.uuid.copy()))}",
-        Lang.Es => "<gold>Saldo: <white>{money(cfg, balance_of(cfg, bank, them.uuid.copy()))}",
-        Lang.Pt => "<gold>Saldo: <white>{money(cfg, balance_of(cfg, bank, them.uuid.copy()))}",
+        Lang.En => "<gold>Balance: <white>{have}",
+        Lang.Zh => "<gold>余额：<white>{have}",
+        Lang.Ja => "<gold>残高：<white>{have}",
+        Lang.Es => "<gold>Saldo: <white>{have}",
+        Lang.Pt => "<gold>Saldo: <white>{have}",
     })
-    if let why = muted(loc, mods, them.uuid.copy(), now) {
+    if let why = muted(loc, standing, now) {
         lines.push(match loc {
             Lang.En => "<gold>Muted: <white>yes{why}",
             Lang.Zh => "<gold>禁言：<white>是{why}",
@@ -5434,7 +5620,7 @@ pub fn whois(ctx: GlobalCtx, src: Source, name: String) -> Text ! Text {
     // A ban in Calcite's list, or one from /tempban on a host without plugin bans.
     var banned = ban_note(loc, ctx, them.uuid.copy(), now)
     if banned == none {
-        if let until = mods.bans.find(key(them.name.copy())) {
+        if let until = (try Sanctions.of(ctx)).bans.get(key(them.name)) {
             if until > now {
                 let how_long = for_how_long(loc, until, now, "")
                 banned = some(if loc == Lang.Ja or loc == Lang.Zh { "（{how_long}）" } else { " {how_long}" })
@@ -5450,7 +5636,7 @@ pub fn whois(ctx: GlobalCtx, src: Source, name: String) -> Text ! Text {
             Lang.Pt => "<gold>Banido: <white>sim{b}",
         })
     }
-    if let j = mods.jailed.find(them.uuid.copy()) {
+    if let j = standing.jail {
         lines.push(match loc {
             Lang.En => "<gold>Jailed: <white>in {j.jail} {for_how_long(loc, j.until, now, "until unjailed")}{because(j.reason)}",
             Lang.Zh => "<gold>监狱：<white>{j.jail}（{for_how_long(loc, j.until, now, "until unjailed")}）{because(j.reason)}",
@@ -5614,9 +5800,18 @@ pub fn mute(ctx: GlobalCtx, src: Source, target: String, time: String?, reason: 
     let them = try who(loc, ctx, target)
     let now = try now_millis(ctx)
     let (until, why) = time_and_reason(now, time, reason)
-    var mods = try Moderation.of(ctx)
-    mods.mutes.insert(them.uuid.copy(), MuteEntry { until: until, reason: why.copy() })
-    try mods.put(ctx)
+    var standing = try standing_of(ctx, them.uuid)
+    standing.mute = some(MuteEntry { until: until, reason: why.copy() })
+    try set_standing(ctx, them.uuid, standing)
+    // The timer lifts a mute that ends. This one may take the place of one that did.
+    var sanctions = try Sanctions.of(ctx)
+    let timed = sanctions.mutes.remove(them.uuid.copy()) != none
+    if until != 0 {
+        sanctions.mutes.insert(them.uuid.copy(), until)
+    }
+    if timed or until != 0 {
+        try sanctions.put(ctx)
+    }
     let recipient = language(ctx, them.player)
     let how_long = for_how_long(recipient, until, now, "until unmuted")
     try notify(ctx, them.player, match recipient {
@@ -5641,8 +5836,8 @@ pub fn mute(ctx: GlobalCtx, src: Source, target: String, time: String?, reason: 
 pub fn unmute(ctx: GlobalCtx, src: Source, target: String) -> Text ! Text {
     let loc = language(ctx, asker_of(src))
     let them = try who(loc, ctx, target)
-    var mods = try Moderation.of(ctx)
-    if mods.mutes.remove(them.uuid.copy()) == none {
+    var standing = try standing_of(ctx, them.uuid)
+    if standing.mute == none {
         fail bad(match loc {
             Lang.En => "{them.name} isn't muted.",
             Lang.Zh => "{them.name} 没有被禁言。",
@@ -5651,7 +5846,12 @@ pub fn unmute(ctx: GlobalCtx, src: Source, target: String) -> Text ! Text {
             Lang.Pt => "{them.name} não está silenciado.",
         })
     }
-    try mods.put(ctx)
+    standing.mute = none
+    try set_standing(ctx, them.uuid, standing)
+    var sanctions = try Sanctions.of(ctx)
+    if sanctions.mutes.remove(them.uuid.copy()) != none {
+        try sanctions.put(ctx)
+    }
     try notify(ctx, them.player, language(ctx, them.player).text(
         "<green>You can talk again.",
         "<green>你可以再次发言了。",
@@ -5699,9 +5899,9 @@ pub fn tempban(ctx: GlobalCtx, src: Source, target: String, time: String, reason
         }
     } else {
         try ctx.command_run_console("ban {them.name} {why}")
-        var mods = try Moderation.of(ctx)
-        mods.bans.insert(key(them.name), until)
-        try mods.put(ctx)
+        var sanctions = try Sanctions.of(ctx)
+        sanctions.bans.insert(key(them.name), until)
+        try sanctions.put(ctx)
     }
     return good(match loc {
         Lang.En => "Banned <white>{them.name}<green> for {span(loc, ms)}.",
@@ -5797,8 +5997,9 @@ pub fn kickall(ctx: GlobalCtx, src: Source, reason: Greedy?) -> Text ! Text {
 }
 
 // --- jails ---------------------------------------------------------------------------------------
-// Jails are places, kept with the warps. Who is jailed lives in `Moderation`, written in the global
-// phase. A jailed player is sent to their jail when jailed, when they join and when they respawn.
+// Jails are places, kept with the warps. That a player is jailed lives in their `Standing`, and in
+// `Sanctions` for the timer, both written in the global phase. A jailed player is sent to their jail
+// when jailed, when they join and when they respawn.
 // The teleport handler cancels their teleports away, the command handler blocks their commands but
 // `jail_allowed_commands`, and the timer releases them when their time is up. Where they were jailed
 // from is kept in their own record, so they go back there.
@@ -5861,13 +6062,13 @@ pub fn jails(ctx: GlobalCtx, src: Source) -> Text ! Text {
             "<gray>Ainda não há prisões. Crie uma com /setjail.",
         ))
     }
-    let mods = try Moderation.of(ctx)
+    let jailed = (try Sanctions.of(ctx)).jailed.len()
     return Text.parse(match loc {
-        Lang.En => "<gold>Jails ({server.jails.len()}): <white>{names_of(server.jails)}<gold>. Jailed: <white>{mods.jailed.len()}",
-        Lang.Zh => "<gold>监狱（{server.jails.len()}）：<white>{names_of(server.jails)}<gold>。关押人数：<white>{mods.jailed.len()}",
-        Lang.Ja => "<gold>牢屋（{server.jails.len()}）：<white>{names_of(server.jails)}<gold>　収監中：<white>{mods.jailed.len()}人",
-        Lang.Es => "<gold>Cárceles ({server.jails.len()}): <white>{names_of(server.jails)}<gold>. Jugadores encarcelados: <white>{mods.jailed.len()}",
-        Lang.Pt => "<gold>Prisões ({server.jails.len()}): <white>{names_of(server.jails)}<gold>. Jogadores presos: <white>{mods.jailed.len()}",
+        Lang.En => "<gold>Jails ({server.jails.len()}): <white>{names_of(server.jails)}<gold>. Jailed: <white>{jailed}",
+        Lang.Zh => "<gold>监狱（{server.jails.len()}）：<white>{names_of(server.jails)}<gold>。关押人数：<white>{jailed}",
+        Lang.Ja => "<gold>牢屋（{server.jails.len()}）：<white>{names_of(server.jails)}<gold>　収監中：<white>{jailed}人",
+        Lang.Es => "<gold>Cárceles ({server.jails.len()}): <white>{names_of(server.jails)}<gold>. Jugadores encarcelados: <white>{jailed}",
+        Lang.Pt => "<gold>Prisões ({server.jails.len()}): <white>{names_of(server.jails)}<gold>. Jogadores presos: <white>{jailed}",
     })
 }
 
@@ -5963,9 +6164,12 @@ pub fn jail(ctx: GlobalCtx, src: Source, target: String, name: String, time: Str
     })
     let now = try now_millis(ctx)
     let (until, why) = time_and_reason(now, time, reason)
-    var mods = try Moderation.of(ctx)
-    mods.jailed.insert(them.uuid.copy(), JailEntry { jail: k.copy(), cell: cell.copy(), until: until, reason: why.copy() })
-    try mods.put(ctx)
+    var standing = try standing_of(ctx, them.uuid)
+    standing.jail = some(JailEntry { jail: k.copy(), cell: cell.copy(), until: until, reason: why.copy() })
+    try set_standing(ctx, them.uuid, standing)
+    var sanctions = try Sanctions.of(ctx)
+    sanctions.jailed.insert(them.uuid.copy(), until)
+    try sanctions.put(ctx)
     if them.player != 0 {
         let recipient = language(ctx, them.player)
         let how_long = for_how_long(recipient, until, now, "until unjailed")
@@ -5993,8 +6197,8 @@ pub fn jail(ctx: GlobalCtx, src: Source, target: String, name: String, time: Str
 pub fn unjail(ctx: GlobalCtx, src: Source, target: String) -> Text ! Text {
     let loc = language(ctx, asker_of(src))
     let them = try who(loc, ctx, target)
-    var mods = try Moderation.of(ctx)
-    if not mods.jailed.contains(them.uuid) {
+    var standing = try standing_of(ctx, them.uuid)
+    if standing.jail == none {
         fail bad(match loc {
             Lang.En => "{them.name} isn't jailed.",
             Lang.Zh => "{them.name} 不在监狱里。",
@@ -6003,8 +6207,11 @@ pub fn unjail(ctx: GlobalCtx, src: Source, target: String) -> Text ! Text {
             Lang.Pt => "{them.name} não está na prisão.",
         })
     }
-    _ = mods.jailed.remove(them.uuid.copy())
-    try mods.put(ctx)
+    standing.jail = none
+    try set_standing(ctx, them.uuid, standing)
+    var sanctions = try Sanctions.of(ctx)
+    _ = sanctions.jailed.remove(them.uuid.copy())
+    try sanctions.put(ctx)
     if them.player != 0 {
         try JailFree { to: them.player }.send(ctx, to_player(Player { raw: them.player }), now_only())
     }
@@ -6037,15 +6244,15 @@ fn heads_to(ctx: RegionCtx, e: Event, cell: Place) -> bool {
 }
 
 // --- economy -------------------------------------------------------------------------------------
-// Balances are whole cents in one server record, written in the global phase.
+// Balances are whole cents, a record for each account, written in the global phase.
 
 /// An amount of money for people, such as `$12.50`.
-fn money(cfg: Config, cents: i64) -> String {
+fn money(symbol: String, cents: i64) -> String {
     let sign = if cents < 0 { "-" } else { "" }
     let a = if cents < 0 { -cents } else { cents }
     let frac = a % 100
     let pad = if frac < 10 { "0" } else { "" }
-    return "{sign}{cfg.currency_symbol}{a / 100}.{pad}{frac}"
+    return "{sign}{symbol}{a / 100}.{pad}{frac}"
 }
 
 /// An amount typed by a player, such as `12`, `12.5` or `12.50`, in cents.
@@ -6083,17 +6290,130 @@ fn cents_of(cfg: Config) -> i64 {
     return i64.saturate((b * 100.0 + 0.5).floor())
 }
 
+fn account_of<C: TickCtx>(ctx: C, uuid: String) -> Account ! AbiError {
+    return (try read_one<C, Account>(ctx, "Account", uuid)) ?? Account()
+}
+
 /// A player's balance: their account, or the starting balance if they have none yet.
-fn balance_of(cfg: Config, bank: Bank, uuid: String) -> i64 {
-    return bank.accounts.get(uuid) ?? cents_of(cfg)
+fn balance_of(cfg: QuickSettings, account: Account) -> i64 {
+    return if account.cents < 0 { cfg.starting_cents } else { account.cents }
+}
+
+/// Gives accounts, by UUID, a new balance, each with the account as it was, and keeps `Ranks` right.
+/// Every change to a balance goes through here.
+fn set_balances(ctx: GlobalCtx, changes: List<(String, Account, i64)>) ! AbiError {
+    var ranks = try Ranks.of(ctx)
+    var changed = false
+    var list = AccountList()
+    var list_at: i64 = -1
+    for (uuid, account, cents) in changes {
+        try write_one(ctx, "Account", uuid, Account { cents: cents, imported: account.imported })
+        if account.cents < 0 {
+            let at = ranks.accounts / ACCOUNT_LIST
+            if at != list_at {
+                if list_at >= 0 {
+                    try write_one(ctx, "AccountList", "{list_at}", list)
+                }
+                list = (try read_one<GlobalCtx, AccountList>(ctx, "AccountList", "{at}")) ?? AccountList()
+                list_at = at
+            }
+            list.uuids.push(uuid.copy())
+            ranks.accounts += 1
+            changed = true
+        }
+        if ranks.place(uuid, cents) {
+            changed = true
+        }
+    }
+    if list_at >= 0 {
+        try write_one(ctx, "AccountList", "{list_at}", list)
+    }
+    if ranks.search_if_short() {
+        changed = true
+    }
+    if changed {
+        try ranks.put(ctx)
+    }
+}
+
+impl Ranks {
+    /// Starts finding the richest again if so many of them lost their money that someone outside
+    /// `top` may belong among the ones shown. Whether it did.
+    fn search_if_short(mut self) -> bool {
+        if self.next >= 0 or self.top.len() >= RANKS_SHOWN or i64.wrap(self.top.len()) >= self.accounts {
+            return false
+        }
+        self.next = 0
+        self.floor = none
+        return true
+    }
+
+    /// Puts an account where its balance belongs in `top`, or outside it. Whether anything changed.
+    fn place(mut self, uuid: String, cents: i64) -> bool {
+        var was: usize? = none
+        for i in 0..self.top.len() {
+            if self.top[i].uuid == uuid {
+                if self.top[i].cents == cents {
+                    return false
+                }
+                was = some(i)
+                break
+            }
+        }
+        if let i = was {
+            _ = self.top.remove(i)
+        }
+        let r = Rank { uuid: uuid.copy(), cents: cents }
+        if let f = self.floor {
+            if not r.before(f) {
+                return was != none
+            }
+        }
+        var at = self.top.len()
+        for i in 0..self.top.len() {
+            if r.before(self.top[i]) {
+                at = i
+                break
+            }
+        }
+        self.top.insert(at, r)
+        if self.top.len() > RANKS {
+            self.floor = some(self.top.remove(self.top.len() - 1))
+        }
+        return true
+    }
+}
+
+/// Reads up to `RANK_SEARCH` more accounts while the richest are found again. Balances that change
+/// meanwhile are placed as always, so it doesn't matter which are read before or after.
+fn search_ranks(ctx: GlobalCtx, ranks: mut Ranks) ! AbiError {
+    if ranks.next < 0 {
+        return
+    }
+    let end = if ranks.accounts - ranks.next > RANK_SEARCH { ranks.next + RANK_SEARCH } else { ranks.accounts }
+    while ranks.next < end {
+        let list = (try read_one<GlobalCtx, AccountList>(ctx, "AccountList", "{ranks.next / ACCOUNT_LIST}")) ?? AccountList()
+        let first = usize.wrap(ranks.next % ACCOUNT_LIST)
+        for i in first..list.uuids.len() {
+            let cents = (try account_of(ctx, list.uuids[i])).cents
+            if cents >= 0 {
+                _ = ranks.place(list.uuids[i], cents)
+            }
+        }
+        ranks.next = (ranks.next / ACCOUNT_LIST + 1) * ACCOUNT_LIST
+    }
+    if ranks.next >= ranks.accounts {
+        ranks.next = -1
+        _ = ranks.search_if_short()
+    }
+    try ranks.put(ctx)
 }
 
 /// `/balance [player]`: your balance, or another player's.
 @command("balance", requires: "calcentials.balance", aliases: "bal,money")
 pub fn balance(ctx: GlobalCtx, src: Source, name: String = "") -> Text ! Text {
     let loc = language(ctx, asker_of(src))
-    let cfg = try Config.get(ctx)
-    let bank = try Bank.of(ctx)
+    let cfg = try settings(ctx)
     if name.is_empty() {
         let p = src.player() else fail bad(loc.text(
             "Name a player when you run this from the console.",
@@ -6102,12 +6422,13 @@ pub fn balance(ctx: GlobalCtx, src: Source, name: String = "") -> Text ! Text {
             "Indica un jugador al usar la consola.",
             "Informe o nome do jogador ao usar o console.",
         ))
+        let have = money(cfg.currency_symbol, balance_of(cfg, try account_of(ctx, uuid_key(try ctx.player_uuid(p)))))
         return Text.parse(match loc {
-            Lang.En => "<gold>Balance: <white>{money(cfg, balance_of(cfg, bank, uuid_key(try ctx.player_uuid(p))))}",
-            Lang.Zh => "<gold>余额：<white>{money(cfg, balance_of(cfg, bank, uuid_key(try ctx.player_uuid(p))))}",
-            Lang.Ja => "<gold>残高：<white>{money(cfg, balance_of(cfg, bank, uuid_key(try ctx.player_uuid(p))))}",
-            Lang.Es => "<gold>Saldo: <white>{money(cfg, balance_of(cfg, bank, uuid_key(try ctx.player_uuid(p))))}",
-            Lang.Pt => "<gold>Saldo: <white>{money(cfg, balance_of(cfg, bank, uuid_key(try ctx.player_uuid(p))))}",
+            Lang.En => "<gold>Balance: <white>{have}",
+            Lang.Zh => "<gold>余额：<white>{have}",
+            Lang.Ja => "<gold>残高：<white>{have}",
+            Lang.Es => "<gold>Saldo: <white>{have}",
+            Lang.Pt => "<gold>Saldo: <white>{have}",
         })
     }
     if let p = src.player() {
@@ -6122,12 +6443,13 @@ pub fn balance(ctx: GlobalCtx, src: Source, name: String = "") -> Text ! Text {
         }
     }
     let them = try who(loc, ctx, name)
+    let have = money(cfg.currency_symbol, balance_of(cfg, try account_of(ctx, them.uuid)))
     return Text.parse(match loc {
-        Lang.En => "<white>{them.name}<gold>'s balance: <white>{money(cfg, balance_of(cfg, bank, them.uuid.copy()))}",
-        Lang.Zh => "<white>{them.name}<gold> 的余额：<white>{money(cfg, balance_of(cfg, bank, them.uuid.copy()))}",
-        Lang.Ja => "<white>{them.name}<gold> の残高：<white>{money(cfg, balance_of(cfg, bank, them.uuid.copy()))}",
-        Lang.Es => "<gold>Saldo de <white>{them.name}<gold>: <white>{money(cfg, balance_of(cfg, bank, them.uuid.copy()))}",
-        Lang.Pt => "<gold>Saldo de <white>{them.name}<gold>: <white>{money(cfg, balance_of(cfg, bank, them.uuid.copy()))}",
+        Lang.En => "<white>{them.name}<gold>'s balance: <white>{have}",
+        Lang.Zh => "<white>{them.name}<gold> 的余额：<white>{have}",
+        Lang.Ja => "<white>{them.name}<gold> の残高：<white>{have}",
+        Lang.Es => "<gold>Saldo de <white>{them.name}<gold>: <white>{have}",
+        Lang.Pt => "<gold>Saldo de <white>{them.name}<gold>: <white>{have}",
     })
 }
 
@@ -6136,7 +6458,7 @@ pub fn balance(ctx: GlobalCtx, src: Source, name: String = "") -> Text ! Text {
 pub fn pay(ctx: GlobalCtx, src: Source, target: String, amount: String) -> Text ! Text {
     let loc = language(ctx, asker_of(src))
     let p = try me(ctx, src)
-    let cfg = try Config.get(ctx)
+    let cfg = try settings(ctx)
     let cents = parse_money(amount.copy()) ?? 0
     if cents <= 0 {
         fail bad(loc.text(
@@ -6158,8 +6480,7 @@ pub fn pay(ctx: GlobalCtx, src: Source, target: String, amount: String) -> Text 
             "Você não pode enviar dinheiro para si mesmo.",
         ))
     }
-    let mods = try Moderation.of(ctx)
-    if mods.no_pay.contains(them.uuid) {
+    if (try standing_of(ctx, them.uuid)).no_pay {
         fail bad(match loc {
             Lang.En => "{them.name} isn't taking payments.",
             Lang.Zh => "{them.name} 不接受转账。",
@@ -6168,35 +6489,33 @@ pub fn pay(ctx: GlobalCtx, src: Source, target: String, amount: String) -> Text 
             Lang.Pt => "{them.name} não está aceitando pagamentos.",
         })
     }
-    var bank = try Bank.of(ctx)
-    let have = balance_of(cfg, bank, mine.copy())
+    let from = try account_of(ctx, mine)
+    let have = balance_of(cfg, from)
     if have < cents {
         fail bad(match loc {
-            Lang.En => "You only have {money(cfg, have)}.",
-            Lang.Zh => "你的余额只有 {money(cfg, have)}。",
-            Lang.Ja => "残高は{money(cfg, have)}しかありません。",
-            Lang.Es => "Solo tienes {money(cfg, have)}.",
-            Lang.Pt => "Você só tem {money(cfg, have)}.",
+            Lang.En => "You only have {money(cfg.currency_symbol, have)}.",
+            Lang.Zh => "你的余额只有 {money(cfg.currency_symbol, have)}。",
+            Lang.Ja => "残高は{money(cfg.currency_symbol, have)}しかありません。",
+            Lang.Es => "Solo tienes {money(cfg.currency_symbol, have)}.",
+            Lang.Pt => "Você só tem {money(cfg.currency_symbol, have)}.",
         })
     }
-    let theirs = balance_of(cfg, bank, them.uuid.copy())
-    bank.accounts.insert(mine, have - cents)
-    bank.accounts.insert(them.uuid.copy(), theirs + cents)
-    try bank.put(ctx)
+    let to = try account_of(ctx, them.uuid)
+    try set_balances(ctx, [(mine, from, have - cents), (them.uuid.copy(), to, balance_of(cfg, to) + cents)])
     let name = try ctx.player_name(p)
     try notify(ctx, them.player, match language(ctx, them.player) {
-        Lang.En => "<green>{name} paid you <white>{money(cfg, cents)}<green>.",
-        Lang.Zh => "<green>{name} 向你转了 <white>{money(cfg, cents)}<green>。",
-        Lang.Ja => "<green>{name} から <white>{money(cfg, cents)}<green> を受け取りました。",
-        Lang.Es => "<green>{name} te ha pagado <white>{money(cfg, cents)}<green>.",
-        Lang.Pt => "<green>{name} pagou <white>{money(cfg, cents)}<green> a você.",
+        Lang.En => "<green>{name} paid you <white>{money(cfg.currency_symbol, cents)}<green>.",
+        Lang.Zh => "<green>{name} 向你转了 <white>{money(cfg.currency_symbol, cents)}<green>。",
+        Lang.Ja => "<green>{name} から <white>{money(cfg.currency_symbol, cents)}<green> を受け取りました。",
+        Lang.Es => "<green>{name} te ha pagado <white>{money(cfg.currency_symbol, cents)}<green>.",
+        Lang.Pt => "<green>{name} pagou <white>{money(cfg.currency_symbol, cents)}<green> a você.",
     })
     return good(match loc {
-        Lang.En => "Paid <white>{them.name} {money(cfg, cents)}<green>.",
-        Lang.Zh => "已向 <white>{them.name}<green> 转账 <white>{money(cfg, cents)}<green>。",
-        Lang.Ja => "<white>{them.name}<green> に <white>{money(cfg, cents)}<green> を送りました。",
-        Lang.Es => "Has pagado <white>{money(cfg, cents)}<green> a <white>{them.name}<green>.",
-        Lang.Pt => "Você pagou <white>{money(cfg, cents)}<green> a <white>{them.name}<green>.",
+        Lang.En => "Paid <white>{them.name} {money(cfg.currency_symbol, cents)}<green>.",
+        Lang.Zh => "已向 <white>{them.name}<green> 转账 <white>{money(cfg.currency_symbol, cents)}<green>。",
+        Lang.Ja => "<white>{them.name}<green> に <white>{money(cfg.currency_symbol, cents)}<green> を送りました。",
+        Lang.Es => "Has pagado <white>{money(cfg.currency_symbol, cents)}<green> a <white>{them.name}<green>.",
+        Lang.Pt => "Você pagou <white>{money(cfg.currency_symbol, cents)}<green> a <white>{them.name}<green>.",
     })
 }
 
@@ -6205,20 +6524,21 @@ pub fn pay(ctx: GlobalCtx, src: Source, target: String, amount: String) -> Text 
 @command("paytoggle", requires: "calcentials.pay")
 pub fn paytoggle(ctx: GlobalCtx, src: Source, target: Player?, state: Switch?) -> Text ! Text {
     let p = try subject(ctx, src, target, PermPaytoggleOthers.node())
-    var mods = try Moderation.of(ctx)
-    let (list, off) = switched(mods.no_pay.copy(), uuid_key(try ctx.player_uuid(p)), off_list(state_of(state)))
-    mods.no_pay = list
-    try mods.put(ctx)
-    return try told(ctx, src, p, Setting.Payments, not off)
+    let uuid = uuid_key(try ctx.player_uuid(p))
+    var standing = try standing_of(ctx, uuid)
+    standing.no_pay = not switch_to(not standing.no_pay, state_of(state))
+    try set_standing(ctx, uuid, standing)
+    return try told(ctx, src, p, Setting.Payments, not standing.no_pay)
 }
 
 /// `/baltop`: the ten richest players.
 @command("baltop", requires: "calcentials.baltop", aliases: "balancetop")
 pub fn baltop(ctx: GlobalCtx, src: Source) -> Text ! Text {
     let loc = language(ctx, asker_of(src))
-    let cfg = try Config.get(ctx)
-    let bank = try Bank.of(ctx)
-    if bank.accounts.is_empty() {
+    let cfg = try settings(ctx)
+    var ranks = try Ranks.of(ctx)
+    try search_ranks(ctx, mut ranks)
+    if ranks.accounts == 0 {
         return Text.parse(loc.text(
             "<gray>No one has any money yet.",
             "<gray>还没有玩家拥有余额。",
@@ -6227,12 +6547,14 @@ pub fn baltop(ctx: GlobalCtx, src: Source) -> Text ! Text {
             "<gray>Ninguém tem dinheiro ainda.",
         ))
     }
-    let names = try names_by_uuid(ctx)
-    var rows = List<(i64, String)>()
-    for (uuid, cents) in bank.accounts {
-        rows.push((cents, if let n = names.find(uuid.copy()) { n.copy() } else { String("?") }))
+    if ranks.top.len() > RANKS_SHOWN {
+        ranks.top.truncate(RANKS_SHOWN)
     }
-    rows.sort_by(|a, b| b.0.cmp(a.0))
+    var uuids = List<String>()
+    for r in ranks.top {
+        uuids.push(r.uuid.copy())
+    }
+    let names = try names_by_uuid(ctx, uuids)
     var lines = List<String>()
     lines.push(loc.text(
         "<gold>Richest players:",
@@ -6241,11 +6563,8 @@ pub fn baltop(ctx: GlobalCtx, src: Source) -> Text ! Text {
         "<gold>Jugadores más ricos:",
         "<gold>Jogadores mais ricos:",
     ))
-    for i in 0..rows.len() {
-        if i >= 10 {
-            break
-        }
-        lines.push("<gold>{i + 1}. <white>{rows[i].1} <gray>{money(cfg, rows[i].0)}")
+    for i in 0..names.len() {
+        lines.push("<gold>{i + 1}. <white>{names[i]} <gray>{money(cfg.currency_symbol, ranks.top[i].cents)}")
     }
     return Text.parse(lines.join("\n"))
 }
@@ -6254,7 +6573,7 @@ pub fn baltop(ctx: GlobalCtx, src: Source) -> Text ! Text {
 @command("eco", requires: "calcentials.eco")
 pub fn eco(ctx: GlobalCtx, src: Source, action: String, target: String, amount: String = "0") -> Text ! Text {
     let loc = language(ctx, asker_of(src))
-    let cfg = try Config.get(ctx)
+    let cfg = try settings(ctx)
     let them = try who(loc, ctx, target)
     let cents = parse_money(amount.copy()) else fail bad(loc.text(
         "Give an amount such as 10 or 2.50.",
@@ -6263,8 +6582,8 @@ pub fn eco(ctx: GlobalCtx, src: Source, action: String, target: String, amount: 
         "Indica una cantidad, como 10 o 2.50.",
         "Informe um valor, como 10 ou 2.50.",
     ))
-    var bank = try Bank.of(ctx)
-    let now_has = balance_of(cfg, bank, them.uuid.copy())
+    let account = try account_of(ctx, them.uuid)
+    let now_has = balance_of(cfg, account)
     let act = key(action)
     let next = if act == "give" {
         now_has + cents
@@ -6273,7 +6592,7 @@ pub fn eco(ctx: GlobalCtx, src: Source, action: String, target: String, amount: 
     } else if act == "set" {
         cents
     } else if act == "reset" {
-        cents_of(cfg)
+        cfg.starting_cents
     } else {
         fail bad(loc.text(
             "Use /eco give, take, set or reset.",
@@ -6283,14 +6602,13 @@ pub fn eco(ctx: GlobalCtx, src: Source, action: String, target: String, amount: 
             "Use /eco give, take, set ou reset.",
         ))
     }
-    bank.accounts.insert(them.uuid.copy(), next)
-    try bank.put(ctx)
+    try set_balances(ctx, [(them.uuid.copy(), account, next)])
     return good(match loc {
-        Lang.En => "<white>{them.name}<green>'s balance is now <white>{money(cfg, next)}<green>.",
-        Lang.Zh => "<white>{them.name}<green> 的余额现为 <white>{money(cfg, next)}<green>。",
-        Lang.Ja => "<white>{them.name}<green> の残高は <white>{money(cfg, next)}<green> になりました。",
-        Lang.Es => "El saldo de <white>{them.name}<green> ahora es de <white>{money(cfg, next)}<green>.",
-        Lang.Pt => "O saldo de <white>{them.name}<green> agora é <white>{money(cfg, next)}<green>.",
+        Lang.En => "<white>{them.name}<green>'s balance is now <white>{money(cfg.currency_symbol, next)}<green>.",
+        Lang.Zh => "<white>{them.name}<green> 的余额现为 <white>{money(cfg.currency_symbol, next)}<green>。",
+        Lang.Ja => "<white>{them.name}<green> の残高は <white>{money(cfg.currency_symbol, next)}<green> になりました。",
+        Lang.Es => "El saldo de <white>{them.name}<green> ahora es de <white>{money(cfg.currency_symbol, next)}<green>.",
+        Lang.Pt => "O saldo de <white>{them.name}<green> agora é <white>{money(cfg.currency_symbol, next)}<green>.",
     })
 }
 
@@ -6424,12 +6742,12 @@ fn economy_answer<C: TickCtx>(ctx: C, global: bool, request: List<u8>) -> Tag ! 
         ok(v) => key(v ?? String()),
         err(_) => String(),
     }
-    let cfg = try Config.get(ctx)
+    let cfg = try settings(ctx)
     if op == "format" {
         let cents = eco_amount(m) else return eco_error("bad_amount")
         var out = LinkedMap<String, Tag>()
         out.insert(String("ok"), Tag.Byte(1))
-        out.insert(String("text"), Tag.String(money(cfg, cents)))
+        out.insert(String("text"), Tag.String(money(cfg.currency_symbol, cents)))
         out.insert(String("symbol"), Tag.String(cfg.currency_symbol.copy()))
         return Tag.Compound(out)
     }
@@ -6437,8 +6755,8 @@ fn economy_answer<C: TickCtx>(ctx: C, global: bool, request: List<u8>) -> Tag ! 
         return eco_error("unknown_op")
     }
     let account = eco_account(m, "player") else return eco_error("bad_player")
-    var bank = try Bank.of(ctx)
-    let have = balance_of(cfg, bank, account.copy())
+    let from = try account_of(ctx, account)
+    let have = balance_of(cfg, from)
     if op == "balance" {
         return eco_ok(have, LinkedMap<String, Tag>())
     }
@@ -6451,33 +6769,31 @@ fn economy_answer<C: TickCtx>(ctx: C, global: bool, request: List<u8>) -> Tag ! 
     if not global {
         return eco_error("global_only")
     }
+    let bank = GlobalCtx { token: ctx.tick_token() }
     if op == "deposit" {
         if have + cents > MAX_CENTS {
             return eco_error("too_much")
         }
-        bank.accounts.insert(account, have + cents)
-        try bank.put(ctx)
+        try set_balances(bank, [(account, from, have + cents)])
         return eco_ok(have + cents, LinkedMap<String, Tag>())
     }
     if have < cents {
         return eco_error("insufficient_funds")
     }
     if op == "withdraw" {
-        bank.accounts.insert(account, have - cents)
-        try bank.put(ctx)
+        try set_balances(bank, [(account, from, have - cents)])
         return eco_ok(have - cents, LinkedMap<String, Tag>())
     }
     let to = eco_account(m, "to") else return eco_error("bad_player")
     if to == account {
         return eco_ok(have, LinkedMap<String, Tag>())
     }
-    let theirs = balance_of(cfg, bank, to.copy())
+    let receiver = try account_of(ctx, to)
+    let theirs = balance_of(cfg, receiver)
     if theirs + cents > MAX_CENTS {
         return eco_error("too_much")
     }
-    bank.accounts.insert(account, have - cents)
-    bank.accounts.insert(to, theirs + cents)
-    try bank.put(ctx)
+    try set_balances(bank, [(account, from, have - cents), (to, receiver, theirs + cents)])
     return eco_ok(have - cents, LinkedMap<String, Tag>())
 }
 
@@ -6605,11 +6921,9 @@ pub struct Sale {
 }
 
 fn on_sale(ctx: GlobalCtx, m: Sale) ! AbiError {
-    let cfg = try Config.get(ctx)
-    var bank = try Bank.of(ctx)
-    let have = balance_of(cfg, bank, m.uuid.copy())
-    bank.accounts.insert(m.uuid.copy(), have + m.cents)
-    try bank.put(ctx)
+    let account = try account_of(ctx, m.uuid)
+    let have = balance_of(try settings(ctx), account)
+    try set_balances(ctx, [(m.uuid.copy(), account, have + m.cents)])
 }
 
 /// `/worth [hand|all|item]`: what an item sells for. Without one, what the item in your hand sells
@@ -6618,7 +6932,7 @@ fn on_sale(ctx: GlobalCtx, m: Sale) ! AbiError {
 @command("worth", requires: "calcentials.worth")
 pub fn worth(ctx: RegionCtx, src: Source, item: String = "") -> Text ! Text {
     let loc = language(ctx, asker_of(src))
-    let cfg = try Config.get(ctx)
+    let cfg = try whole_config(ctx)
     let prices = try Prices.of(ctx)
     let w = key(item.trim())
     if w.is_empty() or w == "hand" {
@@ -6657,11 +6971,11 @@ fn worth_line(loc: Lang, cfg: Config, prices: Prices, id: String) -> Text {
         })
     }
     return Text.parse(match loc {
-        Lang.En => "<white>{item_label(id)}<gold> is worth <white>{money(cfg, each)}<gold> each.",
-        Lang.Zh => "<white>{item_label(id)}<gold> 的单价为 <white>{money(cfg, each)}<gold>。",
-        Lang.Ja => "<white>{item_label(id)}<gold> は1個 <white>{money(cfg, each)}<gold> で売れます。",
-        Lang.Es => "<gold>Precio por unidad de <white>{item_label(id)}<gold>: <white>{money(cfg, each)}",
-        Lang.Pt => "<gold>Preço por unidade de <white>{item_label(id)}<gold>: <white>{money(cfg, each)}",
+        Lang.En => "<white>{item_label(id)}<gold> is worth <white>{money(cfg.currency_symbol, each)}<gold> each.",
+        Lang.Zh => "<white>{item_label(id)}<gold> 的单价为 <white>{money(cfg.currency_symbol, each)}<gold>。",
+        Lang.Ja => "<white>{item_label(id)}<gold> は1個 <white>{money(cfg.currency_symbol, each)}<gold> で売れます。",
+        Lang.Es => "<gold>Precio por unidad de <white>{item_label(id)}<gold>: <white>{money(cfg.currency_symbol, each)}",
+        Lang.Pt => "<gold>Preço por unidade de <white>{item_label(id)}<gold>: <white>{money(cfg.currency_symbol, each)}",
     })
 }
 
@@ -6690,11 +7004,11 @@ fn inventory_worth(ctx: RegionCtx, loc: Lang, cfg: Config, prices: Prices, p: Pl
         parts.push("{n} {item_label(id.copy())}")
     }
     return Text.parse(match loc {
-        Lang.En => "<gold>Your inventory sells for <white>{money(cfg, total)}<gold>: <white>{parts.join(", ")}",
-        Lang.Zh => "<gold>背包中的物品共可卖 <white>{money(cfg, total)}<gold>：<white>{parts.join(", ")}",
-        Lang.Ja => "<gold>インベントリの売却額は合計 <white>{money(cfg, total)}<gold> です：<white>{parts.join(", ")}",
-        Lang.Es => "<gold>Puedes vender el contenido de tu inventario por <white>{money(cfg, total)}<gold>: <white>{parts.join(", ")}",
-        Lang.Pt => "<gold>Você pode vender os itens do inventário por <white>{money(cfg, total)}<gold>: <white>{parts.join(", ")}",
+        Lang.En => "<gold>Your inventory sells for <white>{money(cfg.currency_symbol, total)}<gold>: <white>{parts.join(", ")}",
+        Lang.Zh => "<gold>背包中的物品共可卖 <white>{money(cfg.currency_symbol, total)}<gold>：<white>{parts.join(", ")}",
+        Lang.Ja => "<gold>インベントリの売却額は合計 <white>{money(cfg.currency_symbol, total)}<gold> です：<white>{parts.join(", ")}",
+        Lang.Es => "<gold>Puedes vender el contenido de tu inventario por <white>{money(cfg.currency_symbol, total)}<gold>: <white>{parts.join(", ")}",
+        Lang.Pt => "<gold>Você pode vender os itens do inventário por <white>{money(cfg.currency_symbol, total)}<gold>: <white>{parts.join(", ")}",
     })
 }
 
@@ -6707,7 +7021,7 @@ pub fn sell(ctx: RegionCtx, src: Source, what: String, amount: i32 = 0) -> Text 
     let p = try me(ctx, src)
     let w = key(what)
     let all = w == "all"
-    let cfg = try Config.get(ctx)
+    let cfg = try whole_config(ctx)
     let prices = try Prices.of(ctx)
     let inv = try ctx.player_inventory(p)
     var stacks = List<Stack>()
@@ -6792,11 +7106,11 @@ pub fn sell(ctx: RegionCtx, src: Source, what: String, amount: i32 = 0) -> Text 
         }
     } else { "{sold} {item_label(wanted)}" }
     return good(match loc {
-        Lang.En => "Sold <white>{what_sold}<green> for <white>{money(cfg, cents)}<green>.",
-        Lang.Zh => "已出售 <white>{what_sold}<green>，获得 <white>{money(cfg, cents)}<green>。",
-        Lang.Ja => "<white>{what_sold}<green> を <white>{money(cfg, cents)}<green> で売りました。",
-        Lang.Es => "Has vendido <white>{what_sold}<green> por <white>{money(cfg, cents)}<green>.",
-        Lang.Pt => "Você vendeu <white>{what_sold}<green> por <white>{money(cfg, cents)}<green>.",
+        Lang.En => "Sold <white>{what_sold}<green> for <white>{money(cfg.currency_symbol, cents)}<green>.",
+        Lang.Zh => "已出售 <white>{what_sold}<green>，获得 <white>{money(cfg.currency_symbol, cents)}<green>。",
+        Lang.Ja => "<white>{what_sold}<green> を <white>{money(cfg.currency_symbol, cents)}<green> で売りました。",
+        Lang.Es => "Has vendido <white>{what_sold}<green> por <white>{money(cfg.currency_symbol, cents)}<green>.",
+        Lang.Pt => "Você vendeu <white>{what_sold}<green> por <white>{money(cfg.currency_symbol, cents)}<green>.",
     })
 }
 
@@ -6805,7 +7119,7 @@ pub fn sell(ctx: RegionCtx, src: Source, what: String, amount: i32 = 0) -> Text 
 @command("setworth", requires: "calcentials.setworth")
 pub fn setworth(ctx: GlobalCtx, src: Source, item: String, price: String) -> Text ! Text {
     let loc = language(ctx, asker_of(src))
-    let cfg = try Config.get(ctx)
+    let cfg = try whole_config(ctx)
     let id = item_key(item)
     let label = item_label(id.copy())
     var prices = try Prices.of(ctx)
@@ -6857,11 +7171,11 @@ pub fn setworth(ctx: GlobalCtx, src: Source, item: String, price: String) -> Tex
         })
     }
     return good(match loc {
-        Lang.En => "<white>{label}<green> now sells for <white>{money(cfg, cents)}<green> each.",
-        Lang.Zh => "<white>{label}<green> 的单价已设为 <white>{money(cfg, cents)}<green>。",
-        Lang.Ja => "<white>{label}<green> の売値を1個 <white>{money(cfg, cents)}<green> に設定しました。",
-        Lang.Es => "El precio por unidad de <white>{label}<green> ahora es de <white>{money(cfg, cents)}<green>.",
-        Lang.Pt => "O preço por unidade de <white>{label}<green> agora é <white>{money(cfg, cents)}<green>.",
+        Lang.En => "<white>{label}<green> now sells for <white>{money(cfg.currency_symbol, cents)}<green> each.",
+        Lang.Zh => "<white>{label}<green> 的单价已设为 <white>{money(cfg.currency_symbol, cents)}<green>。",
+        Lang.Ja => "<white>{label}<green> の売値を1個 <white>{money(cfg.currency_symbol, cents)}<green> に設定しました。",
+        Lang.Es => "El precio por unidad de <white>{label}<green> ahora es de <white>{money(cfg.currency_symbol, cents)}<green>.",
+        Lang.Pt => "O preço por unidade de <white>{label}<green> agora é <white>{money(cfg.currency_symbol, cents)}<green>.",
     })
 }
 
@@ -6879,37 +7193,47 @@ pub struct SeenJoin {
 }
 
 fn on_seen_join(ctx: GlobalCtx, m: SeenJoin) ! AbiError {
-    var dir = try Directory.of(ctx)
     let k = key(m.name)
     // Find them by UUID, so a player who changed their name keeps their history.
-    var entry = PlayerEntry { name: m.name.copy(), uuid: m.uuid.copy(), first: m.at }
-    var found = false
-    var old = List<String>()
-    for (n, e) in dir.players {
-        if e.uuid == m.uuid {
-            if not found {
-                entry = e.copy()
-                found = true
-            }
-            if n != k {
-                old.push(n.copy())
+    let known = try read_one<GlobalCtx, SeenAs>(ctx, "SeenAs", m.uuid)
+    var entry: PlayerEntry? = none
+    if let as_name = known {
+        // Someone else may have joined with their old name since. Then the entry isn't theirs.
+        if let e = try seen_player(ctx, as_name.name) {
+            if e.uuid == m.uuid {
+                entry = some(e)
+                if key(as_name.name) != k {
+                    try drop_one(ctx, "Seen", key(as_name.name))
+                }
             }
         }
     }
-    for n in old {
-        _ = dir.players.remove(n)
+    let found = entry != none
+    var e = entry ?? PlayerEntry { uuid: m.uuid.copy(), first: m.at }
+    e.name = m.name.copy()
+    e.last_join = m.at
+    try write_one(ctx, "Seen", k, e)
+    let same_name = if let as_name = known { as_name.name == m.name } else { false }
+    if not same_name {
+        try write_one(ctx, "SeenAs", m.uuid, SeenAs { name: m.name.copy() })
     }
-    entry.name = m.name.copy()
-    entry.last_join = m.at
-    dir.players.insert(k, entry)
-    try dir.put(ctx)
+    if known == none {
+        var census = try Census.of(ctx)
+        census.players += 1
+        try census.put(ctx)
+        // Letters sent to everyone before they came aren't for them.
+        let everyone = try MailAll.of(ctx)
+        if everyone.sent != 0 or everyone.cleared != 0 {
+            var box = try open_mailbox(ctx, m.uuid)
+            box.letters.clear()
+            try close_mailbox(ctx, m.uuid, box)
+        }
+    }
     if not found {
-        let cfg = try Config.get(ctx)
-        let start = cents_of(cfg)
-        var bank = try Bank.of(ctx)
-        if start > 0 and not bank.accounts.contains(m.uuid) {
-            bank.accounts.insert(m.uuid.copy(), start)
-            try bank.put(ctx)
+        let start = (try settings(ctx)).starting_cents
+        let account = try account_of(ctx, m.uuid)
+        if start > 0 and account.cents < 0 {
+            try set_balances(ctx, [(m.uuid.copy(), account, start)])
         }
     }
     try ess_joined(ctx, Player { raw: m.player }, m.ess_import)
@@ -6924,39 +7248,34 @@ pub struct SeenQuit {
 }
 
 fn on_seen_quit(ctx: GlobalCtx, m: SeenQuit) ! AbiError {
-    var dir = try Directory.of(ctx)
-    let k = key(m.name)
-    var e = dir.players.remove(k.copy()) else return
+    var e = (try seen_player(ctx, m.name)) else return
     if e.last_join > 0 and m.at > e.last_join {
         e.played += m.at - e.last_join
     }
     e.last_join = 0
     e.last_quit = m.at
     e.place = some(m.place.copy())
-    dir.players.insert(k, e)
-    try dir.put(ctx)
+    try write_one(ctx, "Seen", key(m.name), e)
 }
 
 // --- every 20 seconds: auto-AFK, temporary bans, mutes and jails ---------------------------------
 
 /// Marks players who stood still for `afk_after_minutes` AFK, and back when they move; kicks them
-/// after `afk_kick_minutes`; and lifts temporary bans, mutes and jails that ran out.
+/// after `afk_kick_minutes`; lifts temporary bans, mutes and jails that ran out; and goes on finding
+/// the richest players, if that takes more than one run.
 @every(ticks: 400, delay: 400)
 pub fn heartbeat(ctx: GlobalCtx) ! AbiError {
-    let cfg = try Config.get(ctx)
-    // An unavailable cache must never interrupt AFK checks or moderation.
-    match refresh_settings(ctx, cfg) {
-        ok => {},
-        err(_) => {},
-    }
+    let cfg = try refresh_settings(ctx)
     let now = try now_millis(ctx)
     if cfg.afk_after_minutes > 0 {
         try check_idle(ctx, cfg, now)
     }
     try expire(ctx, now)
+    var ranks = try Ranks.of(ctx)
+    try search_ranks(ctx, mut ranks)
 }
 
-fn check_idle(ctx: GlobalCtx, cfg: Config, now: i64) ! AbiError {
+fn check_idle(ctx: GlobalCtx, cfg: QuickSettings, now: i64) ! AbiError {
     let after = i64(cfg.afk_after_minutes) * 60000
     let kick = i64(cfg.afk_kick_minutes) * 60000
     var idle = try Idle.of(ctx)
@@ -7016,37 +7335,39 @@ fn console_quietly(ctx: GlobalCtx, line: String) -> bool ! AbiError {
 }
 
 fn expire(ctx: GlobalCtx, now: i64) ! AbiError {
-    let mods = try Moderation.of(ctx)
+    var sanctions = try Sanctions.of(ctx)
     var done = List<String>()
-    for (name, until) in mods.bans {
+    for (name, until) in sanctions.bans {
         if until <= now {
             done.push(name.copy())
         }
     }
     var stale = List<String>()
-    for (uuid, m) in mods.mutes {
-        if m.until != 0 and m.until <= now {
+    for (uuid, until) in sanctions.mutes {
+        if until <= now {
             stale.push(uuid.copy())
         }
     }
     var freed = List<String>()
-    for (uuid, j) in mods.jailed {
-        if j.until != 0 and j.until <= now {
+    for (uuid, until) in sanctions.jailed {
+        if until != 0 and until <= now {
             freed.push(uuid.copy())
         }
     }
     if done.is_empty() and stale.is_empty() and freed.is_empty() {
         return
     }
-    var next = mods.copy()
     for name in done {
         // A ban the console can't lift yet stays listed, and the timer tries again.
         if try console_quietly(ctx, "pardon {name}") {
-            _ = next.bans.remove(name)
+            _ = sanctions.bans.remove(name)
         }
     }
     for uuid in stale {
-        _ = next.mutes.remove(uuid)
+        var standing = try standing_of(ctx, uuid)
+        standing.mute = none
+        try set_standing(ctx, uuid, standing)
+        _ = sanctions.mutes.remove(uuid)
     }
     if not freed.is_empty() {
         // Online players go back now. Offline ones go back when they next join.
@@ -7056,10 +7377,201 @@ fn expire(ctx: GlobalCtx, now: i64) ! AbiError {
             }
         }
         for uuid in freed {
-            _ = next.jailed.remove(uuid)
+            var standing = try standing_of(ctx, uuid)
+            standing.jail = none
+            try set_standing(ctx, uuid, standing)
+            _ = sanctions.jailed.remove(uuid)
         }
     }
-    try next.put(ctx)
+    try sanctions.put(ctx)
+}
+
+// --- data from Calcentials 0.3 and older ---------------------------------------------------------
+// Calcentials 0.3 and older kept every player's directory entry in one record, and so all balances, all
+// mail and all moderation. These are read once, as Calcentials loads, and stored as a record for each
+// player. The host drops everything a failed load wrote, so a server has either the old records or the
+// new ones.
+
+/// Everyone who had joined, by lower-case name.
+@save(per: Owner.Global)
+pub struct Directory {
+    pub players: SortedMap<String, PlayerEntry> = SortedMap<String, PlayerEntry>()
+}
+
+/// Balances in cents, by UUID.
+@save(per: Owner.Global)
+pub struct Bank {
+    pub accounts: SortedMap<String, i64> = SortedMap<String, i64>()
+}
+
+/// Imported EssentialsX balances in cents, by UUID.
+@save(per: Owner.Global)
+pub struct EssMoney {
+    pub players: SortedMap<String, i64> = SortedMap<String, i64>()
+}
+
+/// Letters by the recipient's UUID.
+@save(per: Owner.Global)
+pub struct Mailboxes {
+    pub boxes: SortedMap<String, List<String>> = SortedMap<String, List<String>>()
+}
+
+/// Mutes, ignore lists and jailed players by UUID, temporary bans by name, and lists of UUIDs.
+@save(per: Owner.Global)
+pub struct Moderation {
+    pub mutes: SortedMap<String, MuteEntry> = SortedMap<String, MuteEntry>()
+    pub bans: SortedMap<String, i64> = SortedMap<String, i64>()
+    pub ignores: SortedMap<String, List<String>> = SortedMap<String, List<String>>()
+    pub no_msg: List<String> = List<String>()
+    pub no_pay: List<String> = List<String>()
+    pub jailed: SortedMap<String, JailEntry> = SortedMap<String, JailEntry>()
+    pub spies: List<String> = List<String>()
+}
+
+/// Brings old data up to date and parses the config, as Calcentials loads.
+pub struct Upgrade {}
+
+impl Part for Upgrade {
+    fn part_load(ctx: GlobalCtx) ! AbiError {
+        match upgrade(ctx) {
+            ok => {},
+            // A server that didn't grant `persistence` has nothing stored.
+            err(e) => if e.code != STATUS_MISSING_CAPABILITY { fail e },
+        }
+        match refresh_settings(ctx) {
+            ok(_) => {},
+            err(_) => {},
+        }
+    }
+}
+
+/// An old record, or none if it can't be read. The SDK logged why, and it's left where it is.
+fn old_record<T: Stored>(ctx: GlobalCtx) -> T? ! AbiError {
+    return match load<GlobalCtx, T>(ctx, Per.Global) {
+        ok(v) => some(v),
+        err(e) => {
+            if e.code != STATUS_BAD_LAYOUT { fail e }
+            none
+        },
+    }
+}
+
+/// Removes an old record, now that what was in it has been stored anew.
+fn drop_old<T: Stored>(ctx: GlobalCtx) ! AbiError {
+    match forget<GlobalCtx, T>(ctx, Per.Global) {
+        ok => {},
+        err(e) => if e.code != STATUS_NOT_FOUND { fail e },
+    }
+}
+
+/// Moves what's in the old records. Where a player has a new record already, as after going back to
+/// an older Calcentials for a while, the new one is kept.
+fn upgrade(ctx: GlobalCtx) ! AbiError {
+    if let dir = try old_record<Directory>(ctx) {
+        if not dir.players.is_empty() {
+            var census = try Census.of(ctx)
+            for (k, e) in dir.players {
+                if (try read_one<GlobalCtx, PlayerEntry>(ctx, "Seen", k)) == none {
+                    try write_one(ctx, "Seen", k, e)
+                }
+                if (try read_one<GlobalCtx, SeenAs>(ctx, "SeenAs", e.uuid)) == none {
+                    try write_one(ctx, "SeenAs", e.uuid, SeenAs { name: e.name.copy() })
+                    census.players += 1
+                }
+            }
+            try census.put(ctx)
+            try drop_old<Directory>(ctx)
+        }
+    }
+    if let bank = try old_record<Bank>(ctx) {
+        if not bank.accounts.is_empty() {
+            let paid = try old_record<EssMoney>(ctx)
+            var changes = List<(String, Account, i64)>()
+            for (uuid, cents) in bank.accounts {
+                if (try account_of(ctx, uuid)).cents < 0 {
+                    // If it can't be told whose EssentialsX money came over, none comes over again.
+                    let imported = if let done = paid { done.players.contains(uuid) } else { true }
+                    changes.push((uuid.copy(), Account { imported: imported }, if cents < 0 { 0i64 } else { cents }))
+                }
+            }
+            try set_balances(ctx, changes)
+            try drop_old<Bank>(ctx)
+            try drop_old<EssMoney>(ctx)
+        }
+    }
+    if let old = try old_record<Mailboxes>(ctx) {
+        if not old.boxes.is_empty() {
+            for (uuid, items) in old.boxes {
+                if not items.is_empty() and (try read_one<GlobalCtx, Mailbox>(ctx, "Mailbox", uuid)) == none {
+                    try write_one(ctx, "Mailbox", uuid, Mailbox { letters: items.copy() })
+                }
+            }
+            try drop_old<Mailboxes>(ctx)
+        }
+    }
+    if let mods = try old_record<Moderation>(ctx) {
+        try upgrade_moderation(ctx, mods)
+    }
+}
+
+fn upgrade_moderation(ctx: GlobalCtx, mods: Moderation) ! AbiError {
+    if mods == Moderation() {
+        return
+    }
+    var standings = SortedMap<String, Standing>()
+    for (uuid, m) in mods.mutes {
+        var s = standings.remove(uuid) ?? Standing()
+        s.mute = some(m.copy())
+        standings.insert(uuid.copy(), s)
+    }
+    for (uuid, j) in mods.jailed {
+        var s = standings.remove(uuid) ?? Standing()
+        s.jail = some(j.copy())
+        standings.insert(uuid.copy(), s)
+    }
+    for (uuid, list) in mods.ignores {
+        var s = standings.remove(uuid) ?? Standing()
+        s.ignoring = list.copy()
+        standings.insert(uuid.copy(), s)
+        for whom in list {
+            var t = standings.remove(whom) ?? Standing()
+            t.ignored_by.push(uuid.copy())
+            standings.insert(whom.copy(), t)
+        }
+    }
+    for uuid in mods.no_msg {
+        var s = standings.remove(uuid) ?? Standing()
+        s.no_msg = true
+        standings.insert(uuid.copy(), s)
+    }
+    for uuid in mods.no_pay {
+        var s = standings.remove(uuid) ?? Standing()
+        s.no_pay = true
+        standings.insert(uuid.copy(), s)
+    }
+    var sanctions = try Sanctions.of(ctx)
+    for (uuid, s) in standings {
+        if (try read_one<GlobalCtx, Standing>(ctx, "Standing", uuid)) != none {
+            continue
+        }
+        try set_standing(ctx, uuid, s)
+        if let m = s.mute {
+            if m.until != 0 { sanctions.mutes.insert(uuid.copy(), m.until) }
+        }
+        if let j = s.jail {
+            sanctions.jailed.insert(uuid.copy(), j.until)
+        }
+    }
+    for (name, until) in mods.bans {
+        sanctions.bans.insert(name.copy(), until)
+    }
+    try sanctions.put(ctx)
+    var spies = try Spies.of(ctx)
+    for uuid in mods.spies {
+        if not spies.players.contains(uuid) { spies.players.push(uuid.copy()) }
+    }
+    try spies.put(ctx)
+    try drop_old<Moderation>(ctx)
 }
 
 // --- import from EssentialsX ---------------------------------------------------------------------
@@ -7072,7 +7584,7 @@ fn expire(ctx: GlobalCtx, now: i64) ! AbiError {
 //
 // Files are read off the tick, one at a time, by the global instance: each read's handler imports
 // that file and starts the next, and `EssImport` holds the queue between them. A player's balance
-// goes into the bank there, once ever (`EssMoney`), and their homes go to their region as
+// goes into their account there, once ever, and their homes go to their region as
 // `EssHomes`, which adds the ones they don't have.
 
 /// A read that hasn't finished after this long is given up on, so the queue moves again, as after a
@@ -7339,7 +7851,7 @@ fn ess_warp(ctx: GlobalCtx, job: mut EssImport, text: String) ! AbiError {
     if server.warps.contains(name) {
         return
     }
-    let cfg = try Config.get(ctx)
+    let cfg = try whole_config(ctx)
     let loc = Lang.parse(cfg.language) ?? Lang.En
     let kind = loc.text("warp", "传送点", "ワープ地点", "punto de teletransporte", "warp")
     let doc = match yaml_parse(text) {
@@ -7395,18 +7907,15 @@ fn ess_player(ctx: GlobalCtx, job: mut EssImport, r: IoResult) ! AbiError {
         let root = yaml_map(doc)
         if let cents = ess_money(root) {
             let id = uuid_key(try ctx.player_uuid(p))
-            var done = try EssMoney.of(ctx)
-            if not done.players.contains(id) {
-                var bank = try Bank.of(ctx)
-                bank.accounts.insert(id.copy(), cents)
-                try bank.put(ctx)
-                done.players.insert(id, cents)
-                try done.put(ctx)
+            var account = try account_of(ctx, id)
+            if not account.imported {
+                account.imported = true
+                try set_balances(ctx, [(id, account, cents)])
                 m.balance = cents
             }
         }
         let found = if let v = root.find(Yaml.Str(String("homes"))) { yaml_map(v.copy()) } else { LinkedMap<Yaml, Yaml>() }
-        let cfg = try Config.get(ctx)
+        let cfg = try whole_config(ctx)
         let loc = Lang.parse(cfg.language) ?? Lang.En
         for (name_tag, at_tag) in found {
             let name = match name_tag {
@@ -7507,8 +8016,8 @@ fn on_ess_homes(ctx: RegionCtx, m: EssHomes) ! AbiError {
         }))
     }
     if m.balance >= 0 {
-        let cfg = try Config.get(ctx)
-        let amount = money(cfg, m.balance)
+        let cfg = try whole_config(ctx)
+        let amount = money(cfg.currency_symbol, m.balance)
         try log(ctx, LOG_LEVEL_INFO, match Lang.parse(cfg.language) ?? Lang.En {
             Lang.En => "EssentialsX import gave {name} their balance: {amount}.",
             Lang.Zh => "已从 EssentialsX 导入 {name} 的余额：{amount}。",
@@ -7525,8 +8034,8 @@ fn on_ess_homes(ctx: RegionCtx, m: EssHomes) ! AbiError {
         }))
     }
     if new_here and not m.known {
-        let jailed = (try Moderation.of(ctx)).jailed.contains(uuid_key(try ctx.player_uuid(p)))
-        try welcome(loc, ctx, p, try Config.get(ctx), name, not jailed)
+        let jailed = (try standing_of(ctx, uuid_key(try ctx.player_uuid(p)))).jail != none
+        try welcome(loc, ctx, p, try whole_config(ctx), name, not jailed)
     }
 }
 
@@ -7601,7 +8110,7 @@ fn yaml_num(m: LinkedMap<Yaml, Yaml>, name: str) -> f64? {
 @on("player_join")
 pub fn on_join(ctx: RegionCtx, e: Event) ! AbiError {
     let p = e.player("player") else return
-    let cfg = try Config.get(ctx)
+    let cfg = try whole_config(ctx)
     let fallback = Lang.parse(cfg.language) ?? Lang.En
     let picked = match ctx.player_locale(p) {
         ok(code) => Lang.parse(code),
@@ -7621,17 +8130,17 @@ pub fn on_join(ctx: RegionCtx, e: Event) ! AbiError {
     if not cfg.motd.is_empty() {
         try tell(ctx, p, Text.parse(motd_lines(loc, cfg, name.copy())))
     }
-    let box = try Mailboxes.of(ctx)
-    if let items = box.boxes.find(uuid) {
-        if not items.is_empty() {
-            try tell(ctx, p, Text.parse(match loc {
-                Lang.En => if items.len() == 1 { String("<gold>You have <white>1<gold> letter. Read it with /mail read.") } else { "<gold>You have <white>{items.len()}<gold> letters. Read them with /mail read." },
-                Lang.Zh => "<gold>你有 <white>{items.len()}<gold> 封邮件。用 /mail read 查看。",
-                Lang.Ja => "<gold>メールが<white>{items.len()}<gold>通あります。/mail read で読めます。",
-                Lang.Es => "<gold>Mensajes en tu buzón: <white>{items.len()}<gold>. Usa /mail read para leerlos.",
-                Lang.Pt => "<gold>Mensagens na sua caixa de entrada: <white>{items.len()}<gold>. Use /mail read para ler.",
-            }))
-        }
+    // Someone new here has no mail, and earlier letters to everyone aren't for them.
+    let known = (try read_one<RegionCtx, SeenAs>(ctx, "SeenAs", uuid)) != none
+    let items = if known { (try open_mailbox(ctx, uuid)).letters } else { List<String>() }
+    if not items.is_empty() {
+        try tell(ctx, p, Text.parse(match loc {
+            Lang.En => if items.len() == 1 { String("<gold>You have <white>1<gold> letter. Read it with /mail read.") } else { "<gold>You have <white>{items.len()}<gold> letters. Read them with /mail read." },
+            Lang.Zh => "<gold>你有 <white>{items.len()}<gold> 封邮件。用 /mail read 查看。",
+            Lang.Ja => "<gold>メールが<white>{items.len()}<gold>通あります。/mail read で読めます。",
+            Lang.Es => "<gold>Mensajes en tu buzón: <white>{items.len()}<gold>. Usa /mail read para leerlos.",
+            Lang.Pt => "<gold>Mensagens na sua caixa de entrada: <white>{items.len()}<gold>. Use /mail read para ler.",
+        }))
     }
     var first = not data.joined_before
     // While an EssentialsX import is on, a player new here may have played on the old server.
@@ -7642,8 +8151,7 @@ pub fn on_join(ctx: RegionCtx, e: Event) ! AbiError {
         data.joined_before = true
     }
     // A jailed player goes back to their jail. One released while away goes back to where they were.
-    let mods = try Moderation.of(ctx)
-    let cell = if let j = mods.jailed.find(uuid) { some(j.cell.copy()) } else { none }
+    let cell = if let j = (try standing_of(ctx, uuid)).jail { some(j.cell.copy()) } else { none }
     let jailed = cell != none
     let released = not jailed and data.jail_from != none
     var changed = first or released
@@ -7727,7 +8235,7 @@ fn welcome(loc: Lang, ctx: RegionCtx, p: Player, cfg: Config, name: String, to_s
 @on("player_quit")
 pub fn on_quit(ctx: RegionCtx, e: Event) ! AbiError {
     let p = e.player("player") else return
-    let cfg = try Config.get(ctx)
+    let cfg = try settings(ctx)
     let name = try ctx.player_name(p)
     if not cfg.quit_message.is_empty() {
         try ctx.event_set_field(String("message"), try Text.parse(fill(cfg.quit_message, name.copy())).component(ctx))
@@ -7752,12 +8260,9 @@ pub fn on_respawn(ctx: RegionCtx, e: Event) ! AbiError {
     let p = e.player("player") else return
     let died = try place_of(ctx, p)
     try remember_back(ctx, p, died.copy())
-    let mods = try Moderation.of(ctx)
-    if not mods.jailed.is_empty() {
-        if let j = mods.jailed.find(uuid_key(try ctx.player_uuid(p))) {
-            try respawn_at(ctx, j.cell)
-            return
-        }
+    if let j = (try standing_of(ctx, uuid_key(try ctx.player_uuid(p)))).jail {
+        try respawn_at(ctx, j.cell)
+        return
     }
     let cfg = try settings(ctx)
     if not cfg.respawn_at_spawn {
@@ -7779,20 +8284,17 @@ pub fn on_teleport(ctx: RegionCtx, e: Event) ! AbiError {
         return
     }
     let p = e.player("player") else return
-    let mods = try Moderation.of(ctx)
-    if not mods.jailed.is_empty() {
-        if let j = mods.jailed.find(uuid_key(try ctx.player_uuid(p))) {
-            if not heads_to(ctx, e, j.cell) {
-                try Event.cancel(ctx, true)
-                try tell(ctx, p, bad(language(ctx, p.raw).text(
-                    "You can't leave jail.",
-                    "你不能离开监狱。",
-                    "牢屋からは出られません。",
-                    "No puedes salir de la cárcel.",
-                    "Você não pode sair da prisão.",
-                )))
-                return
-            }
+    if let j = (try standing_of(ctx, uuid_key(try ctx.player_uuid(p)))).jail {
+        if not heads_to(ctx, e, j.cell) {
+            try Event.cancel(ctx, true)
+            try tell(ctx, p, bad(language(ctx, p.raw).text(
+                "You can't leave jail.",
+                "你不能离开监狱。",
+                "牢屋からは出られません。",
+                "No puedes salir de la cárcel.",
+                "Você não pode sair da prisão.",
+            )))
+            return
         }
     }
     try remember_back(ctx, p, try place_of(ctx, p))
@@ -7815,11 +8317,10 @@ fn chat_text(e: Event) -> String {
 @on("player_chat")
 pub fn on_chat(ctx: RegionCtx, e: Event) ! AbiError {
     let p = e.player("player") else return
-    let mods = try Moderation.of(ctx)
-    let mine = uuid_key(try ctx.player_uuid(p))
-    if mods.mutes.contains(mine) {
+    let standing = try standing_of(ctx, uuid_key(try ctx.player_uuid(p)))
+    if standing.mute != none {
         let loc = language(ctx, p.raw)
-        if let why = muted(loc, mods, mine.copy(), try now_millis(ctx)) {
+        if let why = muted(loc, standing, try now_millis(ctx)) {
             try Event.cancel(ctx, true)
             try tell(ctx, p, bad(match loc {
                 Lang.En => "You're muted{why}.",
@@ -7833,13 +8334,13 @@ pub fn on_chat(ctx: RegionCtx, e: Event) ! AbiError {
     }
     let cfg = try settings(ctx)
     let formatted = not cfg.chat_format.is_empty()
-    // The player list is read only when it's needed: to format chat, or when anyone ignores anyone.
+    // The player list is read only when it's needed: to format chat, or when anyone ignores the sender.
     var online = List<PlayerInfo>()
     var ignored = false
-    if formatted or not mods.ignores.is_empty() {
+    if formatted or not standing.ignored_by.is_empty() {
         online = try ctx.server_players()
         for info in online {
-            if ignores(mods, info_key(info), mine.copy()) {
+            if standing.ignored_by.contains(info_key(info)) {
                 ignored = true
                 break
             }
@@ -7857,7 +8358,7 @@ pub fn on_chat(ctx: RegionCtx, e: Event) ! AbiError {
             plain("<{name}> {text}")
         }
         for info in online {
-            if not ignores(mods, info_key(info), mine.copy()) {
+            if standing.ignored_by.is_empty() or not standing.ignored_by.contains(info_key(info)) {
                 try notify_from(ctx, info.player, line.copy())
             }
         }

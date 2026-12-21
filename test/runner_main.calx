@@ -33,6 +33,8 @@ extern "C" fn test_host_follow(on: i32)
 extern "C" fn test_host_take_task() -> u64
 extern "C" fn test_host_task_delay() -> u32
 extern "C" fn test_host_output(out: *u8, cap: usize) -> usize
+extern "C" fn test_host_seed(name: *const u8, name_len: usize, data: *const u8, len: usize)
+extern "C" fn test_host_wipe()
 
 const REGION: u64 = 0x0100000000000001
 const GLOBAL: u64 = 0x0200000000000001
@@ -290,6 +292,122 @@ fn subscribe_moves(label: str) {
 /// Fires player_move_block for Steve walking one block east.
 fn walk(label: str) {
     fire_with(label, EVENT_PLAYER_MOVE_BLOCK, [("from", Tag.IntArray([10, 64, -21])), ("to", Tag.IntArray([11, 64, -21])), ("cause", Tag.Int(0))])
+}
+
+/// Stores a server-wide saved record as an older Calcentials left it.
+fn seed_record(name: str, fields: List<(str, Tag)>) {
+    let bytes = to_bytes(compound_tag(fields))
+    let n = String(name)
+    unsafe { test_host_seed(n.as_ptr(), n.len(), bytes.as_ptr(), bytes.len()) }
+}
+
+fn compound_tag(fields: List<(str, Tag)>) -> Tag {
+    var m = LinkedMap<String, Tag>()
+    for (k, v) in fields { m.insert(String(k), v.copy()) }
+    return Tag.Compound(m)
+}
+
+/// Loads the plugin and prints what it did with stored data, and not the commands it registered.
+fn load_again(label: str) {
+    println("== {label} -> {calcite_v1_on_load(LOAD)}")
+    for line in notes().split("\n") {
+        if line.starts_with("write ") or line.starts_with("remove ") or line.starts_with("log ") { println(line) }
+    }
+}
+
+/// A directory entry, as Calcentials 0.3 stored it.
+fn old_entry(name: String, uuid: String) -> Tag {
+    return compound_tag([
+        ("name", Tag.String(name.copy())), ("uuid", Tag.String(uuid.copy())), ("first", Tag.Long(1000)), ("last_join", Tag.Long(0)),
+        ("last_quit", Tag.Long(500000)), ("played", Tag.Long(3600000)), ("place", Place { x: 1.0, y: 64.0, z: 8.5 }.to_nbt()),
+    ])
+}
+
+/// Data from Calcentials 0.3, one record for everyone, becomes a record for each player on load.
+fn upgrade_from_0_3() {
+    unsafe { test_host_wipe() }
+    unsafe { test_host_keep_messages(1) }
+    let now = match now_millis(GlobalCtx { token: GLOBAL }) {
+        ok(t) => t,
+        err(_) => 0,
+    }
+    let ten_minutes = compound_tag([("until", Tag.Long(now + 600000)), ("reason", arg("spam"))])
+    let forever = compound_tag([("until", Tag.Long(0)), ("reason", arg("ads"))])
+    let cell = Place { x: 5.5, y: 60.0, z: 5.5 }
+    let jailing = compound_tag([("jail", arg("cell")), ("cell", cell.to_nbt()), ("until", Tag.Long(now + 600000)), ("reason", arg("griefing"))])
+    seed_record("Directory", [("players", compound_tag([
+        ("alex", old_entry(String("Alex"), String("2-2"))), ("oldie", old_entry(String("Oldie"), String("3-3"))), ("steve", old_entry(String("Steve"), String("1-1"))), ("zoe", old_entry(String("Zoe"), String("9-9"))),
+    ]))])
+    seed_record("Bank", [("accounts", compound_tag([("1-1", Tag.Long(5000)), ("2-2", Tag.Long(250)), ("3-3", Tag.Long(250)), ("9-9", Tag.Long(99999))]))])
+    seed_record("EssMoney", [("players", compound_tag([("9-9", Tag.Long(5000))]))])
+    seed_record("Mailboxes", [("boxes", compound_tag([("1-1", Tag.List([arg("Zoe: hi"), arg("Zoe: hello?")]))]))])
+    seed_record("Moderation", [
+        ("mutes", compound_tag([("2-2", ten_minutes), ("9-9", forever)])), ("jailed", compound_tag([("3-3", jailing)])),
+        ("ignores", compound_tag([("1-1", Tag.List([arg("2-2")]))])), ("no_pay", Tag.List([arg("2-2")])),
+        ("no_msg", Tag.List([arg("9-9")])), ("spies", Tag.List([arg("1-1")])), ("bans", compound_tag([("griefer", Tag.Long(now + 600000))])),
+    ])
+    load_again("load with data from 0.3")
+    load_again("load again")
+    run("/baltop after the upgrade (console)", GLOBAL, "baltop", "console", [])
+    run("/seen Zoe after the upgrade (console)", GLOBAL, "seen", "console", [("name", arg("Zoe"))])
+    run("/whois Alex after the upgrade (console)", GLOBAL, "whois", "console", [("name", arg("Alex"))])
+    run("/pay Alex after the upgrade (player)", GLOBAL, "pay", "player", [("target", arg("Alex")), ("amount", arg("1"))])
+    run("/mail read after the upgrade (player)", GLOBAL, "mail", "player", [("action", arg("read"))])
+    run("/ignore after the upgrade (player)", GLOBAL, "ignore", "player", [])
+    // Who had joined under another name keeps what they had, and is put back in jail.
+    fire_with("player_join (Oldie is Newbie now)", EVENT_PLAYER_JOIN, [("player", Tag.Long(i64.wrap(NEWBIE)))])
+    settle("Oldie's join")
+    run("/seen Oldie (console)", GLOBAL, "seen", "console", [("name", arg("Oldie"))])
+    run("/balance Newbie (console)", GLOBAL, "balance", "console", [("name", arg("Newbie"))])
+    unsafe { test_host_advance(600000) }
+    heartbeat_once()
+    settle("the timer after the upgrade")
+    run("/whois Alex after the mute (console)", GLOBAL, "whois", "console", [("name", arg("Alex"))])
+    run("/whois Zoe after the mute (console)", GLOBAL, "whois", "console", [("name", arg("Zoe"))])
+    unsafe { test_host_keep_messages(0) }
+}
+
+/// Letters to everyone reach whoever had joined, once, and not who joins later.
+fn letters_to_everyone() {
+    unsafe { test_host_wipe() }
+    unsafe { test_host_keep_messages(1) }
+    fire("player_join (Steve, before the letters)", EVENT_PLAYER_JOIN)
+    settle("Steve's join before the letters")
+    run("/mail sendall (player)", GLOBAL, "mail", "player", [("action", arg("sendall")), ("rest", arg("The shop is open"))])
+    run("/mail sendall (again, player)", GLOBAL, "mail", "player", [("action", arg("sendall")), ("rest", arg("And the mine"))])
+    fire_with("player_join (Newbie, after the letters)", EVENT_PLAYER_JOIN, [("player", Tag.Long(i64.wrap(NEWBIE)))])
+    settle("Newbie's join after the letters")
+    run_as("/mail read (Newbie)", GLOBAL, "mail", "player", NEWBIE, [("action", arg("read"))])
+    run("/mail clear 1 (player)", GLOBAL, "mail", "player", [("action", arg("clear")), ("rest", arg("1"))])
+    run("/mail read after clear 1 (player)", GLOBAL, "mail", "player", [("action", arg("read"))])
+    run("/mail clearall (player)", GLOBAL, "mail", "player", [("action", arg("clearall"))])
+    run("/mail read after clearall (player)", GLOBAL, "mail", "player", [("action", arg("read"))])
+    run("/mail sendall after clearall (player)", GLOBAL, "mail", "player", [("action", arg("sendall")), ("rest", arg("Fresh start"))])
+    run("/mail read the new one (player)", GLOBAL, "mail", "player", [("action", arg("read"))])
+    unsafe { test_host_keep_messages(0) }
+}
+
+/// /baltop finds who comes next when the richest lose their money. It keeps the 40 richest of these
+/// 45, so with 31 of them broke it has to look again.
+fn richest_again() {
+    unsafe { test_host_wipe() }
+    var everyone = LinkedMap<String, Tag>()
+    var accounts = LinkedMap<String, Tag>()
+    for i in 1..46 {
+        everyone.insert("p{i}", old_entry("P{i}", "7-{i}"))
+        accounts.insert("7-{i}", Tag.Long(i64(i) * 100))
+    }
+    seed_record("Directory", [("players", Tag.Compound(everyone))])
+    seed_record("Bank", [("accounts", Tag.Compound(accounts))])
+    println("== load with 45 accounts -> {calcite_v1_on_load(LOAD)}")
+    for i in 15..46 {
+        let bytes = input("eco", "console", 0, [("action", arg("set")), ("target", Tag.String("P{i}")), ("amount", arg("0"))])
+        unsafe { test_host_input(bytes.as_ptr(), bytes.len()) }
+        if calcite_v1_on_call(GLOBAL, CALL_KIND_COMMAND, 1, u32.wrap(u64(bytes.len()))) != 0 { println("/eco failed") }
+    }
+    _ = notes()
+    run("/baltop after 31 went broke (console)", GLOBAL, "baltop", "console", [])
+    run("/baltop again (console)", GLOBAL, "baltop", "console", [])
 }
 
 fn main() {
@@ -866,4 +984,7 @@ fn main() {
     unsafe { test_host_no_prefix(0) }
     unsafe { test_host_keep_messages(0) }
     set_config(Config.config_default_text())
+    upgrade_from_0_3()
+    letters_to_everyone()
+    richest_again()
 }

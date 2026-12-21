@@ -48,7 +48,7 @@ Every permission node has the form `calcentials.<command>`. [Permissions](docs/p
 
 A Calcite plugin runs in the server process, in each region's tick. Calcentials follows Calcite's rules for fast plugins:
 
-- **It keeps no global state.** Data is in host-owned records: one saved record and two session records per player, and a few records for the server. Server records that many players change, such as balances and mail, are written only in the global phase, so regions never race.
+- **It keeps no global state.** Data is in host-owned records: small records for each player, and a few for the server. No record holds every player, so chat, joins and payments cost the same however many have joined. Balances, mail and other data that many players change are written only in the global phase, so regions never race.
 - **It handles no movement, damage or death events.** It subscribes only to join, quit, respawn, command, teleport and chat, so the movement, combat and mob death paths have no plugin code. Auto-AFK checks the player list every 20 seconds instead, god mode is vanilla's invulnerable flag, and respawning sets `/back` to where the player died.
 - **It makes no cross-region calls.** A teleport request or a reply is a message to the other player's region.
 - **It reads each record once.** A command reads each record it needs once and writes it once at most.

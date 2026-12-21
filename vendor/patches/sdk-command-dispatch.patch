@@ -1,0 +1,73 @@
+Finds the command a call is for without decoding its input. Each of a plugin's commands gets every
+command call, and each decoded all of it before comparing the name. With Calcentials's commands that
+was most of what a command cost.
+
+--- a/plugins/sdk/attrs.calx
++++ b/plugins/sdk/attrs.calx
+@@ -826,7 +826,7 @@ pub fn command(decl: FnDecl, name: String, requires: String = "", aliases: Strin
+     }
+     let part = camel(decl.name)
+     var g = Gen.new(part)
+-    for k in ["CommandInput", "Part", "Text", "arg_spec", "command_spec", "is_command", "need", "reply", "suggest", "parser_of"] {
++    for k in ["CommandInput", "Part", "Text", "arg_spec", "command_spec", "is_command", "may_name", "need", "reply", "suggest", "parser_of"] {
+         g.use_kit(String(k))
+     }
+     g.use_sdk("AbiError")
+@@ -944,12 +944,14 @@ pub fn command(decl: FnDecl, name: String, requires: String = "", aliases: Strin
+     }
+     var registers = String()
+     var matches = List<String>()
++    var maybes = List<String>()
+     for p in paths {
+         registers.push_str(#"
+                 _ = try ctx.command_register(command_spec([String(#{quote(p)})], args.copy(), #{first_optional}, String(#{quote(requires)}), "#{if scope == "RegionCtx" { "region" } else { "global" }}"))
+             "#)
+         registers.push('\n')
+         matches.push("cmd.command == {quote(p)}")
++        maybes.push("may_name(data, {quote(p)})")
+     }
+     // A suggestion request for an argument the plugin doesn't read itself gets none.
+     let suggests = if asks.is_empty() {
+@@ -990,7 +992,7 @@ pub fn command(decl: FnDecl, name: String, requires: String = "", aliases: Strin
+             }
+ 
+             fn part_call(token: u64, kind: u32, target: u64, data: List<u8>) -> i32? {
+-                if not is_command(kind) {
++                if not is_command(kind) or not (#{maybes.join(" or ")}) {
+                     return none
+                 }
+                 let cmd = match CommandInput.read(data) {
+--- a/plugins/sdk/kit.calx
++++ b/plugins/sdk/kit.calx
+@@ -1320,6 +1320,31 @@ pub fn is_command(kind: u32) -> bool {
+     return kind == CALL_KIND_COMMAND
+ }
+ 
++/// Whether a command call's input may be for `name`, for generated dispatch. It decodes nothing, as
++/// each command of a plugin gets every command call. The host writes the name first; input that
++/// doesn't start with one may be for any command.
++pub fn may_name(data: List<u8>, name: str) -> bool {
++    // A compound, whose first field is a string called `command`.
++    if data.len() < 13 or data[0] != 10 or data[1] != 8 or not has_text(data, 2, "command") {
++        return true
++    }
++    return has_text(data, 11, name)
++}
++
++// Whether NBT has the string `text` at `at`, after its length.
++fn has_text(data: List<u8>, at: usize, text: str) -> bool {
++    let n = text.len()
++    if data.len() < at + 2 + n or usize(data[at]) * 256 + usize(data[at + 1]) != n {
++        return false
++    }
++    for i in 0..n {
++        if data[at + 2 + i] != text.byte_at(i) {
++            return false
++        }
++    }
++    return true
++}
++
+ // --- events --------------------------------------------------------------------------------------
+ 
+ /// An event as `@on` handlers get it: its ID and fields, which `set` changes and `cancel` cancels.

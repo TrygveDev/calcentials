@@ -665,12 +665,17 @@ text <red>You only have $0.00.
 reply 1 <red>You only have $0.00.
 == /eco give Steve 20 (console) -> 0
 by_name Steve
-write 0 0 0 Bank 50
+write 0 0 0 Account/1-1 30
+write 0 0 0 AccountList/0 20
+write 0 0 0 Ranks 98
 text <green><white>Steve<green>'s balance is now <white>$20.00<green>.
 reply 0 <green><white>Steve<green>'s balance is now <white>$20.00<green>.
 == /pay Alex 5.5 (player) -> 0
 by_name Alex
-write 0 0 0 Bank 64
+write 0 0 0 Account/1-1 30
+write 0 0 0 Account/2-2 30
+write 0 0 0 AccountList/0 25
+write 0 0 0 Ranks 127
 message 1 1073477479 68 0
 text <green>Paid <white>Alex $5.50<green>.
 reply 0 <green>Paid <white>Alex $5.50<green>.
@@ -689,11 +694,11 @@ by_name Alex
 text <white>Alex<gold>'s balance: <white>$5.50
 reply 0 <white>Alex<gold>'s balance: <white>$5.50
 == /paytoggle (player) -> 0
-write 0 0 0 Moderation 108
+write 0 0 0 Standing/1-1 56
 text <green>Payments off.
 reply 0 <green>Payments off.
 == /paytoggle Steve on (console) -> 0
-write 0 0 0 Moderation 103
+remove 0 0 Standing/1-1
 message 1 1073477479 45 0
 text <green>Payments on for <white>Steve<green>.
 reply 0 <green>Payments on for <white>Steve<green>.
@@ -707,14 +712,17 @@ answer ok=1 balance=1450 has=1
 output 29
 answer ok=0 error=global_only
 == economy deposit Steve 2.50 (global) -> 0
-write 0 0 0 Bank 64
+write 0 0 0 Account/1-1 30
+write 0 0 0 Ranks 127
 output 26
 answer ok=1 balance=1700
 == economy withdraw Steve too much (global) -> 0
 output 36
 answer ok=0 error=insufficient_funds
 == economy transfer Steve to Alex 1.00 (global) -> 0
-write 0 0 0 Bank 64
+write 0 0 0 Account/1-1 30
+write 0 0 0 Account/2-2 30
+write 0 0 0 Ranks 127
 output 26
 answer ok=1 balance=1600
 == economy balance Alex (global) -> 0
@@ -791,7 +799,8 @@ message 0 1339296553 30 0
 text <green>Sold <white>4 diamond<green> for <white>$400.00<green>.
 reply 0 <green>Sold <white>4 diamond<green> for <white>$400.00<green>.
 == Sale of 4 diamonds (global) -> ok
-write 0 0 0 Bank 64
+write 0 0 0 Account/1-1 30
+write 0 0 0 Ranks 127
 == /worth after selling (player) -> 0
 text <gold>Your inventory sells for <white>$152.70<gold>: <white>1 diamond, 54 dirt, 10 iron_ingot
 reply 0 <gold>Your inventory sells for <white>$152.70<gold>: <white>1 diamond, 54 dirt, 10 iron_ingot
@@ -889,7 +898,7 @@ text <red>dirt has no price from /setworth.
 reply 1 <red>dirt has no price from /setworth.
 == /mail send Alex (player) -> 0
 by_name Alex
-write 0 0 0 Mailboxes 69
+write 0 0 0 Mailbox/2-2 75
 message 1 1073477479 90 0
 text <green>Mail sent to <white>Alex<green>.
 reply 0 <green>Mail sent to <white>Alex<green>.
@@ -901,7 +910,8 @@ text <red>You have no letter 3.
 reply 1 <red>You have no letter 3.
 == /ignore Alex (player) -> 0
 by_name Alex
-write 0 0 0 Moderation 119
+write 0 0 0 Standing/1-1 61
+write 0 0 0 Standing/2-2 61
 text <green>You're ignoring <white>Alex<green>.
 reply 0 <green>You're ignoring <white>Alex<green>.
 == /ignore Steve (player) -> 0
@@ -912,16 +922,16 @@ reply 1 <red>You can't ignore yourself.
 text <gold>Ignoring (1): <white>Alex
 reply 0 <gold>Ignoring (1): <white>Alex
 == /msgtoggle (player) -> 0
-write 0 0 0 Moderation 124
+write 0 0 0 Standing/1-1 61
 text <green>Private messages off.
 reply 0 <green>Private messages off.
 == /msgtoggle Alex off (console) -> 0
-write 0 0 0 Moderation 129
+write 0 0 0 Standing/2-2 61
 message 1 1073477479 54 0
 text <green>Private messages off for <white>Alex<green>.
 reply 0 <green>Private messages off for <white>Alex<green>.
 == /socialspy (player) -> 0
-write 0 0 0 Moderation 134
+write 0 0 0 Spies 44
 text <green>Social spy on.
 reply 0 <green>Social spy on.
 == /socialspy Steve (Alex, without .others) -> 0
@@ -929,7 +939,7 @@ check calcentials.socialspy.others
 text <red>You can only do that to yourself.
 reply 1 <red>You can only do that to yourself.
 == /socialspy (Alex) -> 0
-write 0 0 0 Moderation 139
+write 0 0 0 Spies 49
 text <green>Social spy on.
 reply 0 <green>Social spy on.
 == /msg Newbie with spies -> 0
@@ -939,7 +949,7 @@ message 1 2053955614 30 0
 message 1 1073477479 71 0
 == /mail clearall (player) -> 0
 check calcentials.mail.clearall
-write 0 0 0 Mailboxes 33
+write 0 0 0 MailAll 72
 text <green>Everyone's mail cleared.
 reply 0 <green>Everyone's mail cleared.
 == /helpop (player) -> 0
@@ -949,7 +959,8 @@ text <green>Sent to the staff.
 reply 0 <green>Sent to the staff.
 == /mute Steve 10m spam (console) -> 0
 by_name Steve
-write 0 0 0 Moderation 177
+write 0 0 0 Standing/1-1 100
+write 0 0 0 Sanctions 65
 message 1 1073477479 62 0
 text <green>Muted <white>Steve<green> for 10m.
 reply 0 <green>Muted <white>Steve<green> for 10m.
@@ -963,20 +974,21 @@ text <red>You're muted for 10m: spam.
 reply 1 <red>You're muted for 10m: spam.
 == /unmute Steve (console) -> 0
 by_name Steve
-write 0 0 0 Moderation 139
+write 0 0 0 Standing/1-1 61
+write 0 0 0 Sanctions 51
 message 1 1073477479 52 0
 text <green>Unmuted <white>Steve<green>.
 reply 0 <green>Unmuted <white>Steve<green>.
 == /mute Alex rude words (console) -> 0
 by_name Alex
-write 0 0 0 Moderation 183
+write 0 0 0 Standing/2-2 106
 message 1 1073477479 74 0
 text <green>Muted <white>Alex<green> until unmuted.
 reply 0 <green>Muted <white>Alex<green> until unmuted.
 == /tempban Alex 1d griefing (console) -> 0
 by_name Alex
 console ban Alex griefing
-write 0 0 0 Moderation 198
+write 0 0 0 Sanctions 66
 text <green>Banned <white>Alex<green> for 1d.
 reply 0 <green>Banned <white>Alex<green> for 1d.
 == /tempban Alex soon (console) -> 0
@@ -1040,7 +1052,8 @@ reply 1 <red>No jail called nowhere. Try /jails.
 == /jail Steve cell 10m swearing (console) -> 0
 by_name Steve
 check calcentials.jail.exempt
-write 0 0 0 Moderation 349
+write 0 0 0 Standing/1-1 213
+write 0 0 0 Sanctions 80
 message 1 992135692 161 0
 text <green>Jailed <white>Steve<green> in <white>cell<green> for 10m.
 reply 0 <green>Jailed <white>Steve<green> in <white>cell<green> for 10m.
@@ -1080,7 +1093,8 @@ reply 0 <gold>Whois <white>Steve
 <gold>Jailed: <white>in cell for 10m: swearing
 == /unjail Steve (console) -> 0
 by_name Steve
-write 0 0 0 Moderation 198
+write 0 0 0 Standing/1-1 61
+write 0 0 0 Sanctions 66
 message 1 1784846100 15 0
 text <green>Released <white>Steve<green>.
 reply 0 <green>Released <white>Steve<green>.
@@ -1108,7 +1122,8 @@ set_field at 30
 == /jail Alex cell 5m (console) -> 0
 by_name Alex
 check calcentials.jail.exempt
-write 0 0 0 Moderation 341
+write 0 0 0 Standing/2-2 250
+write 0 0 0 Sanctions 80
 message 1 992135692 150 0
 text <green>Jailed <white>Alex<green> in <white>cell<green> for 5m.
 reply 0 <green>Jailed <white>Alex<green> in <white>cell<green> for 5m.
@@ -1160,7 +1175,8 @@ broadcast <gray>* Steve is no longer AFK.
 message 0 1810739809 38 0
 == /ignore Steve (Alex) -> 0
 by_name Steve
-write 0 0 0 Moderation 357
+write 0 0 0 Standing/2-2 255
+write 0 0 0 Standing/1-1 66
 text <green>You're ignoring <white>Steve<green>.
 reply 0 <green>You're ignoring <white>Steve<green>.
 == player_chat (vanilla format, ignored) -> 0
@@ -1189,9 +1205,9 @@ inventory_set 5 36
 == player_quit -> 0
 message 0 966894330 126 0
 == heartbeat -> 0
-write 0 0 1 QuickSettings 5168
 message 1 1784846100 15 0
-write 0 0 0 Moderation 214
+write 0 0 0 Standing/2-2 111
+write 0 0 0 Sanctions 66
 == heartbeat -> 0
 == /tpself (reload after cached defaults) -> 0
 check calcentials.teleport.bypass
@@ -1206,7 +1222,8 @@ text <green>You have arrived at your point of departure.
 reply 0 <green>You have arrived at your point of departure.
 == warmup_done (superseded) -> 0
 == heartbeat -> 0
-write 0 0 1 QuickSettings 5168
+write 0 0 1 ParsedConfig 1484
+write 0 0 1 QuickSettings 412
 check calcentials.afk.kickexempt
 console kick Steve You were AFK for too long.
 check calcentials.afk.kickexempt
@@ -1245,8 +1262,8 @@ write 0 0 1 EssImport 228
 == import: file result -> 0
 async_result 5
 by_uuid
-write 0 0 0 Bank 64
-write 0 0 0 EssMoney 49
+write 0 0 0 Account/1-1 30
+write 0 0 0 Ranks 127
 log 3 EssentialsX import skipped home lost in userdata/00000000-0000-0001-0000-000000000001.yml: world custom_world isn't on this server, so map it in import_worlds.
 message 1 231824801 354 0
 async_file 0 essentials/userdata/00000000-0000-0002-0000-000000000002.yml
@@ -1304,7 +1321,10 @@ text <gold>Welcome, <yellow>Steve<gold>!
 send 1 <gold>Welcome, <yellow>Steve<gold>!
 <gray>Try <white>/spawn<gray>, <white>/sethome<gray> and <white>/tpa<gray>.
 == Steve's join: message 2117415469 -> 0
-write 0 0 0 Directory 143
+write 0 0 0 Seen/steve 101
+write 0 0 0 SeenAs/1-1 16
+write 0 0 0 Census 38
+write 0 0 0 Mailbox/1-1 50
 == player_join (Newbie, first time) -> 0
 write 1 3 1 Language 33
 message 0 2117415469 80 0
@@ -1313,7 +1333,10 @@ text <gold>Welcome, <yellow>Newbie<gold>!
 send 3 <gold>Welcome, <yellow>Newbie<gold>!
 <gray>Try <white>/spawn<gray>, <white>/sethome<gray> and <white>/tpa<gray>.
 == Newbie's join: message 2117415469 -> 0
-write 0 0 0 Directory 253
+write 0 0 0 Seen/newbie 102
+write 0 0 0 SeenAs/3-3 17
+write 0 0 0 Census 38
+write 0 0 0 Mailbox/3-3 50
 async_file 0 essentials/userdata/00000000-0000-0003-0000-000000000003.yml
 write 0 0 1 EssImport 177
 == Newbie's join: file result -> 0
@@ -1345,9 +1368,12 @@ text <gold>Boas-vindas, <yellow>Alex<gold>!
 send 2 <gold>Boas-vindas, <yellow>Alex<gold>!
 <gray>Experimente <white>/spawn<gray>, <white>/sethome<gray> e <white>/tpa<gray>.
 == Spanish and Portuguese joins: message 2117415469 -> 0
-write 0 0 0 Directory 253
+write 0 0 0 Seen/steve 101
 == Spanish and Portuguese joins: message 2117415469 -> 0
-write 0 0 0 Directory 359
+write 0 0 0 Seen/alex 100
+write 0 0 0 SeenAs/2-2 15
+write 0 0 0 Census 38
+write 0 0 0 Mailbox/2-2 50
 == /compass (es) -> 0
 text <gold>Miras hacia el <white>noroeste<gold>.
 reply 0 <gold>Miras hacia el <white>noroeste<gold>.
@@ -1360,7 +1386,8 @@ reply 0 <gold>1. <white>Respeite os outros jogadores.
 <gold>3. <white>Precisa de ajuda? Fale com a equipe pelo /helpop.
 == /mute Alex (es to pt) -> 0
 by_name Alex
-write 0 0 0 Moderation 218
+write 0 0 0 Standing/2-2 115
+write 0 0 0 Sanctions 80
 message 1 1073477479 83 0
 text <green>Has silenciado a <white>Alex<green> durante 1 min 30 s.
 reply 0 <green>Has silenciado a <white>Alex<green> durante 1 min 30 s.
@@ -1403,9 +1430,9 @@ text <yellow>Alex<gold> さん、ようこそ！
 send 2 <yellow>Alex<gold> さん、ようこそ！
 <white>/spawn<gray>、<white>/sethome<gray>、<white>/tpa<gray> を試してみましょう。
 == Chinese and Japanese joins: message 2117415469 -> 0
-write 0 0 0 Directory 359
+write 0 0 0 Seen/steve 101
 == Chinese and Japanese joins: message 2117415469 -> 0
-write 0 0 0 Directory 359
+write 0 0 0 Seen/alex 100
 == /warp missing (zh) -> 0
 text <red>找不到传送点 missing。用 /warps 查看列表。
 reply 1 <red>找不到传送点 missing。用 /warps 查看列表。
@@ -1414,7 +1441,8 @@ text <gray>ホームがありません。/sethome で設定してください。
 reply 0 <gray>ホームがありません。/sethome で設定してください。
 == /ignore Steve again (ja) -> 0
 by_name Steve
-write 0 0 0 Moderation 202
+write 0 0 0 Standing/2-2 110
+write 0 0 0 Standing/1-1 61
 text <green><white>Steve<green> のブロックを解除しました。
 reply 0 <green><white>Steve<green> のブロックを解除しました。
 == /tptoggle on (ja) -> 0
@@ -1463,7 +1491,7 @@ message 0 2117415469 80 0
 text <blue>Hello Newbie
 send 3 <blue>Hello Newbie
 == Unsupported locale: message 2117415469 -> 0
-write 0 0 0 Directory 359
+write 0 0 0 Seen/newbie 102
 == /balance (fallback) -> 0
 text <gold>Saldo: <white>$0.00
 reply 0 <gold>Saldo: <white>$0.00
@@ -1485,7 +1513,7 @@ message 0 2117415469 79 0
 text <blue>Hello Steve
 send 1 <blue>Hello Steve
 == Missing host call: message 2117415469 -> 0
-write 0 0 0 Directory 359
+write 0 0 0 Seen/steve 101
 == /compass (pt fallback) -> 0
 text <gold>Você está olhando para o <white>noroeste<gold>.
 reply 0 <gold>Você está olhando para o <white>noroeste<gold>.
@@ -1937,3 +1965,275 @@ text <gray>* Steve が戻りました。
 send 2 <gray>* Steve が戻りました。
 == /afk back without virtual: message 1810739809 -> 0
 write 0 0 1 Idle 199
+== load with data from 0.3 -> 0
+write 0 0 0 Seen/alex 197
+write 0 0 0 SeenAs/2-2 15
+write 0 0 0 Seen/oldie 198
+write 0 0 0 SeenAs/3-3 16
+write 0 0 0 Seen/steve 198
+write 0 0 0 SeenAs/1-1 16
+write 0 0 0 Seen/zoe 196
+write 0 0 0 SeenAs/9-9 14
+write 0 0 0 Census 38
+remove 0 0 Directory
+write 0 0 0 Account/1-1 30
+write 0 0 0 Account/2-2 30
+write 0 0 0 Account/3-3 30
+write 0 0 0 Account/9-9 30
+write 0 0 0 AccountList/0 35
+write 0 0 0 Ranks 185
+remove 0 0 Bank
+remove 0 0 EssMoney
+write 0 0 0 Mailbox/1-1 72
+remove 0 0 Mailboxes
+write 0 0 0 Standing/1-1 61
+write 0 0 0 Standing/2-2 100
+write 0 0 0 Standing/3-3 208
+write 0 0 0 Standing/9-9 94
+write 0 0 0 Sanctions 97
+write 0 0 0 Spies 44
+remove 0 0 Moderation
+write 0 0 1 ParsedConfig 1484
+write 0 0 1 QuickSettings 412
+== load again -> 0
+== /baltop after the upgrade (console) -> 0
+text <gold>Richest players:
+<gold>1. <white>Zoe <gray>$999.99
+<gold>2. <white>Steve <gray>$50.00
+<gold>3. <white>Alex <gray>$2.50
+<gold>4. <white>Oldie <gray>$2.50
+reply 0 <gold>Richest players:
+<gold>1. <white>Zoe <gray>$999.99
+<gold>2. <white>Steve <gray>$50.00
+<gold>3. <white>Alex <gray>$2.50
+<gold>4. <white>Oldie <gray>$2.50
+== /seen Zoe after the upgrade (console) -> 0
+by_name Zoe
+text <white>Zoe<gold> was last online <white>40m 9s<gold> ago.
+reply 0 <white>Zoe<gold> was last online <white>40m 9s<gold> ago.
+== /whois Alex after the upgrade (console) -> 0
+by_name Alex
+text <gold>Whois <white>Alex
+<gold>UUID: <white>2-2
+<gold>First joined: <white>48m 28s<gold> ago
+<gold>Played: <white>1h
+<gold>Online at: <white>30, 64, -21 <gray>(ping 7 ms, game mode 0)
+<gold>Balance: <white>$2.50
+<gold>Muted: <white>yes for 10m: spam
+reply 0 <gold>Whois <white>Alex
+<gold>UUID: <white>2-2
+<gold>First joined: <white>48m 28s<gold> ago
+<gold>Played: <white>1h
+<gold>Online at: <white>30, 64, -21 <gray>(ping 7 ms, game mode 0)
+<gold>Balance: <white>$2.50
+<gold>Muted: <white>yes for 10m: spam
+== /pay Alex after the upgrade (player) -> 0
+by_name Alex
+text <red>Alex isn't taking payments.
+reply 1 <red>Alex isn't taking payments.
+== /mail read after the upgrade (player) -> 0
+text <gold>Mail (2):
+<gold>1. <white>Zoe: hi
+<gold>2. <white>Zoe: hello?
+<gray>Clear it with /mail clear.
+reply 0 <gold>Mail (2):
+<gold>1. <white>Zoe: hi
+<gold>2. <white>Zoe: hello?
+<gray>Clear it with /mail clear.
+== /ignore after the upgrade (player) -> 0
+text <gold>Ignoring (1): <white>Alex
+reply 0 <gold>Ignoring (1): <white>Alex
+== player_join (Oldie is Newbie now) -> 0
+write 1 3 1 Language 33
+message 0 2117415469 80 0
+text <gold>Welcome, <yellow>Newbie<gold>!
+<gray>Try <white>/spawn<gray>, <white>/sethome<gray> and <white>/tpa<gray>.
+send 3 <gold>Welcome, <yellow>Newbie<gold>!
+<gray>Try <white>/spawn<gray>, <white>/sethome<gray> and <white>/tpa<gray>.
+write 1 3 0 EssData 227
+teleport 3 5.50 60.00 5.50
+write 1 3 0 EssData 323
+text <red>You're still in jail.
+send 3 <red>You're still in jail.
+text <light_purple>Welcome <white>Newbie<light_purple> to the server!
+broadcast <light_purple>Welcome <white>Newbie<light_purple> to the server!
+inventory_set 12 42
+inventory_set 13 44
+inventory_set 14 36
+== Oldie's join: message 2117415469 -> 0
+remove 0 0 Seen/oldie
+write 0 0 0 Seen/newbie 199
+write 0 0 0 SeenAs/3-3 17
+== /seen Oldie (console) -> 0
+by_name Oldie
+text <red>No player called Oldie has been here.
+reply 1 <red>No player called Oldie has been here.
+== /balance Newbie (console) -> 0
+by_name Newbie
+text <white>Newbie<gold>'s balance: <white>$2.50
+reply 0 <white>Newbie<gold>'s balance: <white>$2.50
+== heartbeat -> 0
+write 0 0 1 Idle 199
+console pardon griefer
+write 0 0 0 Standing/2-2 61
+remove 0 0 Standing/3-3
+write 0 0 0 Sanctions 51
+== /whois Alex after the mute (console) -> 0
+by_name Alex
+text <gold>Whois <white>Alex
+<gold>UUID: <white>2-2
+<gold>First joined: <white>58m 28s<gold> ago
+<gold>Played: <white>1h
+<gold>Online at: <white>30, 64, -21 <gray>(ping 7 ms, game mode 0)
+<gold>Balance: <white>$2.50
+reply 0 <gold>Whois <white>Alex
+<gold>UUID: <white>2-2
+<gold>First joined: <white>58m 28s<gold> ago
+<gold>Played: <white>1h
+<gold>Online at: <white>30, 64, -21 <gray>(ping 7 ms, game mode 0)
+<gold>Balance: <white>$2.50
+== /whois Zoe after the mute (console) -> 0
+by_name Zoe
+text <gold>Whois <white>Zoe
+<gold>UUID: <white>9-9
+<gold>First joined: <white>58m 28s<gold> ago
+<gold>Played: <white>1h
+<gold>Last online: <white>50m 9s<gold> ago
+<gold>Left at: <white>1, 64, 8 <gray>(minecraft:overworld)
+<gold>Balance: <white>$999.99
+<gold>Muted: <white>yes: ads
+reply 0 <gold>Whois <white>Zoe
+<gold>UUID: <white>9-9
+<gold>First joined: <white>58m 28s<gold> ago
+<gold>Played: <white>1h
+<gold>Last online: <white>50m 9s<gold> ago
+<gold>Left at: <white>1, 64, 8 <gray>(minecraft:overworld)
+<gold>Balance: <white>$999.99
+<gold>Muted: <white>yes: ads
+== player_join (Steve, before the letters) -> 0
+write 1 1 1 Language 33
+message 0 2117415469 79 0
+text <gold>Welcome, <yellow>Steve<gold>!
+<gray>Try <white>/spawn<gray>, <white>/sethome<gray> and <white>/tpa<gray>.
+send 1 <gold>Welcome, <yellow>Steve<gold>!
+<gray>Try <white>/spawn<gray>, <white>/sethome<gray> and <white>/tpa<gray>.
+write 1 1 0 EssData 126
+text <light_purple>Welcome <white>Steve<light_purple> to the server!
+broadcast <light_purple>Welcome <white>Steve<light_purple> to the server!
+inventory_set 15 42
+inventory_set 16 44
+inventory_set 17 36
+== Steve's join before the letters: message 2117415469 -> 0
+write 0 0 0 Seen/steve 101
+write 0 0 0 SeenAs/1-1 16
+write 0 0 0 Census 38
+== /mail sendall (player) -> 0
+check calcentials.mail.sendall
+write 0 0 0 MailAll 122
+text <green>Mail sent to <white>1<green> player.
+reply 0 <green>Mail sent to <white>1<green> player.
+== /mail sendall (again, player) -> 0
+check calcentials.mail.sendall
+write 0 0 0 MailAll 168
+text <green>Mail sent to <white>1<green> player.
+reply 0 <green>Mail sent to <white>1<green> player.
+== player_join (Newbie, after the letters) -> 0
+write 1 3 1 Language 33
+message 0 2117415469 80 0
+text <gold>Welcome, <yellow>Newbie<gold>!
+<gray>Try <white>/spawn<gray>, <white>/sethome<gray> and <white>/tpa<gray>.
+send 3 <gold>Welcome, <yellow>Newbie<gold>!
+<gray>Try <white>/spawn<gray>, <white>/sethome<gray> and <white>/tpa<gray>.
+write 1 3 0 EssData 126
+text <light_purple>Welcome <white>Newbie<light_purple> to the server!
+broadcast <light_purple>Welcome <white>Newbie<light_purple> to the server!
+inventory_set 18 42
+inventory_set 19 44
+inventory_set 20 36
+== Newbie's join after the letters: message 2117415469 -> 0
+write 0 0 0 Seen/newbie 102
+write 0 0 0 SeenAs/3-3 17
+write 0 0 0 Census 38
+write 0 0 0 Mailbox/3-3 50
+== /mail read (Newbie) -> 0
+text <gray>You have no mail.
+reply 0 <gray>You have no mail.
+== /mail clear 1 (player) -> 0
+write 0 0 0 Mailbox/1-1 71
+text <green>Letter 1 deleted.
+reply 0 <green>Letter 1 deleted.
+== /mail read after clear 1 (player) -> 0
+text <gold>Mail (1):
+<gold>1. <white>Steve: And the mine
+<gray>Clear it with /mail clear.
+reply 0 <gold>Mail (1):
+<gold>1. <white>Steve: And the mine
+<gray>Clear it with /mail clear.
+== /mail clearall (player) -> 0
+check calcentials.mail.clearall
+write 0 0 0 MailAll 72
+text <green>Everyone's mail cleared.
+reply 0 <green>Everyone's mail cleared.
+== /mail read after clearall (player) -> 0
+text <gray>You have no mail.
+reply 0 <gray>You have no mail.
+== /mail sendall after clearall (player) -> 0
+check calcentials.mail.sendall
+write 0 0 0 MailAll 117
+text <green>Mail sent to <white>2<green> players.
+reply 0 <green>Mail sent to <white>2<green> players.
+== /mail read the new one (player) -> 0
+text <gold>Mail (1):
+<gold>1. <white>Steve: Fresh start
+<gray>Clear it with /mail clear.
+reply 0 <gold>Mail (1):
+<gold>1. <white>Steve: Fresh start
+<gray>Clear it with /mail clear.
+== load with 45 accounts -> 0
+== /baltop after 31 went broke (console) -> 0
+write 0 0 0 Ranks 1298
+text <gold>Richest players:
+<gold>1. <white>P14 <gray>$14.00
+<gold>2. <white>P13 <gray>$13.00
+<gold>3. <white>P12 <gray>$12.00
+<gold>4. <white>P11 <gray>$11.00
+<gold>5. <white>P10 <gray>$10.00
+<gold>6. <white>P9 <gray>$9.00
+<gold>7. <white>P8 <gray>$8.00
+<gold>8. <white>P7 <gray>$7.00
+<gold>9. <white>P6 <gray>$6.00
+<gold>10. <white>P5 <gray>$5.00
+reply 0 <gold>Richest players:
+<gold>1. <white>P14 <gray>$14.00
+<gold>2. <white>P13 <gray>$13.00
+<gold>3. <white>P12 <gray>$12.00
+<gold>4. <white>P11 <gray>$11.00
+<gold>5. <white>P10 <gray>$10.00
+<gold>6. <white>P9 <gray>$9.00
+<gold>7. <white>P8 <gray>$8.00
+<gold>8. <white>P7 <gray>$7.00
+<gold>9. <white>P6 <gray>$6.00
+<gold>10. <white>P5 <gray>$5.00
+== /baltop again (console) -> 0
+text <gold>Richest players:
+<gold>1. <white>P14 <gray>$14.00
+<gold>2. <white>P13 <gray>$13.00
+<gold>3. <white>P12 <gray>$12.00
+<gold>4. <white>P11 <gray>$11.00
+<gold>5. <white>P10 <gray>$10.00
+<gold>6. <white>P9 <gray>$9.00
+<gold>7. <white>P8 <gray>$8.00
+<gold>8. <white>P7 <gray>$7.00
+<gold>9. <white>P6 <gray>$6.00
+<gold>10. <white>P5 <gray>$5.00
+reply 0 <gold>Richest players:
+<gold>1. <white>P14 <gray>$14.00
+<gold>2. <white>P13 <gray>$13.00
+<gold>3. <white>P12 <gray>$12.00
+<gold>4. <white>P11 <gray>$11.00
+<gold>5. <white>P10 <gray>$10.00
+<gold>6. <white>P9 <gray>$9.00
+<gold>7. <white>P8 <gray>$8.00
+<gold>8. <white>P7 <gray>$7.00
+<gold>9. <white>P6 <gray>$6.00
+<gold>10. <white>P5 <gray>$5.00

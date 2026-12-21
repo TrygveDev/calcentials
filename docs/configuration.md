@@ -103,6 +103,8 @@ Calcite stores Calcentials's data. The server operator does not need to set anyt
 
 Places are stored with the world's name, so they stay valid after a restart. Players are stored by UUID, so a player who changes their name keeps their balance, mail and history.
 
+The first time Calcentials loads after an update from 0.3.1 or older, it moves the directory, balances, mail and moderation to a new format. Back up the `plugins-data` folder, beside the world's, first. An older Calcentials doesn't see data that has moved, so to go back, restore the backup too.
+
 ## Importing from EssentialsX
 
 `import_worlds` maps the world names in EssentialsX homes and warps to this server's worlds, one mapping per line:
