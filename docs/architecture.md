@@ -24,16 +24,21 @@ The file is in sections, in this order:
    - `@session(per: Owner.Player) EssLive` is kept in memory for each online player: AFK, god mode, the `/r` target, teleport requests, the last teleport, a waiting teleport delay, and a pending `/tpr` search.
    - `@session(per: Owner.Player) Language` holds the language selected at join. Only a region can call `player_locale`. A separate record lets global commands and other regions read the language without loading `EssLive`.
    - `@save(per: Owner.Global) ServerData` is saved for the server: the spawn, each world's own spawn, the warps and the jails.
-   - `@save(per: Owner.Global) Directory` lists every player who has joined: name, UUID, first and last join, play time and where they left. `/seen`, `/whois`, `/playtime` and every command that takes an offline player's name read it.
-   - `@save(per: Owner.Global) Bank` holds balances in cents, by UUID.
+   - What the server keeps about each player, online or not, is in small global records, one for each player, named by what they hold and whose they are. `read_one` and `write_one` read and write them:
+     - `Seen/<lower-case name>` is a `PlayerEntry`: name, UUID, first and last join, play time and where they left. `/seen`, `/whois`, `/playtime` and every command that takes an offline player's name read it. `SeenAs/<uuid>` is the name they last joined with, to find the entry by UUID.
+     - `Account/<uuid>` is their balance in cents, and whether their EssentialsX balance was imported, so a second import doesn't overwrite money earned since.
+     - `Mailbox/<uuid>` is their mail.
+     - `Standing/<uuid>` is their mute, their jail, who they ignore, who ignores them, and whether they turned messages or payments off. A player with none of these has no record.
+   - `@save(per: Owner.Global) Census` counts the players who have joined.
+   - `@save(per: Owner.Global) Ranks` holds the 40 richest accounts for `/baltop`, and `AccountList/<n>` lists the UUIDs of all accounts, 64 to a record.
+   - `@save(per: Owner.Global) MailAll` holds the letters from `/mail sendall`. A mailbox gets them when it's next opened.
+   - `@save(per: Owner.Global) Sanctions` holds when mutes, jailings and temporary bans end, for the timer.
+   - `@save(per: Owner.Global) Spies` lists who turned `/socialspy` on.
    - `@save(per: Owner.Global) Prices` holds the prices set with `/setworth`, in cents, by item ID.
    - `@save(per: Owner.Global) MadeKits` holds the kits made with `/createkit`: each item's NBT as the game saved it, and the kit's cooldown. Admins set it, as they set warps, and only the kit commands and a first join read it.
-   - `@save(per: Owner.Global) Mailboxes` holds mail, by UUID.
-   - `@save(per: Owner.Global) Moderation` holds mutes, temporary bans, jailed players, ignore lists and who turned messages or payments off.
-   - `@session(per: Owner.Global) QuickSettings` holds frequently used settings and the config text that produced them. The global timer refreshes it for configs up to 16 KiB. Readers compare the full text from Calcite and parse any change immediately. Larger configs and servers without a cache use the normal parser.
+   - `@session(per: Owner.Global) QuickSettings` holds the settings that commands and events use most, and `ParsedConfig` the whole config, parsed. Both hold a 64-bit mark of the config text they came from. The load and the global timer write them. Readers compare the mark with the text Calcite has now, and parse any change immediately.
    - `@session(per: Owner.Global) Idle` is the auto-AFK check's view of where each online player stood.
    - `@session(per: Owner.Global) EssImport` is the EssentialsX import's queue of files to read. It's cleared when the queue is empty. `ServerData.ess_import` says when the import last ran, and `EssData.ess_import` which run a player's file was read for, so each player's file is read once when they're next online.
-   - `@save(per: Owner.Global) EssMoney` lists whose EssentialsX balance was imported, so a second import doesn't overwrite money earned since.
 4. **Permissions.** One `@permission` struct for each node.
 5. **Helpers.** Small functions that the commands share.
 6. **Features.** Each feature is in its own section with its commands, messages and events. The economy's section also has `EconomyService`, the part that answers other plugins (see below).
@@ -44,9 +49,13 @@ The file is in sections, in this order:
 
 **No state in the plugin.** Region threads run at the same time, so a global variable in a plugin is a data race. Calcentials keeps every value in a host-owned record. The host saves and loads these records, so a plugin reload or a server restart loses nothing.
 
-**Server-wide records change in the global phase.** The directory, the bank, prices, mail and moderation change when many players do things at once. Region threads run at the same time, so two regions that read a server record, change it and write it back would lose one change. Calcentials writes these records only in the global phase, which runs one thing at a time: the commands that change them take `GlobalCtx`, and region code sends a message to the global instance (`SeenJoin`, `SeenQuit`, `AfkSync`, and `Sale` for `/sell`). Regions only read them, for example to check a mute when a player chats or a jail when a player teleports.
+**No record holds every player.** Calcite hands a plugin a whole record at a time, so a chat message that reads one record about everyone costs more with each player who ever joined. Calcite also stores at most 1 MiB in a record, and gives a plugin 10 ms in a tick. Calcentials 0.3 kept the directory, balances, mail and moderation in one record each. With 4,000 players a join or a quit took 7 ms or more against the mock host, and the directory was close to 1 MiB. Now a command reads the records of the players it's about. What needs everyone keeps a small summary beside them: `Ranks` for `/baltop`, `Census` for `/mail sendall`'s count, `Sanctions` for the timer. `/ignore` writes both players' `Standing`, so chat finds in the sender's own record who to hide the message from.
 
-Jails follow the same rule. `/jail`, `/unjail` and the timer change who is jailed, in `Moderation`, in the global phase. They send `JailSend` or `JailFree` to the player's region, which teleports the player and keeps where they were jailed from in the player's own record. A player who is released while offline goes back when they next join.
+`set_balances` is the only function that writes a balance, and it keeps `Ranks` right. `Ranks` keeps 40 accounts and `/baltop` shows ten, so the ten are known until more than 30 of the 40 have dropped out. Then the timer and `/baltop` read the accounts again, a thousand at a time.
+
+**Server-wide records change in the global phase.** The directory, balances, prices, mail and moderation change when many players do things at once. Region threads run at the same time, so two regions that read a server record, change it and write it back would lose one change. Calcentials writes these records only in the global phase, which runs one thing at a time: the commands that change them take `GlobalCtx`, and region code sends a message to the global instance (`SeenJoin`, `SeenQuit`, `AfkSync`, and `Sale` for `/sell`). Regions only read them, for example to check a mute when a player chats or a jail when a player teleports.
+
+Jails follow the same rule. `/jail`, `/unjail` and the timer change who is jailed, in `Standing` and `Sanctions`, in the global phase. They send `JailSend` or `JailFree` to the player's region, which teleports the player and keeps where they were jailed from in the player's own record. A player who is released while offline goes back when they next join.
 
 **Each record once.** A command reads each record it needs once. It changes the value and writes it once at most. A session record is written only if it changed. The one exception is `/back`: a teleport reads the player's saved record again and writes it only if `/back` changed, because the `player_teleport` handler sets it too, as Calcite sends that event from the 2026-12-18 nightly on.
 
@@ -64,7 +73,9 @@ Jails follow the same rule. `/jail`, `/unjail` and the timer change who is jaile
 
 **The teleport handler runs late.** It used to observe. Observers can't cancel, and it cancels a jailed player's teleports away from their jail.
 
-**Other plugins reach the economy through a service.** `EconomyService` exports `calcentials.economy` when the plugin loads. [Economy service](economy-service.md) is the guide for plugin authors. Reads work in either scope. Changes follow the rule above: they only work when the caller is in its global phase, so the bank is still written one thing at a time. The part is written by hand instead of with `@export_service`, so that a Calcite that can't export services yet, or a server that didn't grant `messaging`, still loads the rest of Calcentials and logs why the economy isn't shared.
+**Other plugins reach the economy through a service.** `EconomyService` exports `calcentials.economy` when the plugin loads. [Economy service](economy-service.md) is the guide for plugin authors. Reads work in either scope. Changes follow the rule above: they only work when the caller is in its global phase, so balances are still written one thing at a time. The part is written by hand instead of with `@export_service`, so that a Calcite that can't export services yet, or a server that didn't grant `messaging`, still loads the rest of Calcentials and logs why the economy isn't shared.
+
+**Data from older versions moves once.** `Upgrade` runs as Calcentials loads. It reads the records 0.3 and older kept for everyone, stores them as a record for each player and removes them. Calcite drops everything a failed load wrote, so the old records are only gone once the new ones are stored. An old record that can't be read is logged and left where it is.
 
 **Config reads.** Commands share parsed settings with their teleport helpers and language fallback. A pending chunk check skips config until it needs a destination or a message. The command event reads config only for a jailed player, and the teleport event skips it for normal travel.
 
@@ -78,6 +89,8 @@ To see the code that the attributes generate, run `calx expand calcentials.calx`
 
 `test/run.sh` puts `calcentials.calx` and `test/runner_main.calx` into one program. It links the program against `test/host.c`, a mock Calcite host that records each call. Then it runs commands and events, and prints what the host saw. The mock has two players, Steve and Alex, Steve's inventory, and a world that is air but for a wall of stone. It records teleports instead of doing them. Calls it doesn't have, such as `item_make`, return "unsupported". The runner can turn off its broadcasts, console commands, hunger, prefix layers and held slot, and turn on its ban list and terrain reads, to test what Calcentials does on an older or newer Calcite. The runner calls some message handlers directly, since the mock doesn't deliver messages. The test checks registration, config, permissions, stored records, messages, replies, console commands, the economy, selling, mail, moderation, jails, `/jump`, chat formatting, join and quit, and one run of the timer.
 
-### Teleport benchmark
+### Benchmarks
 
-Run `BENCH=1 sh test/run.sh` to time a release build against the mock host. It runs 3,000 calls each for loaded `/tpr`, `/home`, `/back` and `/warp`, including delivery of travel messages. It also times 200 calls to `/tpaall` with 100 recipients, counting the outgoing requests. The benchmark checks the number of teleports and messages and reports config reads, record reads and writes per call. It excludes the server's tick queue, chunk generation, network and client rendering.
+Run `BENCH=scale sh test/run.sh` to time what players do all the time, on a server that 100 players have joined and on one that 4,000 have: joins, quits, chat, commands, teleports, the economy, mail and the timer. It stores the data as 0.3 did, so it times moving it too. Each line has the fastest batch's nanoseconds per call, with the messages a call leads to, and the records and bytes it read and wrote. The two servers should cost about the same.
+
+Run `BENCH=1 sh test/run.sh` to time teleport commands in a release build against the mock host. It runs 3,000 calls each for loaded `/tpr`, `/home`, `/back` and `/warp`, including delivery of travel messages. It also times 200 calls to `/tpaall` with 100 recipients, counting the outgoing requests. The benchmark checks the number of teleports and messages and reports config reads, record reads and writes per call. It excludes the server's tick queue, chunk generation, network and client rendering.

@@ -4,6 +4,7 @@
 #
 #   sh test/run.sh            # run and compare
 #   BENCH=1 sh test/run.sh    # time teleport commands in a release build
+#   BENCH=scale sh test/run.sh    # time joins, chat, commands and the timer on servers of different sizes
 #   UPDATE=1 sh test/run.sh   # run and write test/expected.txt (check the diff before committing)
 #
 # CALCITE_SDK points at another SDK checkout, such as a Calcite clone's plugins/sdk.
@@ -17,7 +18,11 @@ cp "$here/host.c" "$build/host.c"
 cat "$here/../calcentials.calx" > "$build/calcentials.calx"
 if [ -n "${BENCH:-}" ]; then
     sed 's/^fn main()/pub fn smoke()/' "$here/runner_main.calx" >> "$build/calcentials.calx"
-    cat "$here/bench.calx" >> "$build/calcentials.calx"
+    if [ "$BENCH" = scale ]; then
+        cat "$here/scale.calx" >> "$build/calcentials.calx"
+    else
+        cat "$here/bench.calx" >> "$build/calcentials.calx"
+    fi
 else
     cat "$here/runner_main.calx" >> "$build/calcentials.calx"
 fi

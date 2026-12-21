@@ -1,0 +1,154 @@
+// Appended after the smoke runner's helpers by `BENCH=scale sh test/run.sh`. Times what players do
+// all the time on servers of different sizes, through the plugin's exports only. The server's data is
+// stored first in the format Calcentials 0.3 and older saved, so the load also migrates it.
+extern "C" fn test_bench_start(population: i32)
+extern "C" fn test_bench_time() -> i64
+extern "C" fn test_bench_bytes() -> i64
+extern "C" fn test_bench_reads() -> i32
+extern "C" fn test_bench_writes() -> i32
+extern "C" fn test_bench_failed() -> i32
+
+/// How long each case is timed for, and each batch of calls in it, in nanoseconds. The fastest batch
+/// counts, as whatever else the computer does only ever makes one slower.
+const CASE_NS: i64 = 200000000
+const BATCH_NS: i64 = 2000000
+
+/// A UUID as records keep it. Steve and Alex are the first two.
+fn uuid_of(i: i32) -> String {
+    if i < 2 { return "{i + 1}-{i + 1}" }
+    return "{0x4000000000000000u64 + u64.wrap(i) * 7919u64}-{0x9000000000000000u64 + u64.wrap(i) * 104729u64}"
+}
+
+fn name_of(i: i32) -> String {
+    if i == 0 { return String("Steve") }
+    if i == 1 { return String("Alex") }
+    return "Player_{i}"
+}
+
+/// A server that `n` players have joined. One in 20 is muted, one in 10 ignores two others, one in
+/// 20 turned messages off, one in 100 is in jail and one in 8 has mail.
+fn seed_server(n: i32) {
+    var seen_players = LinkedMap<String, Tag>()
+    var accounts = LinkedMap<String, Tag>()
+    var mutes = LinkedMap<String, Tag>()
+    var ignore_lists = LinkedMap<String, Tag>()
+    var jailed = LinkedMap<String, Tag>()
+    var boxes = LinkedMap<String, Tag>()
+    var no_msg = List<Tag>()
+    for i in 0..n {
+        let id = uuid_of(i)
+        let place = Place { x: f64(i), y: 64.0, z: 8.5 }
+        seen_players.insert(name_of(i).to_lower_root(), compound_tag([
+            ("name", Tag.String(name_of(i))), ("uuid", Tag.String(id.copy())), ("first", Tag.Long(1000)), ("last_join", Tag.Long(0)),
+            ("last_quit", Tag.Long(900000)), ("played", Tag.Long(3600000)), ("place", place.to_nbt()),
+        ]))
+        accounts.insert(id.copy(), Tag.Long(if i == 0 { 1000000000000i64 } else { 10000i64 + i64(i) }))
+        if i < 2 { continue }
+        if i % 20 == 2 { mutes.insert(id.copy(), compound_tag([("until", Tag.Long(9000000000000)), ("reason", Tag.String(String("spam")))])) }
+        if i % 10 == 3 { ignore_lists.insert(id.copy(), Tag.List([Tag.String(uuid_of(i - 1)), Tag.String(uuid_of(i / 2 + 2))])) }
+        if i % 20 == 4 { no_msg.push(Tag.String(id.copy())) }
+        if i % 100 == 5 { jailed.insert(id.copy(), compound_tag([("jail", Tag.String(String("main"))), ("cell", place.to_nbt()), ("until", Tag.Long(0)), ("reason", Tag.String(String("griefing")))])) }
+        if i % 8 == 6 { boxes.insert(id.copy(), Tag.List([Tag.String(String("<white>Alex<gray>: Want to trade some diamonds later?"))])) }
+    }
+    seed_record("Directory", [("players", Tag.Compound(seen_players))])
+    seed_record("Bank", [("accounts", Tag.Compound(accounts))])
+    seed_record("Mailboxes", [("boxes", Tag.Compound(boxes))])
+    seed_record("Moderation", [("mutes", Tag.Compound(mutes)), ("ignores", Tag.Compound(ignore_lists)), ("jailed", Tag.Compound(jailed)), ("no_msg", Tag.List(no_msg))])
+}
+
+/// Delivers what the plugin sent, as the server does at the end of a tick.
+fn deliver() {
+    loop {
+        let m = unsafe { test_host_take_message() }
+        if m == 0xffffffffffffffff { return }
+        let token = if m >> 48 == 0 { GLOBAL } else { REGION }
+        if calcite_v1_on_call(token, CALL_KIND_MESSAGE, m & 0xffffffff, u32.wrap((m >> 32) & 0xffff)) != 0 { panic("a message failed") }
+    }
+}
+
+/// Times one call from the host, with the messages it leads to.
+fn time_call(label: str, token: u64, kind: u32, target: u64, bytes: List<u8>, population: i32) {
+    unsafe { test_bench_start(population) }
+    unsafe { test_host_keep_messages(1) }
+    var n: i64 = 0
+    var status: i32 = 0
+    let start = unsafe { test_bench_time() }
+    var batch_start = start
+    var batch: i64 = 0
+    var best: i64 = i64.MAX
+    loop {
+        unsafe { test_host_advance(301000) }
+        unsafe { test_host_input(bytes.as_ptr(), bytes.len()) }
+        status = calcite_v1_on_call(token, kind, target, u32.wrap(u64(bytes.len())))
+        if status != 0 { break }
+        deliver()
+        n += 1
+        batch += 1
+        let now = unsafe { test_bench_time() }
+        if now - batch_start >= BATCH_NS {
+            if (now - batch_start) / batch < best { best = (now - batch_start) / batch }
+            batch_start = now
+            batch = 0
+        }
+        if now - start >= CASE_NS and n >= 5 and best != i64.MAX { break }
+    }
+    if status != 0 or unsafe { test_bench_failed() } != 0 {
+        println("{label}\tFAILED ({status})")
+        return
+    }
+    let reads = i64(unsafe { test_bench_reads() }) / n
+    let writes = i64(unsafe { test_bench_writes() }) / n
+    let bytes_per = unsafe { test_bench_bytes() } / n
+    println("{label}\t{best}\t{reads}\t{writes}\t{bytes_per}")
+}
+
+fn event_bytes(fields: List<(str, Tag)>) -> List<u8> {
+    var m = LinkedMap<String, Tag>()
+    m.insert(String("player"), Tag.Long(i64.wrap(STEVE)))
+    for (k, v) in fields { m.insert(String(k), v.copy()) }
+    return to_bytes(Tag.Compound(m))
+}
+
+fn time_event(label: str, event: u32, fields: List<(str, Tag)>) {
+    time_call(label, REGION, CALL_KIND_EVENT, u64(event), event_bytes(fields), 2)
+}
+
+fn time_command(label: str, token: u64, name: str, args: List<(str, Tag)>) {
+    time_call(label, token, CALL_KIND_COMMAND, 1, input(name, "player", STEVE, args), 2)
+}
+
+fn measure(n: i32) {
+    unsafe { test_host_wipe() }
+    seed_server(n)
+    unsafe { test_bench_start(2) }
+    let start = unsafe { test_bench_time() }
+    if calcite_v1_on_load(LOAD) != 0 { panic("load failed") }
+    println("# {n} players: loaded in {(unsafe { test_bench_time() } - start) / 1000} us")
+    println("case\tns\treads\twrites\tbytes")
+    // Fill the settings cache, as the timer does.
+    let empty: List<u8> = []
+    time_call("timer, 2 online", GLOBAL, CALL_KIND_TASK, u64(Heartbeat.callback()), empty, 2)
+    time_event("join", EVENT_PLAYER_JOIN, [])
+    time_event("quit", EVENT_PLAYER_QUIT, [])
+    time_event("any command", EVENT_COMMAND_PREPROCESS, [("command", arg("spawn"))])
+    time_event("/msg", EVENT_COMMAND_PREPROCESS, [("command", arg("msg Alex hello there"))])
+    time_event("chat", EVENT_PLAYER_CHAT, [("message", arg("hello there"))])
+    time_event("teleport", EVENT_PLAYER_TELEPORT, [("to", Vec3 { x: 1.0, y: 64.0, z: 1.0 }.to_nbt()), ("to_world", Tag.Long(i64.wrap(OVERWORLD)))])
+    time_event("respawn", EVENT_PLAYER_RESPAWN, [])
+    time_command("/balance", GLOBAL, "balance", [])
+    time_command("/pay", GLOBAL, "pay", [("target", arg("Alex")), ("amount", arg("0.01"))])
+    time_command("/mail", GLOBAL, "mail", [])
+    time_command("/seen", GLOBAL, "seen", [("name", arg("Alex"))])
+    time_command("/baltop", GLOBAL, "baltop", [])
+    time_command("/sethome", REGION, "sethome", [])
+    time_command("/home", REGION, "home", [])
+    time_command("/tpa", REGION, "tpa", [("target", Tag.Long(i64.wrap(ALEX)))])
+    time_command("/kits", GLOBAL, "kits", [])
+    time_call("timer, 100 online", GLOBAL, CALL_KIND_TASK, u64(Heartbeat.callback()), empty, 100)
+}
+
+fn main() {
+    unsafe { test_host_bind() }
+    unsafe { test_host_follow(1) }
+    for n in [100, 4000] { measure(n) }
+}

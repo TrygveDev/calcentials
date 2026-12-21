@@ -4,6 +4,20 @@ All notable changes to Calcentials are listed here. The format follows [Keep a C
 
 ## [Unreleased]
 
+Back up the `plugins-data` folder, beside the world's, before you update. Calcentials moves its data to a new format the first time it loads, and an older version doesn't see data that has moved.
+
+### Changed
+
+- Joins, quits, chat, commands, teleports and payments no longer cost more with each player who has ever joined. The directory, balances, mail and moderation were one record each for the whole server, read in full every time. They're now a small record for each player.
+- Commands start faster, as the SDK no longer decodes a command's input once for each command Calcentials has.
+- The parsed config is kept between commands. A reload still takes effect at once.
+- `/mail sendall` counts everyone who has joined, also those whose mailbox is full. A player who missed more than 50 letters to everyone gets the newest 50.
+
+### Fixed
+
+- On a server that thousands of players have joined, a join or a quit could take longer than the 10 ms Calcite gives a plugin in a tick. Five of those within a minute turn the plugin off until the server restarts.
+- The directory could reach the 1 MiB Calcite stores in one record, at a little over 4,000 players. After that, joins and quits would no longer have been saved.
+
 ## [0.3.1] - 2026-12-21
 
 ### Changed

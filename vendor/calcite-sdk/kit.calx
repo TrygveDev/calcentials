@@ -1320,6 +1320,31 @@ pub fn is_command(kind: u32) -> bool {
     return kind == CALL_KIND_COMMAND
 }
 
+/// Whether a command call's input may be for `name`, for generated dispatch. It decodes nothing, as
+/// each command of a plugin gets every command call. The host writes the name first; input that
+/// doesn't start with one may be for any command.
+pub fn may_name(data: List<u8>, name: str) -> bool {
+    // A compound, whose first field is a string called `command`.
+    if data.len() < 13 or data[0] != 10 or data[1] != 8 or not has_text(data, 2, "command") {
+        return true
+    }
+    return has_text(data, 11, name)
+}
+
+// Whether NBT has the string `text` at `at`, after its length.
+fn has_text(data: List<u8>, at: usize, text: str) -> bool {
+    let n = text.len()
+    if data.len() < at + 2 + n or usize(data[at]) * 256 + usize(data[at + 1]) != n {
+        return false
+    }
+    for i in 0..n {
+        if data[at + 2 + i] != text.byte_at(i) {
+            return false
+        }
+    }
+    return true
+}
+
 // --- events --------------------------------------------------------------------------------------
 
 /// An event as `@on` handlers get it: its ID and fields, which `set` changes and `cancel` cancels.
