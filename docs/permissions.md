@@ -40,6 +40,10 @@ Calcite checks a node in this order. First it asks the permission provider, if a
 | `calcentials.socialspy.others` | Op 2 | `/socialspy <player>` |
 | `calcentials.helpop` | Everyone | `/helpop` |
 | `calcentials.helpop.receive` | Op 2 | Gets `/helpop` messages |
+| `calcentials.staffchat` | Op 2 | `/staffchat`, and reading it |
+| `calcentials.clearchat` | Op 2 | `/clearchat` |
+| `calcentials.mutechat` | Op 2 | `/mutechat` |
+| `calcentials.chat.bypass` | Op 2 | Chats while `/mutechat` is on, with no `chat_cooldown_seconds`, and keeps their chat after `/clearchat` |
 | `calcentials.heal` | Op 2 | `/heal` |
 | `calcentials.heal.others` | Op 2 | `/heal <player>` |
 | `calcentials.feed` | Op 2 | `/feed` |

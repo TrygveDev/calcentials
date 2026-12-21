@@ -1,10 +1,25 @@
 load -> 0
-commands registered: 110
-permissions registered: 89
+commands registered: 116
+permissions registered: 93
 event subscriptions: 6
 --- default config.toml ---
 # Language for the console and players without a supported client locale: en, zh, ja, es or pt.
 language = "en"
+# The colours of every message: a name such as `gold`, or `#rrggbb`. This one is for headings
+# and labels.
+color_primary = "#8ea2ff"
+# Sentences.
+color_text = "#c9d1e6"
+# Names, numbers and places in them.
+color_value = "white"
+# The mark on what worked, and `on`.
+color_success = "#7bd88f"
+# What didn't work, and `off`.
+color_error = "#ff7b7b"
+# Hints and less important lines.
+color_muted = "#8a91a8"
+# Play a sound with a teleport request, new mail or a mention.
+sounds = true
 # How many homes a player may set, unless they have calcentials.sethome.unlimited.
 max_homes = 3
 # Each warp also needs its own node, calcentials.warps.<name>, to use it and see it in /warps.
@@ -32,23 +47,28 @@ spawn_on_first_join = true
 respawn_at_spawn = false
 # Lines shown to players when they join and with /motd.
 motd = [
-    "<gold>Welcome, <yellow>%player%<gold>!",
-    "<gray>Try <white>/spawn<gray>, <white>/sethome<gray> and <white>/tpa<gray>.",
+    "<primary>Welcome, <value>%player%<primary>!",
+    "<muted>Try <value>/spawn<muted>, <value>/sethome<muted> and <value>/tpa<muted>.",
 ]
 # Lines shown with /rules.
 rules = [
-    "<gold>1. <white>Be kind to other players.",
-    "<gold>2. <white>No griefing, stealing or cheating.",
-    "<gold>3. <white>Need help? Ask the staff with /helpop.",
+    "<primary>1. <text>Be kind to other players.",
+    "<primary>2. <text>No griefing, stealing or cheating.",
+    "<primary>3. <text>Need help? Ask the staff with <value>/helpop<text>.",
 ]
 # The message everyone sees when a player joins. Empty keeps the vanilla message.
 join_message = ""
 # The message everyone sees when a player leaves. Empty keeps the vanilla message.
 quit_message = ""
 # What /broadcast sends. `%message%` is the message.
-broadcast_format = "<dark_red>[<red>Broadcast<dark_red>] <white>%message%"
+broadcast_format = "<primary><bold>Broadcast</bold> <muted>» <value>%message%"
 # Broadcast to everyone when a player first joins.
-first_join_message = "<light_purple>Welcome <white>%player%<light_purple> to the server!"
+first_join_message = "<primary>Welcome <value>%player%<primary> to the server!"
+# Lines everyone gets in turn, one every `announcement_minutes`, while anyone is online. Empty
+# sends none.
+announcements = []
+# Minutes between announcements.
+announcement_minutes = 15
 # Minutes a player can stand still before they're marked AFK. 0 turns auto-AFK off.
 afk_after_minutes = 5
 # Minutes a player can stand still before they're kicked. 0 never kicks. Needs auto-AFK on.
@@ -100,11 +120,18 @@ jail_allowed_commands = [
 ]
 # How far /jump looks for a block, in blocks.
 jump_max_distance = 120
-# The chat format, such as `<gray>[%world%] <white>%player%<gray>: <white>%message%`. Empty
-# keeps vanilla's chat. When it's set, each chat message is cancelled and sent again in this
-# format, because Calcite never changes signed chat (D45). Players who /ignore the sender don't
-# see it.
+# The chat format, such as `%prefix%<value>%player% <muted>» <text>%message%`. `%prefix%` is
+# the prefix another plugin gives the player, such as a rank, and `%world%` the world they're
+# in. Clicking the name starts a private message. Empty keeps vanilla's chat. When it's set,
+# each chat message is cancelled and sent again in this format, because Calcite never changes
+# signed chat (D45). Players who /ignore the sender don't see it.
 chat_format = ""
+# Tell a player over their hotbar when someone writes `@` and their name in chat. `chat_format`
+# also colours the name.
+chat_mentions = true
+# Seconds a player waits between chat messages. 0 means no wait. calcentials.chat.bypass skips
+# it.
+chat_cooldown_seconds = 0
 # EssentialsX world names and the Calcite worlds they import into, one `old=new` per line.
 import_worlds = [
     "world=minecraft:overworld",
@@ -114,123 +141,122 @@ import_worlds = [
 --- manifest ---
 id = "calcentials"
 name = "Calcentials"
-version = "0.3.1"
+version = "0.4.0"
 api_version = "1.5"
 == /homes (player) -> 0
-text <gray>No homes yet. Set one with /sethome.
-reply 0 <gray>No homes yet. Set one with /sethome.
+text <#8a91a8>No homes yet. Set one with /sethome.
+reply 0 <#8a91a8>No homes yet. Set one with /sethome.
 == /warps (console) -> 0
-text <gray>No warps yet.
-reply 0 <gray>No warps yet.
+text <#8a91a8>No warps yet.
+reply 0 <#8a91a8>No warps yet.
 == /kits (console) -> 0
-text <gold>Kits: <white>starter
-reply 0 <gold>Kits: <white>starter
+reply 0 <#8ea2ff>Kits <#8a91a8>(1)<#8ea2ff>: <white>[starter](run_command /kit starter | <white>Click to take it/<#8a91a8>/kit starter)
 == /tpdeny (player) -> 0
-text <red>You have no open teleport request.
-reply 1 <red>You have no open teleport request.
+text <#ff7b7b>✖ You have no open teleport request.
+reply 1 <#ff7b7b>✖ You have no open teleport request.
 == /tpno alias (player) -> 0
-text <red>You have no open teleport request.
-reply 1 <red>You have no open teleport request.
+text <#ff7b7b>✖ You have no open teleport request.
+reply 1 <#ff7b7b>✖ You have no open teleport request.
 == /r (player) -> 0
-text <red>No one to reply to.
-reply 1 <red>No one to reply to.
+text <#ff7b7b>✖ No one to reply to.
+reply 1 <#ff7b7b>✖ No one to reply to.
 == /god (player) -> 0
 message 1 1958463598 71 0
 == /god: message 1958463598 -> 0
-write 1 1 1 EssLive 207
+write 1 1 1 EssLive 227
 abilities 1 0.050 0.100
-text <green>God mode on.
-send 1 <green>God mode on.
+text <#7bd88f>✔ <#c9d1e6>God mode <#7bd88f>on<#c9d1e6>.
+send 1 <#7bd88f>✔ <#c9d1e6>God mode <#7bd88f>on<#c9d1e6>.
 == /tgm alias (player) -> 0
 message 1 1958463598 71 0
 == /tgm: message 1958463598 -> 0
-write 1 1 1 EssLive 207
+write 1 1 1 EssLive 227
 abilities 0 0.050 0.100
-text <green>God mode off.
-send 1 <green>God mode off.
+text <#7bd88f>✔ <#c9d1e6>God mode <#ff7b7b>off<#c9d1e6>.
+send 1 <#7bd88f>✔ <#c9d1e6>God mode <#ff7b7b>off<#c9d1e6>.
 == /god (before leaving) (player) -> 0
 message 1 1958463598 71 0
 == /god before leaving: message 1958463598 -> 0
-write 1 1 1 EssLive 207
+write 1 1 1 EssLive 227
 abilities 1 0.050 0.100
-text <green>God mode on.
-send 1 <green>God mode on.
+text <#7bd88f>✔ <#c9d1e6>God mode <#7bd88f>on<#c9d1e6>.
+send 1 <#7bd88f>✔ <#c9d1e6>God mode <#7bd88f>on<#c9d1e6>.
 == /god (after coming back) (player) -> 0
 message 1 1958463598 71 0
 == /god after coming back: message 1958463598 -> 0
-write 1 1 1 EssLive 207
+write 1 1 1 EssLive 227
 abilities 0 0.050 0.100
-text <green>God mode off.
-send 1 <green>God mode off.
+text <#7bd88f>✔ <#c9d1e6>God mode <#ff7b7b>off<#c9d1e6>.
+send 1 <#7bd88f>✔ <#c9d1e6>God mode <#ff7b7b>off<#c9d1e6>.
 == /fly (player) -> 0
 message 1 1958463598 71 0
 == /fly: message 1958463598 -> 0
 abilities 4 0.050 0.100
-text <green>Flying on.
-send 1 <green>Flying on.
+text <#7bd88f>✔ <#c9d1e6>Flying <#7bd88f>on<#c9d1e6>.
+send 1 <#7bd88f>✔ <#c9d1e6>Flying <#7bd88f>on<#c9d1e6>.
 == /speed 10 (player) -> 0
 check calcentials.speed.bypass
 message 1 1958463598 73 0
 == /speed 10: message 1958463598 -> 0
 abilities 4 0.050 0.500
-text <green>Walking speed set to <white>10<green>.
-send 1 <green>Walking speed set to <white>10<green>.
+text <#7bd88f>✔ <#c9d1e6>Walking speed set to <white>10<#c9d1e6>.
+send 1 <#7bd88f>✔ <#c9d1e6>Walking speed set to <white>10<#c9d1e6>.
 == /fly Steve off (player) -> 0
 message 1 1958463598 71 0
 == /fly Steve off: message 1958463598 -> 0
 abilities 0 0.050 0.500
-text <green>Flying off.
-send 1 <green>Flying off.
+text <#7bd88f>✔ <#c9d1e6>Flying <#ff7b7b>off<#c9d1e6>.
+send 1 <#7bd88f>✔ <#c9d1e6>Flying <#ff7b7b>off<#c9d1e6>.
 == /speed 0.5 (player) -> 0
 check calcentials.speed.bypass
 message 1 1958463598 74 0
 == /speed 0.5: message 1958463598 -> 0
 abilities 0 0.050 0.050
-text <green>Walking speed set to <white>0.5<green>.
-send 1 <green>Walking speed set to <white>0.5<green>.
+text <#7bd88f>✔ <#c9d1e6>Walking speed set to <white>0.5<#c9d1e6>.
+send 1 <#7bd88f>✔ <#c9d1e6>Walking speed set to <white>0.5<#c9d1e6>.
 == /speed fast (player) -> 0
-text <red>Give a speed from 0 to 10.
-reply 1 <red>Give a speed from 0 to 10.
+text <#ff7b7b>✖ Give a speed from 0 to 10.
+reply 1 <#ff7b7b>✖ Give a speed from 0 to 10.
 == /fly Alex on (player) -> 0
 check calcentials.fly.others
 message 1 1958463598 71 0
 == /fly Alex on: message 1958463598 -> 0
 abilities 4 0.050 0.050
-text <green>Flying on.
-send 2 <green>Flying on.
-message 1 1073477479 66 0
+text <#7bd88f>✔ <#c9d1e6>Flying <#7bd88f>on<#c9d1e6>.
+send 2 <#7bd88f>✔ <#c9d1e6>Flying <#7bd88f>on<#c9d1e6>.
+message 1 1073477479 92 0
 == /fly Alex on: message 1073477479 -> 0
-text <green>Flying on for <white>Alex<green>.
-send 1 <green>Flying on for <white>Alex<green>.
+text <#7bd88f>✔ <#c9d1e6>Flying <#7bd88f>on<#c9d1e6> for <white>Alex<#c9d1e6>.
+send 1 <#7bd88f>✔ <#c9d1e6>Flying <#7bd88f>on<#c9d1e6> for <white>Alex<#c9d1e6>.
 == /god Alex (console) -> 0
 message 1 1958463598 71 0
 == /god Alex: message 1958463598 -> 0
-write 1 2 1 EssLive 207
+write 1 2 1 EssLive 227
 abilities 5 0.050 0.050
-text <green>God mode on.
-send 2 <green>God mode on.
-log 2 God mode on for Alex.
+text <#7bd88f>✔ <#c9d1e6>God mode <#7bd88f>on<#c9d1e6>.
+send 2 <#7bd88f>✔ <#c9d1e6>God mode <#7bd88f>on<#c9d1e6>.
+log 2 ✔ God mode on for Alex.
 == /flyspeed 10 Alex (console) -> 0
 message 1 1958463598 73 0
 == /flyspeed 10 Alex: message 1958463598 -> 0
 abilities 5 0.500 0.050
-text <green>Flying speed set to <white>10<green>.
-send 2 <green>Flying speed set to <white>10<green>.
-log 2 Flying speed set to 10 for Alex.
+text <#7bd88f>✔ <#c9d1e6>Flying speed set to <white>10<#c9d1e6>.
+send 2 <#7bd88f>✔ <#c9d1e6>Flying speed set to <white>10<#c9d1e6>.
+log 2 ✔ Flying speed set to 10 for Alex.
 == /walkspeed 2 (player) -> 0
 check calcentials.speed.bypass
 message 1 1958463598 72 0
 == /walkspeed 2: message 1958463598 -> 0
 abilities 5 0.500 0.144
-text <green>Walking speed set to <white>2<green>.
-send 1 <green>Walking speed set to <white>2<green>.
+text <#7bd88f>✔ <#c9d1e6>Walking speed set to <white>2<#c9d1e6>.
+send 1 <#7bd88f>✔ <#c9d1e6>Walking speed set to <white>2<#c9d1e6>.
 == /fly (console, no target) -> 0
-text <red>Name a player when you run this from the console.
-reply 1 <red>Name a player when you run this from the console.
+text <#ff7b7b>✖ Name a player when you run this from the console.
+reply 1 <#ff7b7b>✖ Name a player when you run this from the console.
 == /fly Steve (Alex, without .others) -> 0
 check calcentials.fly.others
-text <red>You can only do that to yourself.
-reply 1 <red>You can only do that to yourself.
+text <#ff7b7b>✖ You can only do that to yourself.
+reply 1 <#ff7b7b>✖ You can only do that to yourself.
 == /fly Alex maybe (player) -> 0
 text on | off
 reply 1 on | off
@@ -238,9 +264,9 @@ reply 1 on | off
 check calcentials.afk.others
 message 1 1588466250 41 0
 == /afk: message 1588466250 -> 0
-write 1 1 1 EssLive 207
-text <gray>* Steve is now AFK
-broadcast <gray>* Steve is now AFK
+write 1 1 1 EssLive 227
+text <#8a91a8>Steve is now AFK
+broadcast <#8a91a8>Steve is now AFK
 message 0 1810739809 38 0
 == /afk: message 1810739809 -> 0
 write 0 0 1 Idle 116
@@ -249,193 +275,191 @@ check calcentials.afk.others
 by_name Alex
 message 1 1588466250 44 0
 == /afk Alex brb: message 1588466250 -> 0
-write 1 2 1 EssLive 207
-text <gray>* Alex is now AFK: brb
-broadcast <gray>* Alex is now AFK: brb
+write 1 2 1 EssLive 227
+text <#8a91a8>Alex is now AFK: brb
+broadcast <#8a91a8>Alex is now AFK: brb
 message 0 1810739809 38 0
 == /afk Alex brb: message 1810739809 -> 0
 write 0 0 1 Idle 199
 == /kit (player) -> 0
-text <gold>Kits: <white>starter
-reply 0 <gold>Kits: <white>starter
+reply 0 <#8ea2ff>Kits <#8a91a8>(1)<#8ea2ff>: <white>[starter](run_command /kit starter | <white>Click to take it/<#8a91a8>/kit starter)
 == /kit starter (player) -> 0
 message 1 1704780639 52 0
 == /kit starter: message 1704780639 -> 0
 inventory_set 0 42
 inventory_set 1 44
 inventory_set 2 36
-write 1 1 0 EssData 144
-text <green>Here's your <white>starter<green> kit.
-send 1 <green>Here's your <white>starter<green> kit.
+write 1 1 0 EssData 179
+text <#7bd88f>✔ <#c9d1e6>Here's your <white>starter<#c9d1e6> kit.
+send 1 <#7bd88f>✔ <#c9d1e6>Here's your <white>starter<#c9d1e6> kit.
 == /kit starter again (player) -> 0
 message 1 1704780639 52 0
 == /kit starter again: message 1704780639 -> 0
-text <red>You can take starter again in 1d.
-send 1 <red>You can take starter again in 1d.
+text <#ff7b7b>✖ You can take starter again in 1d.
+send 1 <#ff7b7b>✖ You can take starter again in 1d.
 == /kitreset starter (player) -> 0
 message 1 1704780639 52 0
 == /kitreset starter: message 1704780639 -> 0
-write 1 1 0 EssData 126
-text <green>You can take the <white>starter<green> kit again.
-send 1 <green>You can take the <white>starter<green> kit again.
+write 1 1 0 EssData 161
+text <#7bd88f>✔ <#c9d1e6>You can take the <white>starter<#c9d1e6> kit again.
+send 1 <#7bd88f>✔ <#c9d1e6>You can take the <white>starter<#c9d1e6> kit again.
 == /kit nope (player) -> 0
-text <red>No kit called nope. Try /kits.
-reply 1 <red>No kit called nope. Try /kits.
+text <#ff7b7b>✖ No kit called nope. <#8a91a8>Try /kits.
+reply 1 <#ff7b7b>✖ No kit called nope. <#8a91a8>Try /kits.
 == /heal (console, no target) -> 0
-text <red>Name a player when you run this from the console.
-reply 1 <red>Name a player when you run this from the console.
+text <#ff7b7b>✖ Name a player when you run this from the console.
+reply 1 <#ff7b7b>✖ Name a player when you run this from the console.
 == /heal Steve (console) -> 0
 console effect clear Steve
 message 1 1958463598 71 0
 == /heal Steve: message 1958463598 -> 0
 heal 1 1024.0
 food 1 20 10.0
-text <green>You've been healed.
-send 1 <green>You've been healed.
-log 2 Healed Steve.
+text <#7bd88f>✔ <#c9d1e6>You've been healed.
+send 1 <#7bd88f>✔ <#c9d1e6>You've been healed.
+log 2 ✔ Healed Steve.
 == /heal (player) -> 0
 console effect clear Steve
 message 1 1958463598 71 0
 == /heal: message 1958463598 -> 0
 heal 1 1024.0
 food 1 20 10.0
-text <green>You've been healed.
-send 1 <green>You've been healed.
+text <#7bd88f>✔ <#c9d1e6>You've been healed.
+send 1 <#7bd88f>✔ <#c9d1e6>You've been healed.
 == /heal (player, no console) -> 0
 message 1 1958463598 71 0
 == /heal without console: message 1958463598 -> 0
 heal 1 1024.0
 food 1 20 10.0
-text <green>You've been healed.
-send 1 <green>You've been healed.
+text <#7bd88f>✔ <#c9d1e6>You've been healed.
+send 1 <#7bd88f>✔ <#c9d1e6>You've been healed.
 == /feed (player) -> 0
 message 1 1958463598 71 0
 == /feed: message 1958463598 -> 0
 food 1 20 10.0
-text <green>You've been fed.
-send 1 <green>You've been fed.
+text <#7bd88f>✔ <#c9d1e6>You've been fed.
+send 1 <#7bd88f>✔ <#c9d1e6>You've been fed.
 == /feed Steve (console) -> 0
 message 1 1958463598 71 0
 == /feed Steve: message 1958463598 -> 0
 food 1 20 10.0
-text <green>You've been fed.
-send 1 <green>You've been fed.
-log 2 Fed Steve.
+text <#7bd88f>✔ <#c9d1e6>You've been fed.
+send 1 <#7bd88f>✔ <#c9d1e6>You've been fed.
+log 2 ✔ Fed Steve.
 == /feed (player, no hunger call) -> 0
 message 1 1958463598 71 0
 == /feed without the hunger call: message 1958463598 -> 0
-text <red>Calcite can't change hunger yet.
-send 1 <red>Calcite can't change hunger yet.
+text <#ff7b7b>✖ Calcite can't change hunger yet.
+send 1 <#ff7b7b>✖ Calcite can't change hunger yet.
 == /heal (player, no hunger call) -> 0
 console effect clear Steve
 message 1 1958463598 71 0
 == /heal without the hunger call: message 1958463598 -> 0
 heal 1 1024.0
-text <green>You've been healed.
-send 1 <green>You've been healed.
+text <#7bd88f>✔ <#c9d1e6>You've been healed.
+send 1 <#7bd88f>✔ <#c9d1e6>You've been healed.
 == /feed Steve (Alex, without .others) -> 0
 check calcentials.feed.others
-text <red>You can only do that to yourself.
-reply 1 <red>You can only do that to yourself.
+text <#ff7b7b>✖ You can only do that to yourself.
+reply 1 <#ff7b7b>✖ You can only do that to yourself.
 == /sethome (player) -> 0
-write 1 1 0 EssData 222
-text <green>Home <white>home<green> set.
-reply 0 <green>Home <white>home<green> set.
+write 1 1 0 EssData 257
+text <#7bd88f>✔ <#c9d1e6>Home <white>home<#c9d1e6> set.
+reply 0 <#7bd88f>✔ <#c9d1e6>Home <white>home<#c9d1e6> set.
 == /home Alex:base with none (player) -> 0
 by_name Alex
 check calcentials.home.others
 message 1 1657958929 163 0
 == /home Alex:base: message 1657958929 -> 0
-message 1 1073477479 49 0
+message 1 1073477479 55 0
 == /home Alex:base: message 1073477479 -> 0
-text <red>Alex has no homes.
-send 1 <red>Alex has no homes.
+text <#ff7b7b>✖ Alex has no homes.
+send 1 <#ff7b7b>✖ Alex has no homes.
 == /sethome Alex:base (player) -> 0
 by_name Alex
 check calcentials.sethome.others
 message 1 1657958929 163 0
 == /sethome Alex:base: message 1657958929 -> 0
-write 1 2 0 EssData 222
-message 1 1073477479 66 0
+write 1 2 0 EssData 257
+message 1 1073477479 77 0
 == /sethome Alex:base: message 1073477479 -> 0
-text <green>Home <white>Alex:base<green> set.
-send 1 <green>Home <white>Alex:base<green> set.
+text <#7bd88f>✔ <#c9d1e6>Home <white>Alex:base<#c9d1e6> set.
+send 1 <#7bd88f>✔ <#c9d1e6>Home <white>Alex:base<#c9d1e6> set.
 == /renamehome Alex:base camp (player) -> 0
 by_name Alex
 check calcentials.sethome.others
 message 1 1657958929 167 0
 == /renamehome Alex:base camp: message 1657958929 -> 0
-write 1 2 0 EssData 222
-message 1 1073477479 88 0
+write 1 2 0 EssData 257
+message 1 1073477479 98 0
 == /renamehome Alex:base camp: message 1073477479 -> 0
-text <green>Home <white>Alex:base<green> is now <white>camp<green>.
-send 1 <green>Home <white>Alex:base<green> is now <white>camp<green>.
+text <#7bd88f>✔ <#c9d1e6>Home <white>Alex:base<#c9d1e6> is now <white>camp<#c9d1e6>.
+send 1 <#7bd88f>✔ <#c9d1e6>Home <white>Alex:base<#c9d1e6> is now <white>camp<#c9d1e6>.
 == /homes Alex (player) -> 0
 by_name Alex
 check calcentials.home.others
 message 1 1657958929 159 0
 == /homes Alex: message 1657958929 -> 0
-message 1 1073477479 61 0
+message 1 1073477479 202 0
 == /homes Alex: message 1073477479 -> 0
-text <gold>Alex's homes (1): <white>camp
-send 1 <gold>Alex's homes (1): <white>camp
+send 1 <#8ea2ff>Alex's homes <#8a91a8>(1)<#8ea2ff>: <white>[camp](run_command /home Alex:camp | <white>Click to teleport/<#8a91a8>/home Alex:camp)
 == /home Alex:camp (player) -> 0
 by_name alex
 check calcentials.home.others
 message 1 1657958929 163 0
 == /home Alex:camp: message 1657958929 -> 0
-message 1 1713307614 188 0
+message 1 1713307614 187 0
 == /home Alex:camp: message 1713307614 -> 0
 teleport 1 10.50 64.00 -20.50
-write 1 1 0 EssData 318
-write 1 1 1 EssLive 207
-text <green>Teleporting to <white>Alex:camp<green>.
-send 1 <green>Teleporting to <white>Alex:camp<green>.
+write 1 1 0 EssData 353
+write 1 1 1 EssLive 227
+text <#7bd88f>✔ <#c9d1e6>Teleporting to <white>Alex:camp<#c9d1e6>.
+send 1 <#7bd88f>✔ <#c9d1e6>Teleporting to <white>Alex:camp<#c9d1e6>.
 == /delhome Alex:camp (player) -> 0
 by_name Alex
 check calcentials.delhome.others
 message 1 1657958929 163 0
 == /delhome Alex:camp: message 1657958929 -> 0
-write 1 2 0 EssData 126
-message 1 1073477479 70 0
+write 1 2 0 EssData 161
+message 1 1073477479 81 0
 == /delhome Alex:camp: message 1073477479 -> 0
-text <green>Home <white>Alex:camp<green> deleted.
-send 1 <green>Home <white>Alex:camp<green> deleted.
+text <#7bd88f>✔ <#c9d1e6>Home <white>Alex:camp<#c9d1e6> deleted.
+send 1 <#7bd88f>✔ <#c9d1e6>Home <white>Alex:camp<#c9d1e6> deleted.
 == /home Steve:home (Alex, without .others) -> 0
 by_name Steve
 check calcentials.home.others
-text <red>You can only use your own homes.
-reply 1 <red>You can only use your own homes.
+text <#ff7b7b>✖ You can only use your own homes.
+reply 1 <#ff7b7b>✖ You can only use your own homes.
 == /home Nobody:x (player) -> 0
 by_name Nobody
-text <red>Nobody has to be online for that.
-reply 1 <red>Nobody has to be online for that.
+text <#ff7b7b>✖ Nobody has to be online for that.
+reply 1 <#ff7b7b>✖ Nobody has to be online for that.
 == /spawn with none (player) -> 0
-text <red>No spawn is set. An admin can set one with /setspawn.
-reply 1 <red>No spawn is set. An admin can set one with /setspawn.
+text <#ff7b7b>✖ No spawn is set. <#8a91a8>An admin can set one with /setspawn.
+reply 1 <#ff7b7b>✖ No spawn is set. <#8a91a8>An admin can set one with /setspawn.
 == /setspawn (player) -> 0
 write 0 0 0 ServerData 189
-text <green>Spawn set.
-reply 0 <green>Spawn set.
+text <#7bd88f>✔ <#c9d1e6>Spawn set.
+reply 0 <#7bd88f>✔ <#c9d1e6>Spawn set.
 == /spawn Alex (console) -> 0
 message 1 1713307614 175 0
 == /spawn Alex: message 1713307614 -> 0
 teleport 2 10.50 64.00 -20.50
-write 1 2 0 EssData 222
-text <green>Teleporting to spawn.
-send 2 <green>Teleporting to spawn.
-log 2 Sent Alex to spawn.
+write 1 2 0 EssData 257
+text <#7bd88f>✔ <#c9d1e6>Teleporting to spawn.
+send 2 <#7bd88f>✔ <#c9d1e6>Teleporting to spawn.
+log 2 ✔ Sent Alex to spawn.
 == /spawn (player) -> 0
 message 1 1713307614 175 0
 == /spawn: message 1713307614 -> 0
 teleport 1 10.50 64.00 -20.50
-write 1 1 1 EssLive 207
-text <green>Teleporting to spawn.
-send 1 <green>Teleporting to spawn.
+write 1 1 1 EssLive 227
+text <#7bd88f>✔ <#c9d1e6>Teleporting to spawn.
+send 1 <#7bd88f>✔ <#c9d1e6>Teleporting to spawn.
 == /setspawn world (Alex) -> 0
 write 0 0 0 ServerData 300
-text <green>Spawn for <white>minecraft:overworld<green> set. /spawn in this world comes here.
-reply 0 <green>Spawn for <white>minecraft:overworld<green> set. /spawn in this world comes here.
+text <#7bd88f>✔ <#c9d1e6>Spawn for <white>minecraft:overworld<#c9d1e6> set. /spawn in this world comes here.
+reply 0 <#7bd88f>✔ <#c9d1e6>Spawn for <white>minecraft:overworld<#c9d1e6> set. /spawn in this world comes here.
 == /setspawn bogus (player) -> 0
 text /setspawn | /setspawn world
 reply 1 /setspawn | /setspawn world
@@ -443,265 +467,253 @@ reply 1 /setspawn | /setspawn world
 message 1 1713307614 175 0
 == /spawn with a world spawn: message 1713307614 -> 0
 teleport 1 30.50 64.00 -20.50
-write 1 1 1 EssLive 207
-text <green>Teleporting to spawn.
-send 1 <green>Teleporting to spawn.
+write 1 1 1 EssLive 227
+text <#7bd88f>✔ <#c9d1e6>Teleporting to spawn.
+send 1 <#7bd88f>✔ <#c9d1e6>Teleporting to spawn.
 == /delspawn the_nether (console) -> 0
-text <red>minecraft:the_nether has no spawn of its own. Worlds with one: minecraft:overworld.
-reply 1 <red>minecraft:the_nether has no spawn of its own. Worlds with one: minecraft:overworld.
+text <#ff7b7b>✖ minecraft:the_nether has no spawn of its own. <#8a91a8>Worlds with one: minecraft:overworld.
+reply 1 <#ff7b7b>✖ minecraft:the_nether has no spawn of its own. <#8a91a8>Worlds with one: minecraft:overworld.
 == /delspawn (console, no world) -> 0
-text <red>Name a world when you run this from the console.
-reply 1 <red>Name a world when you run this from the console.
+text <#ff7b7b>✖ Name a world when you run this from the console.
+reply 1 <#ff7b7b>✖ Name a world when you run this from the console.
 == /delspawn (player) -> 0
 write 0 0 0 ServerData 189
-text <green>Removed <white>minecraft:overworld<green>'s own spawn. /spawn there goes to the server's spawn.
-reply 0 <green>Removed <white>minecraft:overworld<green>'s own spawn. /spawn there goes to the server's spawn.
+text <#7bd88f>✔ <#c9d1e6>Removed <white>minecraft:overworld<#c9d1e6>'s own spawn. /spawn there goes to the server's spawn.
+reply 0 <#7bd88f>✔ <#c9d1e6>Removed <white>minecraft:overworld<#c9d1e6>'s own spawn. /spawn there goes to the server's spawn.
 == /delspawn again (player) -> 0
-text <red>minecraft:overworld has no spawn of its own. Worlds with one: none.
-reply 1 <red>minecraft:overworld has no spawn of its own. Worlds with one: none.
+text <#ff7b7b>✖ minecraft:overworld has no spawn of its own. <#8a91a8>Worlds with one: none.
+reply 1 <#ff7b7b>✖ minecraft:overworld has no spawn of its own. <#8a91a8>Worlds with one: none.
 == /spawn after /delspawn (player) -> 0
 message 1 1713307614 175 0
 == /spawn after /delspawn: message 1713307614 -> 0
 teleport 1 10.50 64.00 -20.50
-write 1 1 1 EssLive 207
-text <green>Teleporting to spawn.
-send 1 <green>Teleporting to spawn.
+write 1 1 1 EssLive 227
+text <#7bd88f>✔ <#c9d1e6>Teleporting to spawn.
+send 1 <#7bd88f>✔ <#c9d1e6>Teleporting to spawn.
 == /back Alex (player) -> 0
 check calcentials.back.others
 message 1 1713307614 175 0
 == /back Alex: message 1713307614 -> 0
 teleport 2 30.50 64.00 -20.50
-text <green>Going back.
-send 2 <green>Going back.
-message 1 1073477479 76 0
+text <#7bd88f>✔ <#c9d1e6>Going back.
+send 2 <#7bd88f>✔ <#c9d1e6>Going back.
+message 1 1073477479 87 0
 == /back Alex: message 1073477479 -> 0
-text <green>Sent <white>Alex<green> to where they were.
-send 1 <green>Sent <white>Alex<green> to where they were.
+text <#7bd88f>✔ <#c9d1e6>Sent <white>Alex<#c9d1e6> to where they were.
+send 1 <#7bd88f>✔ <#c9d1e6>Sent <white>Alex<#c9d1e6> to where they were.
 == /setwarp hub (player) -> 0
 write 0 0 0 ServerData 284
-text <green>Warp <white>hub<green> set.
-reply 0 <green>Warp <white>hub<green> set.
+text <#7bd88f>✔ <#c9d1e6>Warp <white>hub<#c9d1e6> set.
+reply 0 <#7bd88f>✔ <#c9d1e6>Warp <white>hub<#c9d1e6> set.
 == /warp (player) -> 0
-text <gold>Warps (1): <white>hub
-reply 0 <gold>Warps (1): <white>hub
+reply 0 <#8ea2ff>Warps <#8a91a8>(1)<#8ea2ff>: <white>[hub](run_command /warp hub | <white>Click to teleport/<#8a91a8>/warp hub)
 == /warp hub Alex (player) -> 0
 check calcentials.warp.others
-message 1 1713307614 200 0
+message 1 1713307614 198 0
 == /warp hub Alex: message 1713307614 -> 0
 teleport 2 10.50 64.00 -20.50
-text <green>Warping to <white>hub<green>.
-send 2 <green>Warping to <white>hub<green>.
-message 1 1073477479 83 0
+text <#7bd88f>✔ <#c9d1e6>Warping to <white>hub<#c9d1e6>.
+send 2 <#7bd88f>✔ <#c9d1e6>Warping to <white>hub<#c9d1e6>.
+message 1 1073477479 93 0
 == /warp hub Alex: message 1073477479 -> 0
-text <green>Sent <white>Alex<green> to warp <white>hub<green>.
-send 1 <green>Sent <white>Alex<green> to warp <white>hub<green>.
+text <#7bd88f>✔ <#c9d1e6>Sent <white>Alex<#c9d1e6> to warp <white>hub<#c9d1e6>.
+send 1 <#7bd88f>✔ <#c9d1e6>Sent <white>Alex<#c9d1e6> to warp <white>hub<#c9d1e6>.
 == /warpinfo hub (console) -> 0
-text <gold>Warp <white>hub<gold> is at <white>10, 64, -21<gold> in <white>minecraft:overworld<gold>.
-reply 0 <gold>Warp <white>hub<gold> is at <white>10, 64, -21<gold> in <white>minecraft:overworld<gold>.
+reply 0 <#c9d1e6>Warp <white>[hub](run_command /warp hub | <white>Click to teleport/<#8a91a8>/warp hub)<#c9d1e6> is at <white>10, 64, -21<#c9d1e6> in <white>minecraft:overworld<#c9d1e6>.
 == /warp hub with warp_permissions (Alex) -> 0
 check calcentials.warps.hub
-message 1 1713307614 200 0
+message 1 1713307614 198 0
 == /delwarp hub (player) -> 0
 write 0 0 0 ServerData 189
-text <green>Warp <white>hub<green> deleted.
-reply 0 <green>Warp <white>hub<green> deleted.
+text <#7bd88f>✔ <#c9d1e6>Warp <white>hub<#c9d1e6> deleted.
+reply 0 <#7bd88f>✔ <#c9d1e6>Warp <white>hub<#c9d1e6> deleted.
 == /tptoggle Alex off (console) -> 0
 message 1 1958463598 71 0
 == /tptoggle Alex off: message 1713307614 -> 0
 teleport 2 10.50 64.00 -20.50
-write 1 2 1 EssLive 207
-text <green>Warping to <white>hub<green>.
-send 2 <green>Warping to <white>hub<green>.
+write 1 2 1 EssLive 227
+text <#7bd88f>✔ <#c9d1e6>Warping to <white>hub<#c9d1e6>.
+send 2 <#7bd88f>✔ <#c9d1e6>Warping to <white>hub<#c9d1e6>.
 == /tptoggle Alex off: message 1958463598 -> 0
-write 1 2 0 EssData 222
-text <green>Teleport requests off.
-send 2 <green>Teleport requests off.
-log 2 Teleport requests off for Alex.
+write 1 2 0 EssData 257
+text <#7bd88f>✔ <#c9d1e6>Teleport requests <#ff7b7b>off<#c9d1e6>.
+send 2 <#7bd88f>✔ <#c9d1e6>Teleport requests <#ff7b7b>off<#c9d1e6>.
+log 2 ✔ Teleport requests off for Alex.
 == /tpauto (player) -> 0
 message 1 1958463598 71 0
 == /tpauto: message 1958463598 -> 0
-write 1 1 0 EssData 318
-text <green>Teleport auto-accept on.
-send 1 <green>Teleport auto-accept on.
+write 1 1 0 EssData 353
+text <#7bd88f>✔ <#c9d1e6>Teleport auto-accept <#7bd88f>on<#c9d1e6>.
+send 1 <#7bd88f>✔ <#c9d1e6>Teleport auto-accept <#7bd88f>on<#c9d1e6>.
 == /tpauto off (player) -> 0
 message 1 1958463598 71 0
 == /tpauto off: message 1958463598 -> 0
-write 1 1 0 EssData 318
-text <green>Teleport auto-accept off.
-send 1 <green>Teleport auto-accept off.
+write 1 1 0 EssData 353
+text <#7bd88f>✔ <#c9d1e6>Teleport auto-accept <#ff7b7b>off<#c9d1e6>.
+send 1 <#7bd88f>✔ <#c9d1e6>Teleport auto-accept <#ff7b7b>off<#c9d1e6>.
 == /msg Alex hi (vanilla) -> 0
 by_name Alex
-write 1 1 1 EssLive 207
+write 1 1 1 EssLive 227
 message 1 2053955614 30 0
 == /r after /msg (player) -> 0
 message 1 1012987214 69 0
-text <gray><italic>You whisper to Alex: hello again
-reply 0 <gray><italic>You whisper to Alex: hello again
+reply 0 <gray><italic>You whisper to <gray><italic>[Alex](suggest_command /msg Alex  | <white>Click to message/<#8a91a8>/msg Alex)<gray><italic>: hello again
 == /tell Nobody hi (offline) -> 0
 by_name Nobody
 == /gamemode creative (ignored) -> 0
 == /bc (console) -> 0
-text <dark_red>[<red>Broadcast<dark_red>] <white><gold>Restart in 5 minutes
-broadcast <dark_red>[<red>Broadcast<dark_red>] <white><gold>Restart in 5 minutes
+text <#8ea2ff><bold>Broadcast</bold> <#8a91a8>» <white><gold>Restart in 5 minutes
+broadcast <#8ea2ff><bold>Broadcast</bold> <#8a91a8>» <white><gold>Restart in 5 minutes
 == /bc without host broadcasts (console) -> 0
-text <dark_red>[<red>Broadcast<dark_red>] <white>Back in 5
-log 2 [Broadcast] Back in 5
-message 1 1073477479 79 0
-message 1 1073477479 79 0
+text <#8ea2ff><bold>Broadcast</bold> <#8a91a8>» <white>Back in 5
+log 2 Broadcast » Back in 5
+message 1 1073477479 84 0
+message 1 1073477479 84 0
 == /bc without host broadcasts: message 1073477479 -> 0
-text <dark_red>[<red>Broadcast<dark_red>] <white>Back in 5
-send 1 <dark_red>[<red>Broadcast<dark_red>] <white>Back in 5
+text <#8ea2ff><bold>Broadcast</bold> <#8a91a8>» <white>Back in 5
+send 1 <#8ea2ff><bold>Broadcast</bold> <#8a91a8>» <white>Back in 5
 == /bc without host broadcasts: message 1073477479 -> 0
-text <dark_red>[<red>Broadcast<dark_red>] <white>Back in 5
-send 2 <dark_red>[<red>Broadcast<dark_red>] <white>Back in 5
+text <#8ea2ff><bold>Broadcast</bold> <#8a91a8>» <white>Back in 5
+send 2 <#8ea2ff><bold>Broadcast</bold> <#8a91a8>» <white>Back in 5
 == /helpop without host broadcasts (player) -> 0
-text <dark_red>[HelpOp] <red>Steve: <white>stuck
-log 2 [HelpOp] Steve: stuck
+log 2 HelpOp » Steve: stuck
 check calcentials.helpop.receive
-message 1 1073477479 69 0
+message 1 1073477479 211 0
 check calcentials.helpop.receive
-message 1 1073477479 69 0
-text <green>Sent to the staff.
-reply 0 <green>Sent to the staff.
+message 1 1073477479 211 0
+text <#7bd88f>✔ <#c9d1e6>Sent to the staff.
+reply 0 <#7bd88f>✔ <#c9d1e6>Sent to the staff.
 == /helpop without host broadcasts: message 1073477479 -> 0
-text <dark_red>[HelpOp] <red>Steve: <white>stuck
-send 1 <dark_red>[HelpOp] <red>Steve: <white>stuck
+send 1 <#ff7b7b><bold>HelpOp<#ff7b7b> <#8a91a8>» <white>[Steve](suggest_command /msg Steve  | <white>Click to message/<#8a91a8>/msg Steve)<#8a91a8>: <#c9d1e6>stuck
 == /helpop without host broadcasts: message 1073477479 -> 0
-text <dark_red>[HelpOp] <red>Steve: <white>stuck
-send 2 <dark_red>[HelpOp] <red>Steve: <white>stuck
+send 2 <#ff7b7b><bold>HelpOp<#ff7b7b> <#8a91a8>» <white>[Steve](suggest_command /msg Steve  | <white>Click to message/<#8a91a8>/msg Steve)<#8a91a8>: <#c9d1e6>stuck
 == /bcw the_nether (console) -> 0
-message 1 1073477479 81 0
-message 1 1073477479 81 0
-text <gray>Sent to 2 in minecraft:overworld.
-reply 0 <gray>Sent to 2 in minecraft:overworld.
+message 1 1073477479 86 0
+message 1 1073477479 86 0
+text <#8a91a8>Sent to 2 in minecraft:overworld.
+reply 0 <#8a91a8>Sent to 2 in minecraft:overworld.
 == /broadcastworld (player) -> 0
-message 1 1073477479 85 0
-message 1 1073477479 85 0
-text <gray>Sent to 2 in minecraft:overworld.
-reply 0 <gray>Sent to 2 in minecraft:overworld.
+message 1 1073477479 90 0
+message 1 1073477479 90 0
+text <#8a91a8>Sent to 2 in minecraft:overworld.
+reply 0 <#8a91a8>Sent to 2 in minecraft:overworld.
 == /broadcastworld (console, no world) -> 0
-text <red>Name a world when you run this from the console.
-reply 1 <red>Name a world when you run this from the console.
+text <#ff7b7b>✖ Name a world when you run this from the console.
+reply 1 <#ff7b7b>✖ Name a world when you run this from the console.
 == /tpself (console) -> 0
-text <red>Only players can do that.
-reply 1 <red>Only players can do that.
+text <#ff7b7b>✖ Only players can do that.
+reply 1 <#ff7b7b>✖ Only players can do that.
 == /tpself (player) -> 0
 check calcentials.teleport.bypass
 teleport 1 10.50 64.00 -20.50
-write 1 1 1 EssLive 207
-text <green>You have arrived at your point of departure.
-reply 0 <green>You have arrived at your point of departure.
+write 1 1 1 EssLive 227
+text <#7bd88f>✔ <#c9d1e6>You have arrived at your point of departure.
+reply 0 <#7bd88f>✔ <#c9d1e6>You have arrived at your point of departure.
 == /tpself (return trip on cooldown) -> 0
 check calcentials.teleport.bypass
-text <red>Wait 5s before you teleport again.
-reply 1 <red>Wait 5s before you teleport again.
+text <#ff7b7b>✖ Wait 5s before you teleport again.
+reply 1 <#ff7b7b>✖ Wait 5s before you teleport again.
 == /getpos (player) -> 0
-text <gold>You're at <white>10, 64, -21<gold> in <white>minecraft:overworld<gold>.
-reply 0 <gold>You're at <white>10, 64, -21<gold> in <white>minecraft:overworld<gold>.
+text <#c9d1e6>You're at <white>10, 64, -21<#c9d1e6> in <white>minecraft:overworld<#c9d1e6>.
+reply 0 <#c9d1e6>You're at <white>10, 64, -21<#c9d1e6> in <white>minecraft:overworld<#c9d1e6>.
 == /getpos Alex (console) -> 0
-text <gold><white>Alex<gold> is at <white>30, 64, -21<gold> in <white>minecraft:overworld<gold>.
-reply 0 <gold><white>Alex<gold> is at <white>30, 64, -21<gold> in <white>minecraft:overworld<gold>.
+text <#c9d1e6><white>Alex<#c9d1e6> is at <white>30, 64, -21<#c9d1e6> in <white>minecraft:overworld<#c9d1e6>.
+reply 0 <#c9d1e6><white>Alex<#c9d1e6> is at <white>30, 64, -21<#c9d1e6> in <white>minecraft:overworld<#c9d1e6>.
 == /motd (console) -> 0
-text <gold>Welcome, <yellow>Console<gold>!
-<gray>Try <white>/spawn<gray>, <white>/sethome<gray> and <white>/tpa<gray>.
-reply 0 <gold>Welcome, <yellow>Console<gold>!
-<gray>Try <white>/spawn<gray>, <white>/sethome<gray> and <white>/tpa<gray>.
+reply 0 <#8ea2ff>Welcome, <white>Console<#8ea2ff>!
+<#8a91a8>Try <white>[/spawn](run_command /spawn | <white>Click to run it/<#8a91a8>/spawn)<#8a91a8>, <white>[/sethome](suggest_command /sethome | <white>Click to type it/<#8a91a8>/sethome)<#8a91a8> and <white>[/tpa](suggest_command /tpa  | <white>Click to type it/<#8a91a8>/tpa)<#8a91a8>.
 == /bottom (player) -> 0
 blocks_read 10 -2032 -21 to 10 65 -21
 teleport 1 10.50 -59.00 -20.50
-text <green>Down you go.
-reply 0 <green>Down you go.
+text <#7bd88f>✔ <#c9d1e6>Down you go.
+reply 0 <#7bd88f>✔ <#c9d1e6>Down you go.
 == /tpoffline Alex (player) -> 0
-text <red>No player called Alex has been here.
-reply 1 <red>No player called Alex has been here.
+text <#ff7b7b>✖ No player called Alex has been here.
+reply 1 <#ff7b7b>✖ No player called Alex has been here.
 == /settpr center (player) -> 0
 write 0 0 0 ServerData 256
-text <green>/tpr now sends players around <white>10, -21<green>.
-reply 0 <green>/tpr now sends players around <white>10, -21<green>.
+text <#7bd88f>✔ <#c9d1e6>/tpr now sends players around <white>10, -21<#c9d1e6>.
+reply 0 <#7bd88f>✔ <#c9d1e6>/tpr now sends players around <white>10, -21<#c9d1e6>.
 == /settpr maxrange 100 (player) -> 0
 write 0 0 0 ServerData 256
-text <green>/tpr now sends players at most <white>100<green> blocks away.
-reply 0 <green>/tpr now sends players at most <white>100<green> blocks away.
+text <#7bd88f>✔ <#c9d1e6>/tpr now sends players at most <white>100<#c9d1e6> blocks away.
+reply 0 <#7bd88f>✔ <#c9d1e6>/tpr now sends players at most <white>100<#c9d1e6> blocks away.
 == /settpr minrange (player) -> 0
-text <red>Give a distance in blocks.
-reply 1 <red>Give a distance in blocks.
+text <#ff7b7b>✖ Give a distance in blocks.
+reply 1 <#ff7b7b>✖ Give a distance in blocks.
 == /compass (player) -> 0
-text <gold>You're facing <white>north-west<gold>.
-reply 0 <gold>You're facing <white>north-west<gold>.
+text <#c9d1e6>You're facing <white>north-west<#c9d1e6>.
+reply 0 <#c9d1e6>You're facing <white>north-west<#c9d1e6>.
 == /depth (player) -> 0
-text <gold>You're <white>1<gold> block above sea level.
-reply 0 <gold>You're <white>1<gold> block above sea level.
+text <#c9d1e6>You're <white>1<#c9d1e6> block above sea level.
+reply 0 <#c9d1e6>You're <white>1<#c9d1e6> block above sea level.
 == /near (player) -> 0
-text <gold>Nearby: <white>Alex <gray>(20m)<white>
-reply 0 <gold>Nearby: <white>Alex <gray>(20m)<white>
+reply 0 <#8ea2ff>Nearby <#8a91a8>(1)<#8ea2ff>: <white>[Alex](suggest_command /msg Alex  | <white>Click to message/<#8a91a8>/msg Alex)<white> <#8a91a8>20m
 == /jump (player) -> 0
 teleport 1 0.50 71.00 -30.50
-write 1 1 1 EssLive 207
-text <green>Jumping to <white>0, 71, -31<green>.
-reply 0 <green>Jumping to <white>0, 71, -31<green>.
+write 1 1 1 EssLive 227
+text <#7bd88f>✔ <#c9d1e6>Jumping to <white>0, 71, -31<#c9d1e6>.
+reply 0 <#7bd88f>✔ <#c9d1e6>Jumping to <white>0, 71, -31<#c9d1e6>.
 == /rules (console) -> 0
-text <gold>1. <white>Be kind to other players.
-<gold>2. <white>No griefing, stealing or cheating.
-<gold>3. <white>Need help? Ask the staff with /helpop.
-reply 0 <gold>1. <white>Be kind to other players.
-<gold>2. <white>No griefing, stealing or cheating.
-<gold>3. <white>Need help? Ask the staff with /helpop.
+reply 0 <#8ea2ff>1. <#c9d1e6>Be kind to other players.
+<#8ea2ff>2. <#c9d1e6>No griefing, stealing or cheating.
+<#8ea2ff>3. <#c9d1e6>Need help? Ask the staff with <white>[/helpop](suggest_command /helpop  | <white>Click to type it/<#8a91a8>/helpop)<#c9d1e6>.
 == /showkit starter (console) -> 0
-text <gold>Kit starter: <white>1 × stone_sword, 1 × stone_pickaxe, 16 × bread
-reply 0 <gold>Kit starter: <white>1 × stone_sword, 1 × stone_pickaxe, 16 × bread
+text <#8ea2ff>Kit starter: <white>1 × stone_sword<#8a91a8>, <white>1 × stone_pickaxe<#8a91a8>, <white>16 × bread
+reply 0 <#8ea2ff>Kit starter: <white>1 × stone_sword<#8a91a8>, <white>1 × stone_pickaxe<#8a91a8>, <white>16 × bread
 == /seen Nobody (console) -> 0
 by_name Nobody
-text <red>No player called Nobody has been here.
-reply 1 <red>No player called Nobody has been here.
+text <#ff7b7b>✖ No player called Nobody has been here.
+reply 1 <#ff7b7b>✖ No player called Nobody has been here.
 == /balance with a 7.199 starting balance (player) -> 0
-text <gold>Balance: <white>$7.20
-reply 0 <gold>Balance: <white>$7.20
+text <#8ea2ff>Balance: <white>$7.20
+reply 0 <#8ea2ff>Balance: <white>$7.20
 == /balance (player) -> 0
-text <gold>Balance: <white>$0.00
-reply 0 <gold>Balance: <white>$0.00
+text <#8ea2ff>Balance: <white>$0.00
+reply 0 <#8ea2ff>Balance: <white>$0.00
 == /pay Alex 5 with nothing (player) -> 0
 by_name Alex
-text <red>You only have $0.00.
-reply 1 <red>You only have $0.00.
+text <#ff7b7b>✖ You only have $0.00.
+reply 1 <#ff7b7b>✖ You only have $0.00.
 == /eco give Steve 20 (console) -> 0
 by_name Steve
-write 0 0 0 Account/1-1 30
+write 0 0 0 Account/1-1 45
 write 0 0 0 AccountList/0 20
 write 0 0 0 Ranks 98
-text <green><white>Steve<green>'s balance is now <white>$20.00<green>.
-reply 0 <green><white>Steve<green>'s balance is now <white>$20.00<green>.
+text <#7bd88f>✔ <#c9d1e6><white>Steve<#c9d1e6>'s balance is now <white>$20.00<#c9d1e6>.
+reply 0 <#7bd88f>✔ <#c9d1e6><white>Steve<#c9d1e6>'s balance is now <white>$20.00<#c9d1e6>.
 == /pay Alex 5.5 (player) -> 0
 by_name Alex
-write 0 0 0 Account/1-1 30
-write 0 0 0 Account/2-2 30
+write 0 0 0 Account/1-1 45
+write 0 0 0 Account/2-2 45
 write 0 0 0 AccountList/0 25
 write 0 0 0 Ranks 127
-message 1 1073477479 68 0
-text <green>Paid <white>Alex $5.50<green>.
-reply 0 <green>Paid <white>Alex $5.50<green>.
+message 1 579254033 222 0
+text <#7bd88f>✔ <#c9d1e6>Paid <white>Alex $5.50<#c9d1e6>.
+reply 0 <#7bd88f>✔ <#c9d1e6>Paid <white>Alex $5.50<#c9d1e6>.
 == /pay Alex -1 (player) -> 0
-text <red>Give an amount above zero, such as 10 or 2.50.
-reply 1 <red>Give an amount above zero, such as 10 or 2.50.
+text <#ff7b7b>✖ Give an amount above zero, such as 10 or 2.50.
+reply 1 <#ff7b7b>✖ Give an amount above zero, such as 10 or 2.50.
 == /baltop (console) -> 0
-text <gold>Richest players:
-<gold>1. <white>Steve <gray>$14.50
-<gold>2. <white>Alex <gray>$5.50
-reply 0 <gold>Richest players:
-<gold>1. <white>Steve <gray>$14.50
-<gold>2. <white>Alex <gray>$5.50
+text <#8ea2ff><bold>Richest players</bold>
+<#8a91a8>1. <white>Steve <#8ea2ff>$14.50
+<#8a91a8>2. <white>Alex <#8ea2ff>$5.50
+reply 0 <#8ea2ff><bold>Richest players</bold>
+<#8a91a8>1. <white>Steve <#8ea2ff>$14.50
+<#8a91a8>2. <white>Alex <#8ea2ff>$5.50
 == /balance Alex (console) -> 0
 by_name Alex
-text <white>Alex<gold>'s balance: <white>$5.50
-reply 0 <white>Alex<gold>'s balance: <white>$5.50
+text <white>Alex<#c9d1e6>'s balance: <white>$5.50
+reply 0 <white>Alex<#c9d1e6>'s balance: <white>$5.50
 == /paytoggle (player) -> 0
 write 0 0 0 Standing/1-1 56
-text <green>Payments off.
-reply 0 <green>Payments off.
+text <#7bd88f>✔ <#c9d1e6>Payments <#ff7b7b>off<#c9d1e6>.
+reply 0 <#7bd88f>✔ <#c9d1e6>Payments <#ff7b7b>off<#c9d1e6>.
 == /paytoggle Steve on (console) -> 0
 remove 0 0 Standing/1-1
-message 1 1073477479 45 0
-text <green>Payments on for <white>Steve<green>.
-reply 0 <green>Payments on for <white>Steve<green>.
+message 1 1073477479 72 0
+text <#7bd88f>✔ <#c9d1e6>Payments <#7bd88f>on<#c9d1e6> for <white>Steve<#c9d1e6>.
+reply 0 <#7bd88f>✔ <#c9d1e6>Payments <#7bd88f>on<#c9d1e6> for <white>Steve<#c9d1e6>.
 == economy balance Steve (region) -> 0
 output 26
 answer ok=1 balance=1450
@@ -712,7 +724,7 @@ answer ok=1 balance=1450 has=1
 output 29
 answer ok=0 error=global_only
 == economy deposit Steve 2.50 (global) -> 0
-write 0 0 0 Account/1-1 30
+write 0 0 0 Account/1-1 45
 write 0 0 0 Ranks 127
 output 26
 answer ok=1 balance=1700
@@ -720,8 +732,8 @@ answer ok=1 balance=1700
 output 36
 answer ok=0 error=insufficient_funds
 == economy transfer Steve to Alex 1.00 (global) -> 0
-write 0 0 0 Account/1-1 30
-write 0 0 0 Account/2-2 30
+write 0 0 0 Account/1-1 45
+write 0 0 0 Account/2-2 45
 write 0 0 0 Ranks 127
 output 26
 answer ok=1 balance=1600
@@ -742,381 +754,378 @@ output 28
 answer ok=0 error=unknown_op
 == economy function 1 -> -9
 == /worth diamond (player) -> 0
-text <white>diamond<gold> is worth <white>$100.00<gold> each.
-reply 0 <white>diamond<gold> is worth <white>$100.00<gold> each.
+text <white>diamond<#c9d1e6> is worth <white>$100.00<#c9d1e6> each.
+reply 0 <white>diamond<#c9d1e6> is worth <white>$100.00<#c9d1e6> each.
 == /worth dirt (player) -> 0
-text <white>dirt<gray> can't be sold.
-reply 0 <white>dirt<gray> can't be sold.
+text <white>dirt<#8a91a8> can't be sold.
+reply 0 <white>dirt<#8a91a8> can't be sold.
 == /worth (player) -> 0
-text <gold>Your inventory sells for <white>$550.00<gold>: <white>5 diamond, 10 iron_ingot
-reply 0 <gold>Your inventory sells for <white>$550.00<gold>: <white>5 diamond, 10 iron_ingot
+text <#c9d1e6>Your inventory sells for <white>$550.00<#c9d1e6>: <white>5 diamond<#8a91a8>, <white>10 iron_ingot
+reply 0 <#c9d1e6>Your inventory sells for <white>$550.00<#c9d1e6>: <white>5 diamond<#8a91a8>, <white>10 iron_ingot
 == /worth hand (player, host can't tell) -> 0
-text <red>Calcite can't tell which item you're holding yet. Use /worth <item> or /worth all.
-reply 1 <red>Calcite can't tell which item you're holding yet. Use /worth <item> or /worth all.
+text <#ff7b7b>✖ Calcite can't tell which item you're holding yet. <#8a91a8>Use /worth <item> or /worth all.
+reply 1 <#ff7b7b>✖ Calcite can't tell which item you're holding yet. <#8a91a8>Use /worth <item> or /worth all.
 == /worth (holding diamonds) -> 0
-text <white>diamond<gold> is worth <white>$100.00<gold> each.
-reply 0 <white>diamond<gold> is worth <white>$100.00<gold> each.
+text <white>diamond<#c9d1e6> is worth <white>$100.00<#c9d1e6> each.
+reply 0 <white>diamond<#c9d1e6> is worth <white>$100.00<#c9d1e6> each.
 == /worth all (holding diamonds) -> 0
-text <gold>Your inventory sells for <white>$550.00<gold>: <white>5 diamond, 10 iron_ingot
-reply 0 <gold>Your inventory sells for <white>$550.00<gold>: <white>5 diamond, 10 iron_ingot
+text <#c9d1e6>Your inventory sells for <white>$550.00<#c9d1e6>: <white>5 diamond<#8a91a8>, <white>10 iron_ingot
+reply 0 <#c9d1e6>Your inventory sells for <white>$550.00<#c9d1e6>: <white>5 diamond<#8a91a8>, <white>10 iron_ingot
 == /worth (empty hand) -> 0
-text <gold>Your inventory sells for <white>$550.00<gold>: <white>5 diamond, 10 iron_ingot
-reply 0 <gold>Your inventory sells for <white>$550.00<gold>: <white>5 diamond, 10 iron_ingot
+text <#c9d1e6>Your inventory sells for <white>$550.00<#c9d1e6>: <white>5 diamond<#8a91a8>, <white>10 iron_ingot
+reply 0 <#c9d1e6>Your inventory sells for <white>$550.00<#c9d1e6>: <white>5 diamond<#8a91a8>, <white>10 iron_ingot
 == /worth hand (empty hand) -> 0
-text <red>You aren't holding anything.
-reply 1 <red>You aren't holding anything.
+text <#ff7b7b>✖ You aren't holding anything.
+reply 1 <#ff7b7b>✖ You aren't holding anything.
 == /setworth dirt 0.05 (console) -> 0
 write 0 0 0 Prices 58
-text <green><white>dirt<green> now sells for <white>$0.05<green> each.
-reply 0 <green><white>dirt<green> now sells for <white>$0.05<green> each.
+text <#7bd88f>✔ <#c9d1e6><white>dirt<#c9d1e6> now sells for <white>$0.05<#c9d1e6> each.
+reply 0 <#7bd88f>✔ <#c9d1e6><white>dirt<#c9d1e6> now sells for <white>$0.05<#c9d1e6> each.
 == /setworth nope 1 (console) -> 0
-text <red>There's no item called minecraft:nope.
-reply 1 <red>There's no item called minecraft:nope.
+text <#ff7b7b>✖ There's no item called minecraft:nope.
+reply 1 <#ff7b7b>✖ There's no item called minecraft:nope.
 == /setworth dirt cheap (console) -> 0
-text <red>Give a price such as 10 or 2.50, or reset.
-reply 1 <red>Give a price such as 10 or 2.50, or reset.
+text <#ff7b7b>✖ Give a price such as 10 or 2.50, or reset.
+reply 1 <#ff7b7b>✖ Give a price such as 10 or 2.50, or reset.
 == /sell hand (player) -> 0
-text <red>Calcite can't tell which item you're holding yet. Use /sell <item> or /sell all.
-reply 1 <red>Calcite can't tell which item you're holding yet. Use /sell <item> or /sell all.
+text <#ff7b7b>✖ Calcite can't tell which item you're holding yet. <#8a91a8>Use /sell <item> or /sell all.
+reply 1 <#ff7b7b>✖ Calcite can't tell which item you're holding yet. <#8a91a8>Use /sell <item> or /sell all.
 == /sell hand 10 (holding dirt) -> 0
 inventory_set 1 35
-message 0 1339296553 30 0
-text <green>Sold <white>10 dirt<green> for <white>$0.50<green>.
-reply 0 <green>Sold <white>10 dirt<green> for <white>$0.50<green>.
+write 1 1 0 EssData 353
+message 0 1339296553 61 0
+task 1 40 0 1223800938
+text <#7bd88f>✔ <#c9d1e6>Sold <white>10 dirt<#c9d1e6> for <white>$0.50<#c9d1e6>.
+reply 0 <#7bd88f>✔ <#c9d1e6>Sold <white>10 dirt<#c9d1e6> for <white>$0.50<#c9d1e6>.
 == /sell hand (empty hand) -> 0
-text <red>You aren't holding anything.
-reply 1 <red>You aren't holding anything.
+text <#ff7b7b>✖ You aren't holding anything.
+reply 1 <#ff7b7b>✖ You aren't holding anything.
 == /sell stone (player) -> 0
-text <red>stone can't be sold.
-reply 1 <red>stone can't be sold.
+text <#ff7b7b>✖ stone can't be sold.
+reply 1 <#ff7b7b>✖ stone can't be sold.
 == /sell emerald (player) -> 0
-text <red>You have no emerald.
-reply 1 <red>You have no emerald.
+text <#ff7b7b>✖ You have no emerald.
+reply 1 <#ff7b7b>✖ You have no emerald.
 == /sell diamond 4 (player) -> 0
 inventory_set 0 0
 inventory_set 2 38
-message 0 1339296553 30 0
-text <green>Sold <white>4 diamond<green> for <white>$400.00<green>.
-reply 0 <green>Sold <white>4 diamond<green> for <white>$400.00<green>.
-== Sale of 4 diamonds (global) -> ok
-write 0 0 0 Account/1-1 30
+write 1 1 0 EssData 353
+message 0 1339296553 61 0
+task 1 40 0 1223800938
+text <#7bd88f>✔ <#c9d1e6>Sold <white>4 diamond<#c9d1e6> for <white>$400.00<#c9d1e6>.
+reply 0 <#7bd88f>✔ <#c9d1e6>Sold <white>4 diamond<#c9d1e6> for <white>$400.00<#c9d1e6>.
+== sale_again -> 0
+message 0 1339296553 61 0
+task 1 40 0 1223800938
+== the sales: message 1339296553 -> 0
+write 0 0 0 Account/1-1 45
 write 0 0 0 Ranks 127
+message 1 4909875 30 0
+== the sales: message 4909875 -> 0
+write 1 1 0 EssData 353
+== sale_again (paid) -> 0
 == /worth after selling (player) -> 0
-text <gold>Your inventory sells for <white>$152.70<gold>: <white>1 diamond, 54 dirt, 10 iron_ingot
-reply 0 <gold>Your inventory sells for <white>$152.70<gold>: <white>1 diamond, 54 dirt, 10 iron_ingot
+text <#c9d1e6>Your inventory sells for <white>$152.70<#c9d1e6>: <white>1 diamond<#8a91a8>, <white>54 dirt<#8a91a8>, <white>10 iron_ingot
+reply 0 <#c9d1e6>Your inventory sells for <white>$152.70<#c9d1e6>: <white>1 diamond<#8a91a8>, <white>54 dirt<#8a91a8>, <white>10 iron_ingot
 == /repair hand (player) -> 0
-text <red>Calcite can't tell which item you're holding yet. Use /repair all.
-reply 1 <red>Calcite can't tell which item you're holding yet. Use /repair all.
+text <#ff7b7b>✖ Calcite can't tell which item you're holding yet. <#8a91a8>Use /repair all.
+reply 1 <#ff7b7b>✖ Calcite can't tell which item you're holding yet. <#8a91a8>Use /repair all.
 == /repair everything (player) -> 0
-text <red>Use /repair hand or /repair all.
-reply 1 <red>Use /repair hand or /repair all.
+text <#ff7b7b>✖ Use /repair hand or /repair all.
+reply 1 <#ff7b7b>✖ Use /repair hand or /repair all.
 == /repair hand (holding a fresh sword) -> 0
-text <gray>Nothing needed repairing.
-reply 0 <gray>Nothing needed repairing.
+text <#8a91a8>Nothing needed repairing.
+reply 0 <#8a91a8>Nothing needed repairing.
 == /repair hand (empty hand) -> 0
-text <red>You aren't holding anything.
-reply 1 <red>You aren't holding anything.
+text <#ff7b7b>✖ You aren't holding anything.
+reply 1 <#ff7b7b>✖ You aren't holding anything.
 == /repair hand (holding a worn pickaxe) -> 0
 inventory_set 7 57
-text <green>Repaired 1 item.
-reply 0 <green>Repaired 1 item.
+text <#7bd88f>✔ <#c9d1e6>Repaired 1 item.
+reply 0 <#7bd88f>✔ <#c9d1e6>Repaired 1 item.
 == /repair (player) -> 0
 inventory_set 7 57
-text <green>Repaired 1 item.
-reply 0 <green>Repaired 1 item.
+text <#7bd88f>✔ <#c9d1e6>Repaired 1 item.
+reply 0 <#7bd88f>✔ <#c9d1e6>Repaired 1 item.
 == /repair again (player) -> 0
-text <gray>Nothing needed repairing.
-reply 0 <gray>Nothing needed repairing.
+text <#8a91a8>Nothing needed repairing.
+reply 0 <#8a91a8>Nothing needed repairing.
 == /sell all (player) -> 0
 inventory_set 1 0
 inventory_set 2 0
 inventory_set 5 0
-message 0 1339296553 30 0
-text <green>Sold <white>65 items<green> for <white>$152.70<green>.
-reply 0 <green>Sold <white>65 items<green> for <white>$152.70<green>.
+write 1 1 0 EssData 353
+message 0 1339296553 61 0
+task 1 40 0 1223800938
+text <#7bd88f>✔ <#c9d1e6>Sold <white>65 items<#c9d1e6> for <white>$152.70<#c9d1e6>.
+reply 0 <#7bd88f>✔ <#c9d1e6>Sold <white>65 items<#c9d1e6> for <white>$152.70<#c9d1e6>.
 == /sell all again (player) -> 0
-text <red>You have nothing to sell.
-reply 1 <red>You have nothing to sell.
+text <#ff7b7b>✖ You have nothing to sell.
+reply 1 <#ff7b7b>✖ You have nothing to sell.
 == /createkit starter (player) -> 0
-text <red>starter is a kit in config.toml. Pick another name.
-reply 1 <red>starter is a kit in config.toml. Pick another name.
+text <#ff7b7b>✖ starter is a kit in config.toml. <#8a91a8>Pick another name.
+reply 1 <#ff7b7b>✖ starter is a kit in config.toml. <#8a91a8>Pick another name.
 == /createkit tools soon (player) -> 0
-text <red>Write the cooldown in seconds, or as a time such as 30m or 1d.
-reply 1 <red>Write the cooldown in seconds, or as a time such as 30m or 1d.
+text <#ff7b7b>✖ Write the cooldown in seconds, or as a time such as 30m or 1d.
+reply 1 <#ff7b7b>✖ Write the cooldown in seconds, or as a time such as 30m or 1d.
 == /createkit Tools 2h (player) -> 0
 write 0 0 0 MadeKits 309
-text <green>Made the <white>tools<green> kit: 3 items, with a cooldown of 2h.
-reply 0 <green>Made the <white>tools<green> kit: 3 items, with a cooldown of 2h.
+text <#7bd88f>✔ <#c9d1e6>Made the <white>tools<#c9d1e6> kit: 3 items, with a cooldown of 2h.
+reply 0 <#7bd88f>✔ <#c9d1e6>Made the <white>tools<#c9d1e6> kit: 3 items, with a cooldown of 2h.
 == /showkit tools (console) -> 0
-text <gold>Kit tools: <white>1 × iron_pickaxe, 1 × iron_sword, 1 × diamond_sword
-reply 0 <gold>Kit tools: <white>1 × iron_pickaxe, 1 × iron_sword, 1 × diamond_sword
+text <#8ea2ff>Kit tools: <white>1 × iron_pickaxe<#8a91a8>, <white>1 × iron_sword<#8a91a8>, <white>1 × diamond_sword
+reply 0 <#8ea2ff>Kit tools: <white>1 × iron_pickaxe<#8a91a8>, <white>1 × iron_sword<#8a91a8>, <white>1 × diamond_sword
 == /kits with a made kit (console) -> 0
-text <gold>Kits: <white>starter, tools
-reply 0 <gold>Kits: <white>starter, tools
+reply 0 <#8ea2ff>Kits <#8a91a8>(2)<#8ea2ff>: <white>[starter](run_command /kit starter | <white>Click to take it/<#8a91a8>/kit starter)<#8a91a8>, <white>[tools](run_command /kit tools | <white>Click to take it/<#8a91a8>/kit tools)
 == /kit tools (player) -> 0
 message 1 1704780639 50 0
 == /kit tools: message 1704780639 -> 0
 inventory_set 0 57
 inventory_set 1 41
 inventory_set 2 145
-write 1 1 0 EssData 334
-text <green>Here's your <white>tools<green> kit.
-send 1 <green>Here's your <white>tools<green> kit.
+write 1 1 0 EssData 369
+text <#7bd88f>✔ <#c9d1e6>Here's your <white>tools<#c9d1e6> kit.
+send 1 <#7bd88f>✔ <#c9d1e6>Here's your <white>tools<#c9d1e6> kit.
 == /kit tools again (player) -> 0
 message 1 1704780639 50 0
 == /kit tools again: message 1704780639 -> 0
-text <red>You can take tools again in 2h.
-send 1 <red>You can take tools again in 2h.
+text <#ff7b7b>✖ You can take tools again in 2h.
+send 1 <#ff7b7b>✖ You can take tools again in 2h.
 == /createkit tools -1 (player) -> 0
 write 0 0 0 MadeKits 309
-text <green>Replaced the <white>tools<green> kit: 3 items, once for each player.
-reply 0 <green>Replaced the <white>tools<green> kit: 3 items, once for each player.
+text <#7bd88f>✔ <#c9d1e6>Replaced the <white>tools<#c9d1e6> kit: 3 items, once for each player.
+reply 0 <#7bd88f>✔ <#c9d1e6>Replaced the <white>tools<#c9d1e6> kit: 3 items, once for each player.
 == /kit tools once only, taken already (player) -> 0
 message 1 1704780639 50 0
 == /kit tools once: message 1704780639 -> 0
-text <red>You can only take tools once.
-send 1 <red>You can only take tools once.
+text <#ff7b7b>✖ You can only take tools once.
+send 1 <#ff7b7b>✖ You can only take tools once.
 == /delkit tools (console) -> 0
 write 0 0 0 MadeKits 32
-text <green>Deleted the <white>tools<green> kit.
-reply 0 <green>Deleted the <white>tools<green> kit.
+text <#7bd88f>✔ <#c9d1e6>Deleted the <white>tools<#c9d1e6> kit.
+reply 0 <#7bd88f>✔ <#c9d1e6>Deleted the <white>tools<#c9d1e6> kit.
 == /delkit tools again (console) -> 0
-text <red>No kit called tools. Try /kits.
-reply 1 <red>No kit called tools. Try /kits.
+text <#ff7b7b>✖ No kit called tools. <#8a91a8>Try /kits.
+reply 1 <#ff7b7b>✖ No kit called tools. <#8a91a8>Try /kits.
 == /delkit starter (console) -> 0
-text <red>The starter kit is in config.toml. Take its lines out there.
-reply 1 <red>The starter kit is in config.toml. Take its lines out there.
+text <#ff7b7b>✖ The starter kit is in config.toml. <#8a91a8>Take its lines out there.
+reply 1 <#ff7b7b>✖ The starter kit is in config.toml. <#8a91a8>Take its lines out there.
 == /balance after selling (player) -> 0
-text <gold>Balance: <white>$416.00
-reply 0 <gold>Balance: <white>$416.00
+text <#8ea2ff>Balance: <white>$416.50
+reply 0 <#8ea2ff>Balance: <white>$416.50
 == /setworth dirt reset (console) -> 0
 write 0 0 0 Prices 33
-text <green><white>dirt<green> sells for its price in the config again.
-reply 0 <green><white>dirt<green> sells for its price in the config again.
+text <#7bd88f>✔ <#c9d1e6><white>dirt<#c9d1e6> sells for its price in the config again.
+reply 0 <#7bd88f>✔ <#c9d1e6><white>dirt<#c9d1e6> sells for its price in the config again.
 == /setworth dirt reset again (console) -> 0
-text <red>dirt has no price from /setworth.
-reply 1 <red>dirt has no price from /setworth.
+text <#ff7b7b>✖ dirt has no price from /setworth.
+reply 1 <#ff7b7b>✖ dirt has no price from /setworth.
 == /mail send Alex (player) -> 0
 by_name Alex
 write 0 0 0 Mailbox/2-2 75
-message 1 1073477479 90 0
-text <green>Mail sent to <white>Alex<green>.
-reply 0 <green>Mail sent to <white>Alex<green>.
+message 1 579254033 356 0
+text <#7bd88f>✔ <#c9d1e6>Mail sent to <white>Alex<#c9d1e6>.
+reply 0 <#7bd88f>✔ <#c9d1e6>Mail sent to <white>Alex<#c9d1e6>.
 == /mail (player) -> 0
-text <gray>You have no mail.
-reply 0 <gray>You have no mail.
+text <#8a91a8>You have no mail.
+reply 0 <#8a91a8>You have no mail.
 == /mail clear 3 (player) -> 0
-text <red>You have no letter 3.
-reply 1 <red>You have no letter 3.
+text <#ff7b7b>✖ You have no letter 3.
+reply 1 <#ff7b7b>✖ You have no letter 3.
 == /ignore Alex (player) -> 0
 by_name Alex
 write 0 0 0 Standing/1-1 61
 write 0 0 0 Standing/2-2 61
-text <green>You're ignoring <white>Alex<green>.
-reply 0 <green>You're ignoring <white>Alex<green>.
+text <#7bd88f>✔ <#c9d1e6>You're ignoring <white>Alex<#c9d1e6>.
+reply 0 <#7bd88f>✔ <#c9d1e6>You're ignoring <white>Alex<#c9d1e6>.
 == /ignore Steve (player) -> 0
 by_name Steve
-text <red>You can't ignore yourself.
-reply 1 <red>You can't ignore yourself.
+text <#ff7b7b>✖ You can't ignore yourself.
+reply 1 <#ff7b7b>✖ You can't ignore yourself.
 == /ignore (player) -> 0
-text <gold>Ignoring (1): <white>Alex
-reply 0 <gold>Ignoring (1): <white>Alex
+text <#8ea2ff>Ignoring <#8a91a8>(1)<#8ea2ff>: <white>Alex
+reply 0 <#8ea2ff>Ignoring <#8a91a8>(1)<#8ea2ff>: <white>Alex
 == /msgtoggle (player) -> 0
 write 0 0 0 Standing/1-1 61
-text <green>Private messages off.
-reply 0 <green>Private messages off.
+text <#7bd88f>✔ <#c9d1e6>Private messages <#ff7b7b>off<#c9d1e6>.
+reply 0 <#7bd88f>✔ <#c9d1e6>Private messages <#ff7b7b>off<#c9d1e6>.
 == /msgtoggle Alex off (console) -> 0
 write 0 0 0 Standing/2-2 61
-message 1 1073477479 54 0
-text <green>Private messages off for <white>Alex<green>.
-reply 0 <green>Private messages off for <white>Alex<green>.
+message 1 1073477479 79 0
+text <#7bd88f>✔ <#c9d1e6>Private messages <#ff7b7b>off<#c9d1e6> for <white>Alex<#c9d1e6>.
+reply 0 <#7bd88f>✔ <#c9d1e6>Private messages <#ff7b7b>off<#c9d1e6> for <white>Alex<#c9d1e6>.
 == /socialspy (player) -> 0
 write 0 0 0 Spies 44
-text <green>Social spy on.
-reply 0 <green>Social spy on.
+text <#7bd88f>✔ <#c9d1e6>Social spy <#7bd88f>on<#c9d1e6>.
+reply 0 <#7bd88f>✔ <#c9d1e6>Social spy <#7bd88f>on<#c9d1e6>.
 == /socialspy Steve (Alex, without .others) -> 0
 check calcentials.socialspy.others
-text <red>You can only do that to yourself.
-reply 1 <red>You can only do that to yourself.
+text <#ff7b7b>✖ You can only do that to yourself.
+reply 1 <#ff7b7b>✖ You can only do that to yourself.
 == /socialspy (Alex) -> 0
 write 0 0 0 Spies 49
-text <green>Social spy on.
-reply 0 <green>Social spy on.
+text <#7bd88f>✔ <#c9d1e6>Social spy <#7bd88f>on<#c9d1e6>.
+reply 0 <#7bd88f>✔ <#c9d1e6>Social spy <#7bd88f>on<#c9d1e6>.
 == /msg Newbie with spies -> 0
 by_name Newbie
-write 1 1 1 EssLive 207
+write 1 1 1 EssLive 227
 message 1 2053955614 30 0
-message 1 1073477479 71 0
+message 1 1073477479 301 0
 == /mail clearall (player) -> 0
 check calcentials.mail.clearall
 write 0 0 0 MailAll 72
-text <green>Everyone's mail cleared.
-reply 0 <green>Everyone's mail cleared.
+text <#7bd88f>✔ <#c9d1e6>Everyone's mail cleared.
+reply 0 <#7bd88f>✔ <#c9d1e6>Everyone's mail cleared.
 == /helpop (player) -> 0
-text <dark_red>[HelpOp] <red>Steve: <white>someone is griefing
-broadcast <dark_red>[HelpOp] <red>Steve: <white>someone is griefing
-text <green>Sent to the staff.
-reply 0 <green>Sent to the staff.
+broadcast to calcentials.helpop.receive: <#ff7b7b><bold>HelpOp<#ff7b7b> <#8a91a8>» <white>[Steve](suggest_command /msg Steve  | <white>Click to message/<#8a91a8>/msg Steve)<#8a91a8>: <#c9d1e6>someone is griefing
+text <#7bd88f>✔ <#c9d1e6>Sent to the staff.
+reply 0 <#7bd88f>✔ <#c9d1e6>Sent to the staff.
 == /mute Steve 10m spam (console) -> 0
 by_name Steve
 write 0 0 0 Standing/1-1 100
 write 0 0 0 Sanctions 65
-message 1 1073477479 62 0
-text <green>Muted <white>Steve<green> for 10m.
-reply 0 <green>Muted <white>Steve<green> for 10m.
+message 1 1073477479 68 0
+text <#7bd88f>✔ <#c9d1e6>Muted <white>Steve<#c9d1e6> for 10m.
+reply 0 <#7bd88f>✔ <#c9d1e6>Muted <white>Steve<#c9d1e6> for 10m.
 == /msg Alex while muted -> 0
 by_name Alex
 cancel 1
-text <red>You're muted for 10m: spam.
-send 1 <red>You're muted for 10m: spam.
+text <#ff7b7b>✖ You're muted for 10m: spam.
+send 1 <#ff7b7b>✖ You're muted for 10m: spam.
 == /r while muted (player) -> 0
-text <red>You're muted for 10m: spam.
-reply 1 <red>You're muted for 10m: spam.
+text <#ff7b7b>✖ You're muted for 10m: spam.
+reply 1 <#ff7b7b>✖ You're muted for 10m: spam.
 == /unmute Steve (console) -> 0
 by_name Steve
 write 0 0 0 Standing/1-1 61
 write 0 0 0 Sanctions 51
-message 1 1073477479 52 0
-text <green>Unmuted <white>Steve<green>.
-reply 0 <green>Unmuted <white>Steve<green>.
+message 1 1073477479 64 0
+text <#7bd88f>✔ <#c9d1e6>Unmuted <white>Steve<#c9d1e6>.
+reply 0 <#7bd88f>✔ <#c9d1e6>Unmuted <white>Steve<#c9d1e6>.
 == /mute Alex rude words (console) -> 0
 by_name Alex
 write 0 0 0 Standing/2-2 106
-message 1 1073477479 74 0
-text <green>Muted <white>Alex<green> until unmuted.
-reply 0 <green>Muted <white>Alex<green> until unmuted.
+message 1 1073477479 80 0
+text <#7bd88f>✔ <#c9d1e6>Muted <white>Alex<#c9d1e6> until unmuted.
+reply 0 <#7bd88f>✔ <#c9d1e6>Muted <white>Alex<#c9d1e6> until unmuted.
 == /tempban Alex 1d griefing (console) -> 0
 by_name Alex
 console ban Alex griefing
 write 0 0 0 Sanctions 66
-text <green>Banned <white>Alex<green> for 1d.
-reply 0 <green>Banned <white>Alex<green> for 1d.
+text <#7bd88f>✔ <#c9d1e6>Banned <white>Alex<#c9d1e6> for 1d.
+reply 0 <#7bd88f>✔ <#c9d1e6>Banned <white>Alex<#c9d1e6> for 1d.
 == /tempban Alex soon (console) -> 0
-text <red>Give a time such as 30m, 12h or 7d.
-reply 1 <red>Give a time such as 30m, 12h or 7d.
+text <#ff7b7b>✖ Give a time such as 30m, 12h or 7d.
+reply 1 <#ff7b7b>✖ Give a time such as 30m, 12h or 7d.
 == /whois Alex (console) -> 0
 by_name Alex
-text <gold>Whois <white>Alex
-<gold>UUID: <white>2-2
-<gold>Online at: <white>30, 64, -21 <gray>(ping 7 ms, game mode 0)
-<gold>Balance: <white>$6.50
-<gold>Muted: <white>yes: rude words
-<gold>Banned: <white>yes for 1d
-reply 0 <gold>Whois <white>Alex
-<gold>UUID: <white>2-2
-<gold>Online at: <white>30, 64, -21 <gray>(ping 7 ms, game mode 0)
-<gold>Balance: <white>$6.50
-<gold>Muted: <white>yes: rude words
-<gold>Banned: <white>yes for 1d
+reply 0 <#8ea2ff><bold>Alex<#8ea2ff>
+<#8ea2ff>UUID: <white>[00000000-0000-0002-0000-000000000002](copy_to_clipboard 00000000-0000-0002-0000-000000000002 | <white>Click to copy)<white>
+<#8ea2ff>Online at: <white>[30, 64, -21](suggest_command /execute in minecraft:overworld run tp @s 30 64 -21 | <white>Click to teleport/<#8a91a8>/execute in minecraft:overworld run tp @s 30 64 -21)<white> <#8a91a8>(ping 7 ms, game mode 0)
+<#8ea2ff>Balance: <white>$6.50
+<#8ea2ff>Muted: <white>yes: rude words
+<#8ea2ff>Banned: <white>yes for 1d
 == /tempban Steve 2h spam (native bans) -> 0
 by_name Steve
 ban 1 Steve 8205000 spam
 console kick Steve spam
-text <green>Banned <white>Steve<green> for 2h.
-reply 0 <green>Banned <white>Steve<green> for 2h.
+text <#7bd88f>✔ <#c9d1e6>Banned <white>Steve<#c9d1e6> for 2h.
+reply 0 <#7bd88f>✔ <#c9d1e6>Banned <white>Steve<#c9d1e6> for 2h.
 == /tempban Steve 1d (banned already) -> 0
 by_name Steve
-text <red>Steve is banned already. Lift that ban with /pardon Steve first.
-reply 1 <red>Steve is banned already. Lift that ban with /pardon Steve first.
+text <#ff7b7b>✖ Steve is banned already. <#8a91a8>Lift that ban with /pardon Steve first.
+reply 1 <#ff7b7b>✖ Steve is banned already. <#8a91a8>Lift that ban with /pardon Steve first.
 == /whois Steve (native ban) -> 0
 by_name Steve
-text <gold>Whois <white>Steve
-<gold>UUID: <white>1-1
-<gold>Online at: <white>10, 64, -21 <gray>(ping 42 ms, game mode 0)
-<gold>Balance: <white>$416.00
-<gold>Banned: <white>yes for 2h: spam
-reply 0 <gold>Whois <white>Steve
-<gold>UUID: <white>1-1
-<gold>Online at: <white>10, 64, -21 <gray>(ping 42 ms, game mode 0)
-<gold>Balance: <white>$416.00
-<gold>Banned: <white>yes for 2h: spam
+reply 0 <#8ea2ff><bold>Steve<#8ea2ff>
+<#8ea2ff>UUID: <white>[00000000-0000-0001-0000-000000000001](copy_to_clipboard 00000000-0000-0001-0000-000000000001 | <white>Click to copy)<white>
+<#8ea2ff>Online at: <white>[10, 64, -21](suggest_command /execute in minecraft:overworld run tp @s 10 64 -21 | <white>Click to teleport/<#8a91a8>/execute in minecraft:overworld run tp @s 10 64 -21)<white> <#8a91a8>(ping 42 ms, game mode 0)
+<#8ea2ff>Balance: <white>$416.50
+<#8ea2ff>Banned: <white>yes for 2h: spam
 == /kickall (player) -> 0
 console kick Alex Everyone was kicked.
-text <green>Kicked <white>1<green> player.
-reply 0 <green>Kicked <white>1<green> player.
+text <#7bd88f>✔ <#c9d1e6>Kicked <white>1<#c9d1e6> player.
+reply 0 <#7bd88f>✔ <#c9d1e6>Kicked <white>1<#c9d1e6> player.
 == /jails with none (console) -> 0
-text <gray>No jails yet. Set one with /setjail.
-reply 0 <gray>No jails yet. Set one with /setjail.
+text <#8a91a8>No jails yet. Set one with /setjail.
+reply 0 <#8a91a8>No jails yet. Set one with /setjail.
 == /setjail Cell (player) -> 0
 write 0 0 0 ServerData 352
-text <green>Jail <white>cell<green> set.
-reply 0 <green>Jail <white>cell<green> set.
+text <#7bd88f>✔ <#c9d1e6>Jail <white>cell<#c9d1e6> set.
+reply 0 <#7bd88f>✔ <#c9d1e6>Jail <white>cell<#c9d1e6> set.
 == /jails (console) -> 0
-text <gold>Jails (1): <white>cell<gold>. Jailed: <white>0
-reply 0 <gold>Jails (1): <white>cell<gold>. Jailed: <white>0
+text <#8ea2ff>Jails <#8a91a8>(1)<#8ea2ff>: <white>cell
+<#8ea2ff>Jailed: <white>0
+reply 0 <#8ea2ff>Jails <#8a91a8>(1)<#8ea2ff>: <white>cell
+<#8ea2ff>Jailed: <white>0
 == /jail Steve nowhere (console) -> 0
 by_name Steve
 check calcentials.jail.exempt
-text <red>No jail called nowhere. Try /jails.
-reply 1 <red>No jail called nowhere. Try /jails.
+text <#ff7b7b>✖ No jail called nowhere. <#8a91a8>Try /jails.
+reply 1 <#ff7b7b>✖ No jail called nowhere. <#8a91a8>Try /jails.
 == /jail Steve cell 10m swearing (console) -> 0
 by_name Steve
 check calcentials.jail.exempt
 write 0 0 0 Standing/1-1 213
 write 0 0 0 Sanctions 80
-message 1 992135692 161 0
-text <green>Jailed <white>Steve<green> in <white>cell<green> for 10m.
-reply 0 <green>Jailed <white>Steve<green> in <white>cell<green> for 10m.
+message 1 992135692 167 0
+text <#7bd88f>✔ <#c9d1e6>Jailed <white>Steve<#c9d1e6> in <white>cell<#c9d1e6> for 10m.
+reply 0 <#7bd88f>✔ <#c9d1e6>Jailed <white>Steve<#c9d1e6> in <white>cell<#c9d1e6> for 10m.
 == JailSend to Steve (region) -> ok
-write 1 1 0 EssData 435
+write 1 1 0 EssData 470
 teleport 1 10.50 64.00 -20.50
 text <red>You've been jailed for 10m: swearing
 send 1 <red>You've been jailed for 10m: swearing
 == /spawn while jailed -> 0
 cancel 1
-text <red>You can't use /spawn in jail.
-send 1 <red>You can't use /spawn in jail.
+text <#ff7b7b>✖ You can't use /spawn in jail.
+send 1 <#ff7b7b>✖ You can't use /spawn in jail.
 == /minecraft:msg Alex while jailed -> 0
 by_name Alex
 cancel 1
-text <red>Alex isn't taking private messages.
-send 1 <red>Alex isn't taking private messages.
+text <#ff7b7b>✖ Alex isn't taking private messages.
+send 1 <#ff7b7b>✖ Alex isn't taking private messages.
 == player_teleport out of jail -> 0
 cancel 1
-text <red>You can't leave jail.
-send 1 <red>You can't leave jail.
+text <#ff7b7b>✖ You can't leave jail.
+send 1 <#ff7b7b>✖ You can't leave jail.
 == player_teleport into jail -> 0
 == player_respawn (jailed) -> 0
 set_field world 9
 set_field at 30
 == /whois Steve (console) -> 0
 by_name Steve
-text <gold>Whois <white>Steve
-<gold>UUID: <white>1-1
-<gold>Online at: <white>10, 64, -21 <gray>(ping 42 ms, game mode 0)
-<gold>Balance: <white>$416.00
-<gold>Jailed: <white>in cell for 10m: swearing
-reply 0 <gold>Whois <white>Steve
-<gold>UUID: <white>1-1
-<gold>Online at: <white>10, 64, -21 <gray>(ping 42 ms, game mode 0)
-<gold>Balance: <white>$416.00
-<gold>Jailed: <white>in cell for 10m: swearing
+reply 0 <#8ea2ff><bold>Steve<#8ea2ff>
+<#8ea2ff>UUID: <white>[00000000-0000-0001-0000-000000000001](copy_to_clipboard 00000000-0000-0001-0000-000000000001 | <white>Click to copy)<white>
+<#8ea2ff>Online at: <white>[10, 64, -21](suggest_command /execute in minecraft:overworld run tp @s 10 64 -21 | <white>Click to teleport/<#8a91a8>/execute in minecraft:overworld run tp @s 10 64 -21)<white> <#8a91a8>(ping 42 ms, game mode 0)
+<#8ea2ff>Balance: <white>$416.50
+<#8ea2ff>Jailed: <white>in cell for 10m: swearing
 == /unjail Steve (console) -> 0
 by_name Steve
 write 0 0 0 Standing/1-1 61
 write 0 0 0 Sanctions 66
 message 1 1784846100 15 0
-text <green>Released <white>Steve<green>.
-reply 0 <green>Released <white>Steve<green>.
+text <#7bd88f>✔ <#c9d1e6>Released <white>Steve<#c9d1e6>.
+reply 0 <#7bd88f>✔ <#c9d1e6>Released <white>Steve<#c9d1e6>.
 == JailFree to Steve (region) -> ok
-write 1 1 0 EssData 334
+write 1 1 0 EssData 369
 teleport 1 10.50 64.00 -20.50
-text <green>You're out of jail.
-send 1 <green>You're out of jail.
+text <#7bd88f>✔ <#c9d1e6>You're out of jail.
+send 1 <#7bd88f>✔ <#c9d1e6>You're out of jail.
 == /unjail Steve again (console) -> 0
 by_name Steve
-text <red>Steve isn't jailed.
-reply 1 <red>Steve isn't jailed.
+text <#ff7b7b>✖ Steve isn't jailed.
+reply 1 <#ff7b7b>✖ Steve isn't jailed.
 == /spawn after jail -> 0
 == /top (before dying) (player) -> 0
 top 10 -21
 teleport 1 10.50 -59.00 -20.50
-text <green>Up you go.
-reply 0 <green>Up you go.
+text <#7bd88f>✔ <#c9d1e6>Up you go.
+reply 0 <#7bd88f>✔ <#c9d1e6>Up you go.
 == player_respawn -> 0
-write 1 1 0 EssData 334
+write 1 1 0 EssData 369
 == player_respawn (respawn_at_spawn) -> 0
-write 1 1 0 EssData 334
+write 1 1 0 EssData 369
 set_field world 9
 set_field at 30
 == /jail Alex cell 5m (console) -> 0
@@ -1124,38 +1133,37 @@ by_name Alex
 check calcentials.jail.exempt
 write 0 0 0 Standing/2-2 250
 write 0 0 0 Sanctions 80
-message 1 992135692 150 0
-text <green>Jailed <white>Alex<green> in <white>cell<green> for 5m.
-reply 0 <green>Jailed <white>Alex<green> in <white>cell<green> for 5m.
+message 1 992135692 156 0
+text <#7bd88f>✔ <#c9d1e6>Jailed <white>Alex<#c9d1e6> in <white>cell<#c9d1e6> for 5m.
+reply 0 <#7bd88f>✔ <#c9d1e6>Jailed <white>Alex<#c9d1e6> in <white>cell<#c9d1e6> for 5m.
 == /deljail cell (player) -> 0
 write 0 0 0 ServerData 256
-text <green>Jail <white>cell<green> deleted.
-reply 0 <green>Jail <white>cell<green> deleted.
+text <#7bd88f>✔ <#c9d1e6>Jail <white>cell<#c9d1e6> deleted.
+reply 0 <#7bd88f>✔ <#c9d1e6>Jail <white>cell<#c9d1e6> deleted.
 == /deljail cell again (player) -> 0
-text <red>No jail called cell.
-reply 1 <red>No jail called cell.
+text <#ff7b7b>✖ No jail called cell.
+reply 1 <#ff7b7b>✖ No jail called cell.
 == /tpaall (player) -> 0
 message 1 1968380298 90 0
-text <green>Asked <white>1<green> player to teleport to you.
-reply 0 <green>Asked <white>1<green> player to teleport to you.
+text <#7bd88f>✔ <#c9d1e6>Asked <white>1<#c9d1e6> player to teleport to you.
+reply 0 <#7bd88f>✔ <#c9d1e6>Asked <white>1<#c9d1e6> player to teleport to you.
 == /tpaall: message 1968380298 -> 0
-message 1 1073477479 67 0
+message 1 1073477479 73 0
 == /tpaall: message 1073477479 -> 0
-text <red>Alex isn't taking teleport requests.
-send 1 <red>Alex isn't taking teleport requests.
+text <#ff7b7b>✖ Alex isn't taking teleport requests.
+send 1 <#ff7b7b>✖ Alex isn't taking teleport requests.
 == /tpacancel with none (player) -> 0
-text <red>You have no request to cancel.
-reply 1 <red>You have no request to cancel.
+text <#ff7b7b>✖ You have no request to cancel.
+reply 1 <#ff7b7b>✖ You have no request to cancel.
 == /tpa Alex (player) -> 0
 message 1 1968380298 90 0
-write 1 1 1 EssLive 207
-text <green>Request sent to <white>Alex<green>. Cancel it with /tpacancel.
-reply 0 <green>Request sent to <white>Alex<green>. Cancel it with /tpacancel.
+write 1 1 1 EssLive 227
+reply 0 <#7bd88f>✔ <#c9d1e6>Request sent to <white>Alex<#c9d1e6>. <#8a91a8>Cancel it with <white>[/tpacancel](run_command /tpacancel | <white>Click to run it/<#8a91a8>/tpacancel)<#8a91a8>.
 == /tpacancel (player) -> 0
-write 1 1 1 EssLive 207
+write 1 1 1 EssLive 227
 message 1 588759411 49 0
-text <green>Request cancelled.
-reply 0 <green>Request cancelled.
+text <#7bd88f>✔ <#c9d1e6>Request cancelled.
+reply 0 <#7bd88f>✔ <#c9d1e6>Request cancelled.
 == /tptoggle (player) -> 0
 message 1 1958463598 71 0
 == /afk brb (player) -> 0
@@ -1166,79 +1174,83 @@ message 1 1588466250 44 0
 console kill Steve
 == /lightning Alex (console) -> 0
 console execute at Alex run summon minecraft:lightning_bolt ~ ~ ~
-text <green>Struck <white>Alex<green>.
-reply 0 <green>Struck <white>Alex<green>.
+text <#7bd88f>✔ <#c9d1e6>Struck <white>Alex<#c9d1e6>.
+reply 0 <#7bd88f>✔ <#c9d1e6>Struck <white>Alex<#c9d1e6>.
 == player_chat (vanilla format) -> 0
-write 1 1 1 EssLive 207
-text <gray>* Steve is no longer AFK.
-broadcast <gray>* Steve is no longer AFK.
+write 1 1 1 EssLive 227
+text <#8a91a8>Steve is no longer AFK.
+broadcast <#8a91a8>Steve is no longer AFK.
 message 0 1810739809 38 0
 == /ignore Steve (Alex) -> 0
 by_name Steve
 write 0 0 0 Standing/2-2 255
 write 0 0 0 Standing/1-1 66
-text <green>You're ignoring <white>Steve<green>.
-reply 0 <green>You're ignoring <white>Steve<green>.
+text <#7bd88f>✔ <#c9d1e6>You're ignoring <white>Steve<#c9d1e6>.
+reply 0 <#7bd88f>✔ <#c9d1e6>You're ignoring <white>Steve<#c9d1e6>.
 == player_chat (vanilla format, ignored) -> 0
-cancel 1
-message 1 1073477479 50 0
-== chat to whoever doesn't ignore Steve: message 1073477479 -> 0
-text \<Steve> hello \<red>you
-send 1 \<Steve> hello \<red>you
+set_field excluded_recipients 14
 == player_chat (chat_format) -> 0
 cancel 1
-message 1 1073477479 81 0
+log 2 Steve in overworld: hi <bold>all %player%
+message 1 1073477479 188 0
 == player_join (first time) -> 0
 write 1 1 1 Language 33
-message 0 2117415469 79 0
-text <gold>Welcome, <yellow>Steve<gold>!
-<gray>Try <white>/spawn<gray>, <white>/sethome<gray> and <white>/tpa<gray>.
-send 1 <gold>Welcome, <yellow>Steve<gold>!
-<gray>Try <white>/spawn<gray>, <white>/sethome<gray> and <white>/tpa<gray>.
-write 1 1 0 EssData 334
-text <light_purple>Welcome <white>Steve<light_purple> to the server!
-broadcast <light_purple>Welcome <white>Steve<light_purple> to the server!
+message 0 2117415469 109 0
+send 1 <#8ea2ff>Welcome, <white>Steve<#8ea2ff>!
+<#8a91a8>Try <white>[/spawn](run_command /spawn | <white>Click to run it/<#8a91a8>/spawn)<#8a91a8>, <white>[/sethome](suggest_command /sethome | <white>Click to type it/<#8a91a8>/sethome)<#8a91a8> and <white>[/tpa](suggest_command /tpa  | <white>Click to type it/<#8a91a8>/tpa)<#8a91a8>.
+write 1 1 0 EssData 369
+text <#8ea2ff>Welcome <white>Steve<#8ea2ff> to the server!
+broadcast <#8ea2ff>Welcome <white>Steve<#8ea2ff> to the server!
 teleport 1 10.50 64.00 -20.50
 inventory_set 3 42
 inventory_set 4 44
 inventory_set 5 36
 == player_quit -> 0
-message 0 966894330 126 0
+message 0 966894330 168 0
 == heartbeat -> 0
+message 1 645371006 15 0
+message 1 645371006 15 0
 message 1 1784846100 15 0
 write 0 0 0 Standing/2-2 111
 write 0 0 0 Sanctions 66
 == heartbeat -> 0
+message 1 645371006 15 0
+message 1 645371006 15 0
 == /tpself (reload after cached defaults) -> 0
 check calcentials.teleport.bypass
 task 1 60 0 1799242267
-write 1 1 1 EssLive 207
-text <gold>Teleporting in <white>3s<gold>. Don't move.
-reply 0 <gold>Teleporting in <white>3s<gold>. Don't move.
+write 1 1 1 EssLive 227
+text <#c9d1e6>Teleporting in <white>3s<#c9d1e6>. Don't move.
+reply 0 <#c9d1e6>Teleporting in <white>3s<#c9d1e6>. Don't move.
 == /tpself (cached defaults cancel old delay) -> 0
 teleport 1 10.50 64.00 -20.50
-write 1 1 1 EssLive 207
-text <green>You have arrived at your point of departure.
-reply 0 <green>You have arrived at your point of departure.
+write 1 1 1 EssLive 227
+text <#7bd88f>✔ <#c9d1e6>You have arrived at your point of departure.
+reply 0 <#7bd88f>✔ <#c9d1e6>You have arrived at your point of departure.
 == warmup_done (superseded) -> 0
 == heartbeat -> 0
-write 0 0 1 ParsedConfig 1484
-write 0 0 1 QuickSettings 412
+remove 0 1 Palette
+write 0 0 1 ParsedConfig 1749
+write 0 0 1 QuickSettings 494
+message 1 645371006 15 0
+message 1 645371006 15 0
 check calcentials.afk.kickexempt
 console kick Steve You were AFK for too long.
 check calcentials.afk.kickexempt
 console kick Alex You were AFK for too long.
 == heartbeat -> 0
+message 1 645371006 15 0
+message 1 645371006 15 0
 check calcentials.afk.kickexempt
 check calcentials.afk.kickexempt
 == /calcentials import essentials (console) -> 0
 async_file 4 essentials/userdata
 write 0 0 1 EssImport 128
-text <green>Importing from EssentialsX. The server log shows how it goes.
-reply 0 <green>Importing from EssentialsX. The server log shows how it goes.
+text <#7bd88f>✔ <#c9d1e6>Importing from EssentialsX. The server log shows how it goes.
+reply 0 <#7bd88f>✔ <#c9d1e6>Importing from EssentialsX. The server log shows how it goes.
 == /calcentials import essentials again (console) -> 0
-text <red>An import is already running. The server log shows how it's going.
-reply 1 <red>An import is already running. The server log shows how it's going.
+text <#ff7b7b>✖ An import is already running. <#8a91a8>The server log shows how it's going.
+reply 1 <#ff7b7b>✖ An import is already running. <#8a91a8>The server log shows how it's going.
 == import: file result -> 0
 async_result 1
 async_file 4 essentials/warps
@@ -1262,20 +1274,20 @@ write 0 0 1 EssImport 228
 == import: file result -> 0
 async_result 5
 by_uuid
-write 0 0 0 Account/1-1 30
+write 0 0 0 Account/1-1 45
 write 0 0 0 Ranks 127
 log 3 EssentialsX import skipped home lost in userdata/00000000-0000-0001-0000-000000000001.yml: world custom_world isn't on this server, so map it in import_worlds.
 message 1 231824801 354 0
 async_file 0 essentials/userdata/00000000-0000-0002-0000-000000000002.yml
 write 0 0 1 EssImport 177
 == import: message 231824801 -> 0
-write 1 1 0 EssData 527
+write 1 1 0 EssData 562
 log 2 EssentialsX import gave Steve homes: 2.
-text <green>Your 2 homes from the old server are here. See /homes.
-send 1 <green>Your 2 homes from the old server are here. See /homes.
+text <#7bd88f>✔ <#c9d1e6>Your 2 homes from the old server are here. See /homes.
+send 1 <#7bd88f>✔ <#c9d1e6>Your 2 homes from the old server are here. See /homes.
 log 2 EssentialsX import gave Steve their balance: $1250.50.
-text <green>Your balance from the old server is here: <white>$1250.50<green>.
-send 1 <green>Your balance from the old server is here: <white>$1250.50<green>.
+text <#7bd88f>✔ <#c9d1e6>Your balance from the old server is here: <white>$1250.50<#c9d1e6>.
+send 1 <#7bd88f>✔ <#c9d1e6>Your balance from the old server is here: <white>$1250.50<#c9d1e6>.
 == import: file result -> 0
 async_result 6
 by_uuid
@@ -1283,57 +1295,57 @@ message 1 231824801 65 0
 log 2 EssentialsX import is done with the warps and the players online now. Warps: 1. Skipped: 2.
 remove 0 1 EssImport
 == import: message 231824801 -> 0
-write 1 2 0 EssData 222
-text <light_purple>Welcome <white>Alex<light_purple> to the server!
-broadcast <light_purple>Welcome <white>Alex<light_purple> to the server!
+write 1 2 0 EssData 257
+text <#8ea2ff>Welcome <white>Alex<#8ea2ff> to the server!
+broadcast <#8ea2ff>Welcome <white>Alex<#8ea2ff> to the server!
 teleport 2 10.50 64.00 -20.50
 inventory_set 6 42
 inventory_set 7 44
 inventory_set 8 36
 == /homes after the import (player) -> 0
-text <gold>Homes (3): <white>farm, home, mine
-reply 0 <gold>Homes (3): <white>farm, home, mine
+reply 0 <#8ea2ff>Homes <#8a91a8>(3)<#8ea2ff>: <white>[farm](run_command /home farm | <white>Click to teleport/<#8a91a8>/home farm)<#8a91a8>, <white>[home](run_command /home home | <white>Click to teleport/<#8a91a8>/home home)<#8a91a8>, <white>[mine](run_command /home mine | <white>Click to teleport/<#8a91a8>/home mine)
 == /home farm after the import (player) -> 0
 teleport 1 10.50 64.00 -20.25
-write 1 1 1 EssLive 207
-text <green>Teleporting to <white>farm<green>.
-reply 0 <green>Teleporting to <white>farm<green>.
+write 1 1 1 EssLive 227
+text <#7bd88f>✔ <#c9d1e6>Teleporting to <white>farm<#c9d1e6>.
+reply 0 <#7bd88f>✔ <#c9d1e6>Teleporting to <white>farm<#c9d1e6>.
 == /home mine after the import (player) -> 0
 teleport 1 1.00 2.00 3.00
-write 1 1 1 EssLive 207
-text <green>Teleporting to <white>mine<green>.
-reply 0 <green>Teleporting to <white>mine<green>.
+write 1 1 1 EssLive 227
+text <#7bd88f>✔ <#c9d1e6>Teleporting to <white>mine<#c9d1e6>.
+reply 0 <#7bd88f>✔ <#c9d1e6>Teleporting to <white>mine<#c9d1e6>.
 == /warp spawn_hub after the import (player) -> 0
-message 1 1713307614 210 0
+message 1 1713307614 208 0
 == /warp spawn_hub: message 1713307614 -> 0
 teleport 1 100.00 65.50 -100.00
-write 1 1 1 EssLive 207
-text <green>Warping to <white>spawn_hub<green>.
-send 1 <green>Warping to <white>spawn_hub<green>.
+write 1 1 1 EssLive 227
+text <#7bd88f>✔ <#c9d1e6>Warping to <white>spawn_hub<#c9d1e6>.
+send 1 <#7bd88f>✔ <#c9d1e6>Warping to <white>spawn_hub<#c9d1e6>.
 == /balance after the import (player) -> 0
-text <gold>Balance: <white>$1250.50
-reply 0 <gold>Balance: <white>$1250.50
+text <#8ea2ff>Balance: <white>$1250.50
+reply 0 <#8ea2ff>Balance: <white>$1250.50
 == player_join (Steve, imported) -> 0
 write 1 1 1 Language 33
-message 0 2117415469 79 0
-text <gold>Welcome, <yellow>Steve<gold>!
-<gray>Try <white>/spawn<gray>, <white>/sethome<gray> and <white>/tpa<gray>.
-send 1 <gold>Welcome, <yellow>Steve<gold>!
-<gray>Try <white>/spawn<gray>, <white>/sethome<gray> and <white>/tpa<gray>.
+message 0 2117415469 109 0
+send 1 <#8ea2ff>Welcome, <white>Steve<#8ea2ff>!
+<#8a91a8>Try <white>[/spawn](run_command /spawn | <white>Click to run it/<#8a91a8>/spawn)<#8a91a8>, <white>[/sethome](suggest_command /sethome | <white>Click to type it/<#8a91a8>/sethome)<#8a91a8> and <white>[/tpa](suggest_command /tpa  | <white>Click to type it/<#8a91a8>/tpa)<#8a91a8>.
 == Steve's join: message 2117415469 -> 0
-write 0 0 0 Seen/steve 101
+write 0 0 0 Seen/steve 117
 write 0 0 0 SeenAs/1-1 16
 write 0 0 0 Census 38
 write 0 0 0 Mailbox/1-1 50
+write 0 0 0 Account/1-1 45
+write 0 0 0 Ranks 127
+message 1 4909875 30 0
+== Steve's join: message 4909875 -> 0
+write 1 1 0 EssData 562
 == player_join (Newbie, first time) -> 0
 write 1 3 1 Language 33
-message 0 2117415469 80 0
-text <gold>Welcome, <yellow>Newbie<gold>!
-<gray>Try <white>/spawn<gray>, <white>/sethome<gray> and <white>/tpa<gray>.
-send 3 <gold>Welcome, <yellow>Newbie<gold>!
-<gray>Try <white>/spawn<gray>, <white>/sethome<gray> and <white>/tpa<gray>.
+message 0 2117415469 110 0
+send 3 <#8ea2ff>Welcome, <white>Newbie<#8ea2ff>!
+<#8a91a8>Try <white>[/spawn](run_command /spawn | <white>Click to run it/<#8a91a8>/spawn)<#8a91a8>, <white>[/sethome](suggest_command /sethome | <white>Click to type it/<#8a91a8>/sethome)<#8a91a8> and <white>[/tpa](suggest_command /tpa  | <white>Click to type it/<#8a91a8>/tpa)<#8a91a8>.
 == Newbie's join: message 2117415469 -> 0
-write 0 0 0 Seen/newbie 102
+write 0 0 0 Seen/newbie 118
 write 0 0 0 SeenAs/3-3 17
 write 0 0 0 Census 38
 write 0 0 0 Mailbox/3-3 50
@@ -1345,156 +1357,138 @@ by_uuid
 message 1 231824801 65 0
 remove 0 1 EssImport
 == Newbie's join: message 231824801 -> 0
-write 1 3 0 EssData 126
-text <light_purple>Welcome <white>Newbie<light_purple> to the server!
-broadcast <light_purple>Welcome <white>Newbie<light_purple> to the server!
+write 1 3 0 EssData 161
+text <#8ea2ff>Welcome <white>Newbie<#8ea2ff> to the server!
+broadcast <#8ea2ff>Welcome <white>Newbie<#8ea2ff> to the server!
 teleport 3 10.50 64.00 -20.50
-write 1 3 0 EssData 222
+write 1 3 0 EssData 257
 inventory_set 9 42
 inventory_set 10 44
 inventory_set 11 36
 == Steve joins (es_MX) -> 0
 write 1 1 1 Language 35
-message 0 2117415469 79 0
-text <gold>¡Hola, <yellow>Steve<gold>!
-<gray>Prueba <white>/spawn<gray>, <white>/sethome<gray> y <white>/tpa<gray>.
-send 1 <gold>¡Hola, <yellow>Steve<gold>!
-<gray>Prueba <white>/spawn<gray>, <white>/sethome<gray> y <white>/tpa<gray>.
+message 0 2117415469 109 0
+send 1 <#8ea2ff>¡Hola, <white>Steve<#8ea2ff>!
+<#8a91a8>Prueba <white>[/spawn](run_command /spawn | <white>Haz clic para usarlo/<#8a91a8>/spawn)<#8a91a8>, <white>[/sethome](suggest_command /sethome | <white>Haz clic para escribirlo/<#8a91a8>/sethome)<#8a91a8> y <white>[/tpa](suggest_command /tpa  | <white>Haz clic para escribirlo/<#8a91a8>/tpa)<#8a91a8>.
 == Alex joins (pt-BR) -> 0
 write 1 2 1 Language 35
-message 0 2117415469 78 0
-text <gold>Boas-vindas, <yellow>Alex<gold>!
-<gray>Experimente <white>/spawn<gray>, <white>/sethome<gray> e <white>/tpa<gray>.
-send 2 <gold>Boas-vindas, <yellow>Alex<gold>!
-<gray>Experimente <white>/spawn<gray>, <white>/sethome<gray> e <white>/tpa<gray>.
+message 0 2117415469 108 0
+send 2 <#8ea2ff>Boas-vindas, <white>Alex<#8ea2ff>!
+<#8a91a8>Experimente <white>[/spawn](run_command /spawn | <white>Clique para usar/<#8a91a8>/spawn)<#8a91a8>, <white>[/sethome](suggest_command /sethome | <white>Clique para digitar/<#8a91a8>/sethome)<#8a91a8> e <white>[/tpa](suggest_command /tpa  | <white>Clique para digitar/<#8a91a8>/tpa)<#8a91a8>.
 == Spanish and Portuguese joins: message 2117415469 -> 0
-write 0 0 0 Seen/steve 101
 == Spanish and Portuguese joins: message 2117415469 -> 0
-write 0 0 0 Seen/alex 100
+write 0 0 0 Seen/alex 116
 write 0 0 0 SeenAs/2-2 15
 write 0 0 0 Census 38
 write 0 0 0 Mailbox/2-2 50
 == /compass (es) -> 0
-text <gold>Miras hacia el <white>noroeste<gold>.
-reply 0 <gold>Miras hacia el <white>noroeste<gold>.
+text <#c9d1e6>Miras hacia el <white>noroeste<#c9d1e6>.
+reply 0 <#c9d1e6>Miras hacia el <white>noroeste<#c9d1e6>.
 == /rules (pt) -> 0
-text <gold>1. <white>Respeite os outros jogadores.
-<gold>2. <white>Não destrua construções alheias, não roube nem use trapaças.
-<gold>3. <white>Precisa de ajuda? Fale com a equipe pelo /helpop.
-reply 0 <gold>1. <white>Respeite os outros jogadores.
-<gold>2. <white>Não destrua construções alheias, não roube nem use trapaças.
-<gold>3. <white>Precisa de ajuda? Fale com a equipe pelo /helpop.
+reply 0 <#8ea2ff>1. <#c9d1e6>Respeite os outros jogadores.
+<#8ea2ff>2. <#c9d1e6>Não destrua construções alheias, não roube nem use trapaças.
+<#8ea2ff>3. <#c9d1e6>Precisa de ajuda? Fale com a equipe pelo <white>[/helpop](suggest_command /helpop  | <white>Clique para digitar/<#8a91a8>/helpop)<#c9d1e6>.
 == /mute Alex (es to pt) -> 0
 by_name Alex
 write 0 0 0 Standing/2-2 115
 write 0 0 0 Sanctions 80
-message 1 1073477479 83 0
-text <green>Has silenciado a <white>Alex<green> durante 1 min 30 s.
-reply 0 <green>Has silenciado a <white>Alex<green> durante 1 min 30 s.
+message 1 1073477479 89 0
+text <#7bd88f>✔ <#c9d1e6>Has silenciado a <white>Alex<#c9d1e6> durante 1 min 30 s.
+reply 0 <#7bd88f>✔ <#c9d1e6>Has silenciado a <white>Alex<#c9d1e6> durante 1 min 30 s.
 == /fly Alex (es to pt) -> 0
 check calcentials.fly.others
 message 1 1958463598 71 0
 == /bc (es and pt) -> 0
-log 2 [Broadcast] Restart in 5
-message 1 1073477479 84 0
-message 1 1073477479 84 0
+log 2 Broadcast » Restart in 5
+message 1 1073477479 89 0
+message 1 1073477479 89 0
 == Spanish and Portuguese: message 1073477479 -> 0
-text <red>Você foi silenciado por 1 min 30 s: chat \<red>spam
-send 2 <red>Você foi silenciado por 1 min 30 s: chat \<red>spam
+text <#ff7b7b>✖ Você foi silenciado por 1 min 30 s: chat \<red>spam
+send 2 <#ff7b7b>✖ Você foi silenciado por 1 min 30 s: chat \<red>spam
 == Spanish and Portuguese: message 1958463598 -> 0
 abilities 5 0.500 0.144
-text <green>Voo ativado.
-send 2 <green>Voo ativado.
-message 1 1073477479 68 0
+text <#7bd88f>✔ <#c9d1e6>Voo <#7bd88f>ativado<#c9d1e6>.
+send 2 <#7bd88f>✔ <#c9d1e6>Voo <#7bd88f>ativado<#c9d1e6>.
+message 1 1073477479 94 0
 == Spanish and Portuguese: message 1073477479 -> 0
-text <dark_red>[<red>Aviso<dark_red>] <white><gold>Restart in 5
-send 1 <dark_red>[<red>Aviso<dark_red>] <white><gold>Restart in 5
+text <#8ea2ff><bold>Aviso</bold> <#8a91a8>» <white><gold>Restart in 5
+send 1 <#8ea2ff><bold>Aviso</bold> <#8a91a8>» <white><gold>Restart in 5
 == Spanish and Portuguese: message 1073477479 -> 0
-text <dark_red>[<red>Aviso<dark_red>] <white><gold>Restart in 5
-send 2 <dark_red>[<red>Aviso<dark_red>] <white><gold>Restart in 5
+text <#8ea2ff><bold>Aviso</bold> <#8a91a8>» <white><gold>Restart in 5
+send 2 <#8ea2ff><bold>Aviso</bold> <#8a91a8>» <white><gold>Restart in 5
 == Spanish and Portuguese: message 1073477479 -> 0
-text <green><white>Alex<green>: Vuelo activado.
-send 1 <green><white>Alex<green>: Vuelo activado.
+text <#7bd88f>✔ <#c9d1e6><white>Alex<#c9d1e6>: Vuelo <#7bd88f>activado<#c9d1e6>.
+send 1 <#7bd88f>✔ <#c9d1e6><white>Alex<#c9d1e6>: Vuelo <#7bd88f>activado<#c9d1e6>.
 == Steve rejoins (ZH-cn) -> 0
 write 1 1 1 Language 35
-message 0 2117415469 79 0
-text <gold>欢迎你，<yellow>Steve<gold>！
-<gray>试试 <white>/spawn<gray>、<white>/sethome<gray> 和 <white>/tpa<gray>。
-send 1 <gold>欢迎你，<yellow>Steve<gold>！
-<gray>试试 <white>/spawn<gray>、<white>/sethome<gray> 和 <white>/tpa<gray>。
+message 0 2117415469 109 0
+send 1 <#8ea2ff>欢迎你，<white>Steve<#8ea2ff>！
+<#8a91a8>试试 <white>[/spawn](run_command /spawn | <white>点击执行/<#8a91a8>/spawn)<#8a91a8>、<white>[/sethome](suggest_command /sethome | <white>点击填入聊天框/<#8a91a8>/sethome)<#8a91a8> 和 <white>[/tpa](suggest_command /tpa  | <white>点击填入聊天框/<#8a91a8>/tpa)<#8a91a8>。
 == Alex rejoins (ja_jp) -> 0
 write 1 2 1 Language 35
-message 0 2117415469 78 0
-text <yellow>Alex<gold> さん、ようこそ！
-<white>/spawn<gray>、<white>/sethome<gray>、<white>/tpa<gray> を試してみましょう。
-send 2 <yellow>Alex<gold> さん、ようこそ！
-<white>/spawn<gray>、<white>/sethome<gray>、<white>/tpa<gray> を試してみましょう。
+message 0 2117415469 108 0
+send 2 <white>Alex<#8ea2ff> さん、ようこそ！
+<white>[/spawn](run_command /spawn | <white>クリックで実行/<#8a91a8>/spawn)<#8a91a8>、<white>[/sethome](suggest_command /sethome | <white>クリックで入力/<#8a91a8>/sethome)<#8a91a8>、<white>[/tpa](suggest_command /tpa  | <white>クリックで入力/<#8a91a8>/tpa)<#8a91a8> を試してみましょう。
 == Chinese and Japanese joins: message 2117415469 -> 0
-write 0 0 0 Seen/steve 101
 == Chinese and Japanese joins: message 2117415469 -> 0
-write 0 0 0 Seen/alex 100
 == /warp missing (zh) -> 0
-text <red>找不到传送点 missing。用 /warps 查看列表。
-reply 1 <red>找不到传送点 missing。用 /warps 查看列表。
+text <#ff7b7b>✖ 找不到传送点 missing。<#8a91a8>用 /warps 查看列表。
+reply 1 <#ff7b7b>✖ 找不到传送点 missing。<#8a91a8>用 /warps 查看列表。
 == /homes (ja) -> 0
-text <gray>ホームがありません。/sethome で設定してください。
-reply 0 <gray>ホームがありません。/sethome で設定してください。
+text <#8a91a8>ホームがありません。/sethome で設定してください。
+reply 0 <#8a91a8>ホームがありません。/sethome で設定してください。
 == /ignore Steve again (ja) -> 0
 by_name Steve
 write 0 0 0 Standing/2-2 110
 write 0 0 0 Standing/1-1 61
-text <green><white>Steve<green> のブロックを解除しました。
-reply 0 <green><white>Steve<green> のブロックを解除しました。
+text <#7bd88f>✔ <#c9d1e6><white>Steve<#c9d1e6> のブロックを解除しました。
+reply 0 <#7bd88f>✔ <#c9d1e6><white>Steve<#c9d1e6> のブロックを解除しました。
 == /tptoggle on (ja) -> 0
 message 1 1958463598 71 0
 == /bc (zh and ja) -> 0
-log 2 [Broadcast] Restart in 5
-message 1 1073477479 85 0
-message 1 1073477479 91 0
+log 2 Broadcast » Restart in 5
+message 1 1073477479 90 0
+message 1 1073477479 96 0
 == Enable requests and broadcast: message 1958463598 -> 0
-write 1 2 0 EssData 222
-text <green>テレポート申請の受付：オン
-send 2 <green>テレポート申請の受付：オン
+write 1 2 0 EssData 257
+text <#7bd88f>✔ <#c9d1e6>テレポート申請の受付：<#7bd88f>オン<#c9d1e6>
+send 2 <#7bd88f>✔ <#c9d1e6>テレポート申請の受付：<#7bd88f>オン<#c9d1e6>
 == Enable requests and broadcast: message 1073477479 -> 0
-text <dark_red>[<red>公告<dark_red>] <white><gold>Restart in 5
-send 1 <dark_red>[<red>公告<dark_red>] <white><gold>Restart in 5
+text <#8ea2ff><bold>公告</bold> <#8a91a8>» <white><gold>Restart in 5
+send 1 <#8ea2ff><bold>公告</bold> <#8a91a8>» <white><gold>Restart in 5
 == Enable requests and broadcast: message 1073477479 -> 0
-text <dark_red>[<red>お知らせ<dark_red>] <white><gold>Restart in 5
-send 2 <dark_red>[<red>お知らせ<dark_red>] <white><gold>Restart in 5
+text <#8ea2ff><bold>お知らせ</bold> <#8a91a8>» <white><gold>Restart in 5
+send 2 <#8ea2ff><bold>お知らせ</bold> <#8a91a8>» <white><gold>Restart in 5
 == /tpa Alex (zh to ja) -> 0
 message 1 1968380298 90 0
-write 1 1 1 EssLive 207
-text <green>已向 <white>Alex<green> 发送传送请求。用 /tpacancel 取消。
-reply 0 <green>已向 <white>Alex<green> 发送传送请求。用 /tpacancel 取消。
+write 1 1 1 EssLive 227
+reply 0 <#7bd88f>✔ <#c9d1e6>已向 <white>Alex<#c9d1e6> 发送传送请求。<#8a91a8>用 <white>[/tpacancel](run_command /tpacancel | <white>点击执行/<#8a91a8>/tpacancel)<#8a91a8> 取消。
 == Chinese and Japanese: message 1968380298 -> 0
-write 1 2 1 EssLive 212
-text <gold>Steve <yellow>があなたのところへのテレポートを申請しています。<green>/tpaccept <yellow>で承認、<red>/tpdeny <yellow>で拒否
-send 2 <gold>Steve <yellow>があなたのところへのテレポートを申請しています。<green>/tpaccept <yellow>で承認、<red>/tpdeny <yellow>で拒否
+write 1 2 1 EssLive 232
+send 2 <#8ea2ff>» <white>[Steve](suggest_command /msg Steve  | <white>クリックでメッセージを送る/<#8a91a8>/msg Steve)<#c9d1e6> があなたのところへのテレポートを申請しています。
+  <#7bd88f>[[✔ /tpaccept]](run_command /tpaccept Steve | <white>クリックで承認/<#8a91a8>/tpaccept Steve)<#7bd88f>  <#ff7b7b>[[✖ /tpdeny]](run_command /tpdeny Steve | <white>クリックで拒否/<#8a91a8>/tpdeny Steve)
+sound 2
 == /tpdeny (ja to zh) -> 0
-write 1 2 1 EssLive 212
-message 1 1073477479 66 0
-text <gray>Steve の申請を拒否しました。
-reply 0 <gray>Steve の申請を拒否しました。
+write 1 2 1 EssLive 232
+message 1 1073477479 72 0
+text <#8a91a8>Steve の申請を拒否しました。
+reply 0 <#8a91a8>Steve の申請を拒否しました。
 == Japanese denial: message 1073477479 -> 0
-text <red>Alex 拒绝了你的传送请求。
-send 1 <red>Alex 拒绝了你的传送请求。
+text <#ff7b7b>✖ Alex 拒绝了你的传送请求。
+send 1 <#ff7b7b>✖ Alex 拒绝了你的传送请求。
 == /rules (English console) -> 0
-text <gold>1. <white>Be kind to other players.
-<gold>2. <white>No griefing, stealing or cheating.
-<gold>3. <white>Need help? Ask the staff with /helpop.
-reply 0 <gold>1. <white>Be kind to other players.
-<gold>2. <white>No griefing, stealing or cheating.
-<gold>3. <white>Need help? Ask the staff with /helpop.
+reply 0 <#8ea2ff>1. <#c9d1e6>Be kind to other players.
+<#8ea2ff>2. <#c9d1e6>No griefing, stealing or cheating.
+<#8ea2ff>3. <#c9d1e6>Need help? Ask the staff with <white>[/helpop](suggest_command /helpop  | <white>Click to type it/<#8a91a8>/helpop)<#c9d1e6>.
 == Unsupported locale falls back to pt -> 0
 write 1 3 1 Language 33
-message 0 2117415469 80 0
+message 0 2117415469 110 0
 text <blue>Hello Newbie
 send 3 <blue>Hello Newbie
 == Unsupported locale: message 2117415469 -> 0
-write 0 0 0 Seen/newbie 102
 == /balance (fallback) -> 0
-text <gold>Saldo: <white>$0.00
-reply 0 <gold>Saldo: <white>$0.00
+text <#8ea2ff>Saldo: <white>$0.00
+reply 0 <#8ea2ff>Saldo: <white>$0.00
 == /motd (custom) -> 0
 text <blue>Hello Steve
 reply 0 <blue>Hello Steve
@@ -1505,82 +1499,81 @@ reply 0 Custom rules
 text [News] Hello
 broadcast [News] Hello
 == /jails (pt console) -> 0
-text <gray>Ainda não há prisões. Crie uma com /setjail.
-reply 0 <gray>Ainda não há prisões. Crie uma com /setjail.
+text <#8a91a8>Ainda não há prisões. Crie uma com /setjail.
+reply 0 <#8a91a8>Ainda não há prisões. Crie uma com /setjail.
 == Host without player_locale (pt) -> 0
 write 1 1 1 Language 33
-message 0 2117415469 79 0
+message 0 2117415469 109 0
 text <blue>Hello Steve
 send 1 <blue>Hello Steve
 == Missing host call: message 2117415469 -> 0
-write 0 0 0 Seen/steve 101
 == /compass (pt fallback) -> 0
-text <gold>Você está olhando para o <white>noroeste<gold>.
-reply 0 <gold>Você está olhando para o <white>noroeste<gold>.
+text <#c9d1e6>Você está olhando para o <white>noroeste<#c9d1e6>.
+reply 0 <#c9d1e6>Você está olhando para o <white>noroeste<#c9d1e6>.
 == /jails (unknown language) -> 0
-text <gray>No jails yet. Set one with /setjail.
-reply 0 <gray>No jails yet. Set one with /setjail.
+text <#8a91a8>No jails yet. Set one with /setjail.
+reply 0 <#8a91a8>No jails yet. Set one with /setjail.
 == /tpr (loaded locally) (player) -> 0
 check calcentials.teleport.bypass
 top 31 -6
 teleport 1 31.50 -59.00 -5.50
-write 1 1 0 EssData 527
-write 1 1 1 EssLive 207
-text <green>Teleporting to <white>31, -6<green>.
-reply 0 <green>Teleporting to <white>31, -6<green>.
+write 1 1 0 EssData 562
+write 1 1 1 EssLive 227
+text <#7bd88f>✔ <#c9d1e6>Teleporting to <white>31, -6<#c9d1e6>.
+reply 0 <#7bd88f>✔ <#c9d1e6>Teleporting to <white>31, -6<#c9d1e6>.
 == /tpr (no terrain support) (player) -> 0
 check calcentials.teleport.bypass
 top 21 -26
-text <red>Loading this place requires a newer version of Calcite.
-reply 1 <red>Loading this place requires a newer version of Calcite.
+text <#ff7b7b>✖ Loading this place requires a newer version of Calcite.
+reply 1 <#ff7b7b>✖ Loading this place requires a newer version of Calcite.
 == /tpr (local chunk missing, no terrain support) (player) -> 0
 check calcentials.teleport.bypass
 top -49 -85
-text <red>Loading this place requires a newer version of Calcite.
-reply 1 <red>Loading this place requires a newer version of Calcite.
+text <#ff7b7b>✖ Loading this place requires a newer version of Calcite.
+reply 1 <#ff7b7b>✖ Loading this place requires a newer version of Calcite.
 == /tpr (no load tickets left) (player) -> 0
 check calcentials.teleport.bypass
 terrain_top -17 56
-text <red>Too many places are loading. Try /tpr again shortly.
-reply 1 <red>Too many places are loading. Try /tpr again shortly.
+text <#ff7b7b>✖ Too many places are loading. <#8a91a8>Try /tpr again shortly.
+reply 1 <#ff7b7b>✖ Too many places are loading. <#8a91a8>Try /tpr again shortly.
 == no landing task after refused loads: no task
 == /tpr (loading in this region) (player) -> 0
 check calcentials.teleport.bypass
 terrain_top -69 19
 terrain_request -69 19
 task 1 1 0 749059922
-write 1 1 1 EssLive 207
-text <gold>Looking for a safe place…
-reply 0 <gold>Looking for a safe place…
+write 1 1 1 EssLive 227
+text <#c9d1e6>Looking for a safe place…
+reply 0 <#c9d1e6>Looking for a safe place…
 == tpr_look (still loading) -> 0
 terrain_top -69 19
 task 1 4 0 749059922
 == /tpr (already looking) (player) -> 0
 check calcentials.teleport.bypass
-text <gold>Looking for a safe place…
-reply 0 <gold>Looking for a safe place…
+text <#c9d1e6>Looking for a safe place…
+reply 0 <#c9d1e6>Looking for a safe place…
 == tpr_look (loaded) -> 0
 terrain_top -69 19
 terrain_block -69 70 19 state 1
 terrain_block -69 71 19 state 0
 terrain_block -69 72 19 state 0
 teleport 1 -68.50 71.00 19.50
-write 1 1 0 EssData 527
-write 1 1 1 EssLive 207
-text <green>Teleporting to <white>-69, 19<green>.
-send 1 <green>Teleporting to <white>-69, 19<green>.
+write 1 1 0 EssData 562
+write 1 1 1 EssLive 227
+text <#7bd88f>✔ <#c9d1e6>Teleporting to <white>-69, 19<#c9d1e6>.
+send 1 <#7bd88f>✔ <#c9d1e6>Teleporting to <white>-69, 19<#c9d1e6>.
 == /tpr (cooldown after landing) (player) -> 0
 check calcentials.teleport.bypass
-text <red>You can use /tpr again in 5m.
-reply 1 <red>You can use /tpr again in 5m.
+text <#ff7b7b>✖ You can use /tpr again in 5m.
+reply 1 <#ff7b7b>✖ You can use /tpr again in 5m.
 == /back (after loading) (player) -> 0
 message 1 1713307614 175 0
 == /back (after loading): message 1713307614 -> 0
 teleport 1 31.50 -59.00 -5.50
-write 1 1 0 EssData 527
-write 1 1 1 EssLive 207
-text <green>Going back.
-send 1 <green>Going back.
+write 1 1 0 EssData 562
+write 1 1 1 EssLive 227
+text <#7bd88f>✔ <#c9d1e6>Going back.
+send 1 <#7bd88f>✔ <#c9d1e6>Going back.
 == /tpr (another region, already loaded) (player) -> 0
 check calcentials.teleport.bypass
 terrain_top -20 -11
@@ -1588,18 +1581,18 @@ terrain_block -20 70 -11 state 1
 terrain_block -20 71 -11 state 0
 terrain_block -20 72 -11 state 0
 teleport 1 -19.50 71.00 -10.50
-write 1 1 0 EssData 527
-write 1 1 1 EssLive 207
-text <green>Teleporting to <white>-20, -11<green>.
-reply 0 <green>Teleporting to <white>-20, -11<green>.
+write 1 1 0 EssData 562
+write 1 1 1 EssLive 227
+text <#7bd88f>✔ <#c9d1e6>Teleporting to <white>-20, -11<#c9d1e6>.
+reply 0 <#7bd88f>✔ <#c9d1e6>Teleporting to <white>-20, -11<#c9d1e6>.
 == /tpr (another region, loading) (player) -> 0
 check calcentials.teleport.bypass
 terrain_top -5 28
 terrain_request -5 28
 task 1 1 0 749059922
-write 1 1 1 EssLive 207
-text <gold>Looking for a safe place…
-reply 0 <gold>Looking for a safe place…
+write 1 1 1 EssLive 227
+text <#c9d1e6>Looking for a safe place…
+reply 0 <#c9d1e6>Looking for a safe place…
 == tpr_look (water, request a new chunk) -> 0
 terrain_top -5 28
 terrain_block -5 70 28 state 2
@@ -1612,31 +1605,31 @@ terrain_block -38 70 22 state 1
 terrain_block -38 71 22 state 0
 terrain_block -38 72 22 state 0
 teleport 1 -37.50 71.00 22.50
-write 1 1 0 EssData 527
-write 1 1 1 EssLive 207
-text <green>Teleporting to <white>-38, 22<green>.
-send 1 <green>Teleporting to <white>-38, 22<green>.
+write 1 1 0 EssData 562
+write 1 1 1 EssLive 227
+text <#7bd88f>✔ <#c9d1e6>Teleporting to <white>-38, 22<#c9d1e6>.
+send 1 <#7bd88f>✔ <#c9d1e6>Teleporting to <white>-38, 22<#c9d1e6>.
 == /tpr (another region, never loads) (player) -> 0
 check calcentials.teleport.bypass
 terrain_top -24 -78
 terrain_request -24 -78
 task 1 1 0 749059922
-write 1 1 1 EssLive 207
-text <gold>Looking for a safe place…
-reply 0 <gold>Looking for a safe place…
+write 1 1 1 EssLive 227
+text <#c9d1e6>Looking for a safe place…
+reply 0 <#c9d1e6>Looking for a safe place…
 == tpr_look (never loads): 61 runs in 300 ticks, the last -> 0
 terrain_top -24 -78
-write 1 1 1 EssLive 207
-text <red>That place didn't load in time. Try /tpr again.
-send 1 <red>That place didn't load in time. Try /tpr again.
+write 1 1 1 EssLive 227
+text <#ff7b7b>✖ That place didn't load in time. <#8a91a8>Try /tpr again.
+send 1 <#ff7b7b>✖ That place didn't load in time. <#8a91a8>Try /tpr again.
 == /tpr (right after one that didn't load) (player) -> 0
 check calcentials.teleport.bypass
 terrain_top 38 -16
 terrain_request 38 -16
 task 1 1 0 749059922
-write 1 1 1 EssLive 207
-text <gold>Looking for a safe place…
-reply 0 <gold>Looking for a safe place…
+write 1 1 1 EssLive 227
+text <#c9d1e6>Looking for a safe place…
+reply 0 <#c9d1e6>Looking for a safe place…
 == tpr_look (all water) -> 0
 terrain_top 38 -16
 terrain_block 38 -60 -16 state 2
@@ -1654,9 +1647,9 @@ terrain_top -66 20
 terrain_block -66 70 20 state 2
 terrain_top 102 -26
 terrain_block 102 -60 -26 state 2
-write 1 1 1 EssLive 207
-text <red>Couldn't find a safe place. Try again.
-send 1 <red>Couldn't find a safe place. Try again.
+write 1 1 1 EssLive 227
+text <#ff7b7b>✖ Couldn't find a safe place. <#8a91a8>Try again.
+send 1 <#ff7b7b>✖ Couldn't find a safe place. <#8a91a8>Try again.
 == /tpr (fire at feet) (player) -> 0
 check calcentials.teleport.bypass
 terrain_top -43 21
@@ -1683,8 +1676,8 @@ terrain_block 73 -59 -96 state 4
 terrain_top -57 -32
 terrain_block -57 70 -32 state 1
 terrain_block -57 71 -32 state 4
-text <red>Couldn't find a safe place. Try again.
-reply 1 <red>Couldn't find a safe place. Try again.
+text <#ff7b7b>✖ Couldn't find a safe place. <#8a91a8>Try again.
+reply 1 <#ff7b7b>✖ Couldn't find a safe place. <#8a91a8>Try again.
 == /tpr (blocked headroom) (player) -> 0
 check calcentials.teleport.bypass
 terrain_top 18 24
@@ -1719,8 +1712,8 @@ terrain_top 8 -42
 terrain_block 8 -60 -42 state 1
 terrain_block 8 -59 -42 state 0
 terrain_block 8 -58 -42 state 1
-text <red>Couldn't find a safe place. Try again.
-reply 1 <red>Couldn't find a safe place. Try again.
+text <#ff7b7b>✖ Couldn't find a safe place. <#8a91a8>Try again.
+reply 1 <#ff7b7b>✖ Couldn't find a safe place. <#8a91a8>Try again.
 == /tpr (powder snow) (player) -> 0
 check calcentials.teleport.bypass
 terrain_top -10 -115
@@ -1739,38 +1732,36 @@ terrain_top -24 20
 terrain_block -24 70 20 state 5
 terrain_top 62 -77
 terrain_block 62 -60 -77 state 5
-text <red>Couldn't find a safe place. Try again.
-reply 1 <red>Couldn't find a safe place. Try again.
+text <#ff7b7b>✖ Couldn't find a safe place. <#8a91a8>Try again.
+reply 1 <#ff7b7b>✖ Couldn't find a safe place. <#8a91a8>Try again.
 == /tpr (block read pending after height) (player) -> 0
 check calcentials.teleport.bypass
 terrain_top 57 -90
 terrain_request 57 -90
 task 1 1 0 749059922
-write 1 1 1 EssLive 207
-text <gold>Looking for a safe place…
-reply 0 <gold>Looking for a safe place…
+write 1 1 1 EssLive 227
+text <#c9d1e6>Looking for a safe place…
+reply 0 <#c9d1e6>Looking for a safe place…
 == tpr_look (water, no tickets for next chunk) -> 0
 terrain_top 57 -90
 terrain_block 57 -60 -90 state 2
 terrain_top 13 -28
-write 1 1 1 EssLive 207
-text <red>Too many places are loading. Try /tpr again shortly.
-send 1 <red>Too many places are loading. Try /tpr again shortly.
+write 1 1 1 EssLive 227
+text <#ff7b7b>✖ Too many places are loading. <#8a91a8>Try /tpr again shortly.
+send 1 <#ff7b7b>✖ Too many places are loading. <#8a91a8>Try /tpr again shortly.
 == /tpr (leaving while it loads) (player) -> 0
 check calcentials.teleport.bypass
 terrain_top -23 -37
 terrain_request -23 -37
 task 1 1 0 749059922
-write 1 1 1 EssLive 207
-text <gold>Looking for a safe place…
-reply 0 <gold>Looking for a safe place…
+write 1 1 1 EssLive 227
+text <#c9d1e6>Looking for a safe place…
+reply 0 <#c9d1e6>Looking for a safe place…
 == player_join (left while /tpr waited) -> 0
 write 1 1 1 Language 33
-message 0 2117415469 79 0
-text <gold>Welcome, <yellow>Steve<gold>!
-<gray>Try <white>/spawn<gray>, <white>/sethome<gray> and <white>/tpa<gray>.
-send 1 <gold>Welcome, <yellow>Steve<gold>!
-<gray>Try <white>/spawn<gray>, <white>/sethome<gray> and <white>/tpa<gray>.
+message 0 2117415469 109 0
+send 1 <#8ea2ff>Welcome, <white>Steve<#8ea2ff>!
+<#8a91a8>Try <white>[/spawn](run_command /spawn | <white>Click to run it/<#8a91a8>/spawn)<#8a91a8>, <white>[/sethome](suggest_command /sethome | <white>Click to type it/<#8a91a8>/sethome)<#8a91a8> and <white>[/tpa](suggest_command /tpa  | <white>Click to type it/<#8a91a8>/tpa)<#8a91a8>.
 == tpr_look (old session) -> 0
 == /tpr (safe before delay) (player) -> 0
 check calcentials.teleport.bypass
@@ -1780,17 +1771,17 @@ terrain_block 5 -59 19 state 0
 terrain_block 5 -58 19 state 0
 check calcentials.teleport.bypass
 task 1 60 0 1799242267
-write 1 1 0 EssData 527
-write 1 1 1 EssLive 207
-text <gold>Teleporting in <white>3s<gold>. Don't move.
-reply 0 <gold>Teleporting in <white>3s<gold>. Don't move.
+write 1 1 0 EssData 562
+write 1 1 1 EssLive 227
+text <#c9d1e6>Teleporting in <white>3s<#c9d1e6>. Don't move.
+reply 0 <#c9d1e6>Teleporting in <white>3s<#c9d1e6>. Don't move.
 == warmup_done (now water) -> 0
 terrain_top 5 19
 terrain_block 5 -60 19 state 2
-write 1 1 1 EssLive 207
-write 1 1 0 EssData 527
-text <red>Couldn't find a safe place. Try again.
-send 1 <red>Couldn't find a safe place. Try again.
+write 1 1 1 EssLive 227
+write 1 1 0 EssData 562
+text <#ff7b7b>✖ Couldn't find a safe place. <#8a91a8>Try again.
+send 1 <#ff7b7b>✖ Couldn't find a safe place. <#8a91a8>Try again.
 == /tpr (retry after changed terrain) (player) -> 0
 check calcentials.teleport.bypass
 terrain_top 5 -21
@@ -1799,20 +1790,20 @@ terrain_block 5 -59 -21 state 0
 terrain_block 5 -58 -21 state 0
 check calcentials.teleport.bypass
 task 1 60 0 1799242267
-write 1 1 0 EssData 527
-write 1 1 1 EssLive 207
-text <gold>Teleporting in <white>3s<gold>. Don't move.
-reply 0 <gold>Teleporting in <white>3s<gold>. Don't move.
+write 1 1 0 EssData 562
+write 1 1 1 EssLive 227
+text <#c9d1e6>Teleporting in <white>3s<#c9d1e6>. Don't move.
+reply 0 <#c9d1e6>Teleporting in <white>3s<#c9d1e6>. Don't move.
 == warmup_done (still safe) -> 0
 terrain_top 5 -21
 terrain_block 5 -60 -21 state 1
 terrain_block 5 -59 -21 state 0
 terrain_block 5 -58 -21 state 0
 teleport 1 5.50 -59.00 -20.50
-write 1 1 0 EssData 527
-write 1 1 1 EssLive 207
-text <green>Teleporting to <white>5, -21<green>.
-send 1 <green>Teleporting to <white>5, -21<green>.
+write 1 1 0 EssData 562
+write 1 1 1 EssLive 227
+text <#7bd88f>✔ <#c9d1e6>Teleporting to <white>5, -21<#c9d1e6>.
+send 1 <#7bd88f>✔ <#c9d1e6>Teleporting to <white>5, -21<#c9d1e6>.
 == player_move_block subscription (off) -> ok
 == player_move_block subscription (on) -> ok
 subscribe 6 3
@@ -1820,166 +1811,166 @@ subscribe 6 3
 check calcentials.afk.others
 message 1 1588466250 41 0
 == /afk before walking: message 1588466250 -> 0
-write 1 1 1 EssLive 207
-log 2 * Steve is now AFK
-message 1 1073477479 50 0
-message 1 1073477479 61 0
+write 1 1 1 EssLive 227
+log 2 Steve is now AFK
+message 1 1073477479 49 0
+message 1 1073477479 60 0
 message 0 1810739809 38 0
 == /afk before walking: message 1073477479 -> 0
-text <gray>* Steve is now AFK
-send 1 <gray>* Steve is now AFK
+text <#8a91a8>Steve is now AFK
+send 1 <#8a91a8>Steve is now AFK
 == /afk before walking: message 1073477479 -> 0
-text <gray>* Steve が離席しました
-send 2 <gray>* Steve が離席しました
+text <#8a91a8>Steve が離席しました
+send 2 <#8a91a8>Steve が離席しました
 == /afk before walking: message 1810739809 -> 0
 write 0 0 1 Idle 199
 == player_move_block (AFK) -> 0
-write 1 1 1 EssLive 207
-log 2 * Steve is no longer AFK.
-message 1 1073477479 57 0
-message 1 1073477479 61 0
+write 1 1 1 EssLive 227
+log 2 Steve is no longer AFK.
+message 1 1073477479 56 0
+message 1 1073477479 60 0
 message 0 1810739809 38 0
 == back from AFK: message 1073477479 -> 0
-text <gray>* Steve is no longer AFK.
-send 1 <gray>* Steve is no longer AFK.
+text <#8a91a8>Steve is no longer AFK.
+send 1 <#8a91a8>Steve is no longer AFK.
 == back from AFK: message 1073477479 -> 0
-text <gray>* Steve が戻りました。
-send 2 <gray>* Steve が戻りました。
+text <#8a91a8>Steve が戻りました。
+send 2 <#8a91a8>Steve が戻りました。
 == back from AFK: message 1810739809 -> 0
 write 0 0 1 Idle 199
 == player_move_block (not AFK) -> 0
 == /home home (with a delay) (player) -> 0
 check calcentials.teleport.bypass
 task 1 60 0 1799242267
-write 1 1 1 EssLive 207
-text <gold>Teleporting in <white>3s<gold>. Don't move.
-reply 0 <gold>Teleporting in <white>3s<gold>. Don't move.
+write 1 1 1 EssLive 227
+text <#c9d1e6>Teleporting in <white>3s<#c9d1e6>. Don't move.
+reply 0 <#c9d1e6>Teleporting in <white>3s<#c9d1e6>. Don't move.
 == player_move_block (waiting to teleport) -> 0
-write 1 1 1 EssLive 207
-text <red>Teleport cancelled because you moved.
-send 1 <red>Teleport cancelled because you moved.
+write 1 1 1 EssLive 227
+text <#ff7b7b>✖ Teleport cancelled because you moved.
+send 1 <#ff7b7b>✖ Teleport cancelled because you moved.
 == warmup_done (after walking) -> 0
 == /afk (with a prefix) (player) -> 0
 check calcentials.afk.others
 message 1 1588466250 41 0
 == /afk with a prefix: message 1588466250 -> 0
-write 1 1 1 EssLive 207
+write 1 1 1 EssLive 227
 prefix_layer 1 <gray>[AFK] 
-log 2 * Steve is now AFK
-message 1 1073477479 50 0
-message 1 1073477479 61 0
+log 2 Steve is now AFK
+message 1 1073477479 49 0
+message 1 1073477479 60 0
 message 0 1810739809 38 0
 == /afk with a prefix: message 1073477479 -> 0
-text <gray>* Steve is now AFK
-send 1 <gray>* Steve is now AFK
+text <#8a91a8>Steve is now AFK
+send 1 <#8a91a8>Steve is now AFK
 == /afk with a prefix: message 1073477479 -> 0
-text <gray>* Steve が離席しました
-send 2 <gray>* Steve が離席しました
+text <#8a91a8>Steve が離席しました
+send 2 <#8a91a8>Steve が離席しました
 == /afk with a prefix: message 1810739809 -> 0
 write 0 0 1 Idle 199
 == /afk (back, with a prefix) (player) -> 0
 check calcentials.afk.others
 message 1 1588466250 41 0
 == /afk back with a prefix: message 1588466250 -> 0
-write 1 1 1 EssLive 207
+write 1 1 1 EssLive 227
 prefix_layer 1 
-log 2 * Steve is no longer AFK.
-message 1 1073477479 57 0
-message 1 1073477479 61 0
+log 2 Steve is no longer AFK.
+message 1 1073477479 56 0
+message 1 1073477479 60 0
 message 0 1810739809 38 0
 == /afk back with a prefix: message 1073477479 -> 0
-text <gray>* Steve is no longer AFK.
-send 1 <gray>* Steve is no longer AFK.
+text <#8a91a8>Steve is no longer AFK.
+send 1 <#8a91a8>Steve is no longer AFK.
 == /afk back with a prefix: message 1073477479 -> 0
-text <gray>* Steve が戻りました。
-send 2 <gray>* Steve が戻りました。
+text <#8a91a8>Steve が戻りました。
+send 2 <#8a91a8>Steve が戻りました。
 == /afk back with a prefix: message 1810739809 -> 0
 write 0 0 1 Idle 199
 == /afk (no prefix layers) (player) -> 0
 check calcentials.afk.others
 message 1 1588466250 41 0
 == /afk without prefix layers: message 1588466250 -> 0
-write 1 1 1 EssLive 207
+write 1 1 1 EssLive 227
 prefix 1 <gray>[AFK] 
-log 2 * Steve is now AFK
-message 1 1073477479 50 0
-message 1 1073477479 61 0
+log 2 Steve is now AFK
+message 1 1073477479 49 0
+message 1 1073477479 60 0
 message 0 1810739809 38 0
 == /afk without prefix layers: message 1073477479 -> 0
-text <gray>* Steve is now AFK
-send 1 <gray>* Steve is now AFK
+text <#8a91a8>Steve is now AFK
+send 1 <#8a91a8>Steve is now AFK
 == /afk without prefix layers: message 1073477479 -> 0
-text <gray>* Steve が離席しました
-send 2 <gray>* Steve が離席しました
+text <#8a91a8>Steve が離席しました
+send 2 <#8a91a8>Steve が離席しました
 == /afk without prefix layers: message 1810739809 -> 0
 write 0 0 1 Idle 199
 == /afk (back, no prefix layers) (player) -> 0
 check calcentials.afk.others
 message 1 1588466250 41 0
 == /afk back without prefix layers: message 1588466250 -> 0
-write 1 1 1 EssLive 207
+write 1 1 1 EssLive 227
 prefix 1 
-log 2 * Steve is no longer AFK.
-message 1 1073477479 57 0
-message 1 1073477479 61 0
+log 2 Steve is no longer AFK.
+message 1 1073477479 56 0
+message 1 1073477479 60 0
 message 0 1810739809 38 0
 == /afk back without prefix layers: message 1073477479 -> 0
-text <gray>* Steve is no longer AFK.
-send 1 <gray>* Steve is no longer AFK.
+text <#8a91a8>Steve is no longer AFK.
+send 1 <#8a91a8>Steve is no longer AFK.
 == /afk back without prefix layers: message 1073477479 -> 0
-text <gray>* Steve が戻りました。
-send 2 <gray>* Steve が戻りました。
+text <#8a91a8>Steve が戻りました。
+send 2 <#8a91a8>Steve が戻りました。
 == /afk back without prefix layers: message 1810739809 -> 0
 write 0 0 1 Idle 199
 == /afk (no virtual capability) (player) -> 0
 check calcentials.afk.others
 message 1 1588466250 41 0
 == /afk without virtual: message 1588466250 -> 0
-write 1 1 1 EssLive 207
-log 2 * Steve is now AFK
-message 1 1073477479 50 0
-message 1 1073477479 61 0
+write 1 1 1 EssLive 227
+log 2 Steve is now AFK
+message 1 1073477479 49 0
+message 1 1073477479 60 0
 message 0 1810739809 38 0
 == /afk without virtual: message 1073477479 -> 0
-text <gray>* Steve is now AFK
-send 1 <gray>* Steve is now AFK
+text <#8a91a8>Steve is now AFK
+send 1 <#8a91a8>Steve is now AFK
 == /afk without virtual: message 1073477479 -> 0
-text <gray>* Steve が離席しました
-send 2 <gray>* Steve が離席しました
+text <#8a91a8>Steve が離席しました
+send 2 <#8a91a8>Steve が離席しました
 == /afk without virtual: message 1810739809 -> 0
 write 0 0 1 Idle 199
 == /afk (back, no virtual capability) (player) -> 0
 check calcentials.afk.others
 message 1 1588466250 41 0
 == /afk back without virtual: message 1588466250 -> 0
-write 1 1 1 EssLive 207
-log 2 * Steve is no longer AFK.
-message 1 1073477479 57 0
-message 1 1073477479 61 0
+write 1 1 1 EssLive 227
+log 2 Steve is no longer AFK.
+message 1 1073477479 56 0
+message 1 1073477479 60 0
 message 0 1810739809 38 0
 == /afk back without virtual: message 1073477479 -> 0
-text <gray>* Steve is no longer AFK.
-send 1 <gray>* Steve is no longer AFK.
+text <#8a91a8>Steve is no longer AFK.
+send 1 <#8a91a8>Steve is no longer AFK.
 == /afk back without virtual: message 1073477479 -> 0
-text <gray>* Steve が戻りました。
-send 2 <gray>* Steve が戻りました。
+text <#8a91a8>Steve が戻りました。
+send 2 <#8a91a8>Steve が戻りました。
 == /afk back without virtual: message 1810739809 -> 0
 write 0 0 1 Idle 199
 == load with data from 0.3 -> 0
-write 0 0 0 Seen/alex 197
+write 0 0 0 Seen/alex 213
 write 0 0 0 SeenAs/2-2 15
-write 0 0 0 Seen/oldie 198
+write 0 0 0 Seen/oldie 214
 write 0 0 0 SeenAs/3-3 16
-write 0 0 0 Seen/steve 198
+write 0 0 0 Seen/steve 214
 write 0 0 0 SeenAs/1-1 16
-write 0 0 0 Seen/zoe 196
+write 0 0 0 Seen/zoe 212
 write 0 0 0 SeenAs/9-9 14
 write 0 0 0 Census 38
 remove 0 0 Directory
-write 0 0 0 Account/1-1 30
-write 0 0 0 Account/2-2 30
-write 0 0 0 Account/3-3 30
-write 0 0 0 Account/9-9 30
+write 0 0 0 Account/1-1 45
+write 0 0 0 Account/2-2 45
+write 0 0 0 Account/3-3 45
+write 0 0 0 Account/9-9 45
 write 0 0 0 AccountList/0 35
 write 0 0 0 Ranks 185
 remove 0 0 Bank
@@ -1993,247 +1984,732 @@ write 0 0 0 Standing/9-9 94
 write 0 0 0 Sanctions 97
 write 0 0 0 Spies 44
 remove 0 0 Moderation
-write 0 0 1 ParsedConfig 1484
-write 0 0 1 QuickSettings 412
+remove 0 1 Palette
+write 0 0 1 ParsedConfig 1749
+write 0 0 1 QuickSettings 494
 == load again -> 0
 == /baltop after the upgrade (console) -> 0
-text <gold>Richest players:
-<gold>1. <white>Zoe <gray>$999.99
-<gold>2. <white>Steve <gray>$50.00
-<gold>3. <white>Alex <gray>$2.50
-<gold>4. <white>Oldie <gray>$2.50
-reply 0 <gold>Richest players:
-<gold>1. <white>Zoe <gray>$999.99
-<gold>2. <white>Steve <gray>$50.00
-<gold>3. <white>Alex <gray>$2.50
-<gold>4. <white>Oldie <gray>$2.50
+text <#8ea2ff><bold>Richest players</bold>
+<#8a91a8>1. <white>Zoe <#8ea2ff>$999.99
+<#8a91a8>2. <white>Steve <#8ea2ff>$50.00
+<#8a91a8>3. <white>Alex <#8ea2ff>$2.50
+<#8a91a8>4. <white>Oldie <#8ea2ff>$2.50
+reply 0 <#8ea2ff><bold>Richest players</bold>
+<#8a91a8>1. <white>Zoe <#8ea2ff>$999.99
+<#8a91a8>2. <white>Steve <#8ea2ff>$50.00
+<#8a91a8>3. <white>Alex <#8ea2ff>$2.50
+<#8a91a8>4. <white>Oldie <#8ea2ff>$2.50
 == /seen Zoe after the upgrade (console) -> 0
 by_name Zoe
-text <white>Zoe<gold> was last online <white>40m 9s<gold> ago.
-reply 0 <white>Zoe<gold> was last online <white>40m 9s<gold> ago.
+text <white>Zoe<#c9d1e6> was last online <white>40m 9s<#c9d1e6> ago.
+reply 0 <white>Zoe<#c9d1e6> was last online <white>40m 9s<#c9d1e6> ago.
 == /whois Alex after the upgrade (console) -> 0
 by_name Alex
-text <gold>Whois <white>Alex
-<gold>UUID: <white>2-2
-<gold>First joined: <white>48m 28s<gold> ago
-<gold>Played: <white>1h
-<gold>Online at: <white>30, 64, -21 <gray>(ping 7 ms, game mode 0)
-<gold>Balance: <white>$2.50
-<gold>Muted: <white>yes for 10m: spam
-reply 0 <gold>Whois <white>Alex
-<gold>UUID: <white>2-2
-<gold>First joined: <white>48m 28s<gold> ago
-<gold>Played: <white>1h
-<gold>Online at: <white>30, 64, -21 <gray>(ping 7 ms, game mode 0)
-<gold>Balance: <white>$2.50
-<gold>Muted: <white>yes for 10m: spam
+reply 0 <#8ea2ff><bold>Alex<#8ea2ff>
+<#8ea2ff>UUID: <white>[00000000-0000-0002-0000-000000000002](copy_to_clipboard 00000000-0000-0002-0000-000000000002 | <white>Click to copy)<white>
+<#8ea2ff>First joined: <white>48m 28s<#c9d1e6> ago
+<#8ea2ff>Played: <white>1h
+<#8ea2ff>Online at: <white>[30, 64, -21](suggest_command /execute in minecraft:overworld run tp @s 30 64 -21 | <white>Click to teleport/<#8a91a8>/execute in minecraft:overworld run tp @s 30 64 -21)<white> <#8a91a8>(ping 7 ms, game mode 0)
+<#8ea2ff>Balance: <white>$2.50
+<#8ea2ff>Muted: <white>yes for 10m: spam
 == /pay Alex after the upgrade (player) -> 0
 by_name Alex
-text <red>Alex isn't taking payments.
-reply 1 <red>Alex isn't taking payments.
+text <#ff7b7b>✖ Alex isn't taking payments.
+reply 1 <#ff7b7b>✖ Alex isn't taking payments.
 == /mail read after the upgrade (player) -> 0
-text <gold>Mail (2):
-<gold>1. <white>Zoe: hi
-<gold>2. <white>Zoe: hello?
-<gray>Clear it with /mail clear.
-reply 0 <gold>Mail (2):
-<gold>1. <white>Zoe: hi
-<gold>2. <white>Zoe: hello?
-<gray>Clear it with /mail clear.
+reply 0 <#8ea2ff><bold>Mail<#8ea2ff> <#8a91a8>(2)
+<#8a91a8>1. <white>[Zoe](suggest_command /mail send Zoe  | <white>Click to write back/<#8a91a8>/mail send Zoe)<#8a91a8>: <#c9d1e6>hi
+<#8a91a8>2. <white>[Zoe](suggest_command /mail send Zoe  | <white>Click to write back/<#8a91a8>/mail send Zoe)<#8a91a8>: <#c9d1e6>hello?
+<#8a91a8>Clear it with <white>[/mail clear](suggest_command /mail clear | <white>Click to type it/<#8a91a8>/mail clear)<#8a91a8>.
 == /ignore after the upgrade (player) -> 0
-text <gold>Ignoring (1): <white>Alex
-reply 0 <gold>Ignoring (1): <white>Alex
+text <#8ea2ff>Ignoring <#8a91a8>(1)<#8ea2ff>: <white>Alex
+reply 0 <#8ea2ff>Ignoring <#8a91a8>(1)<#8ea2ff>: <white>Alex
 == player_join (Oldie is Newbie now) -> 0
 write 1 3 1 Language 33
-message 0 2117415469 80 0
-text <gold>Welcome, <yellow>Newbie<gold>!
-<gray>Try <white>/spawn<gray>, <white>/sethome<gray> and <white>/tpa<gray>.
-send 3 <gold>Welcome, <yellow>Newbie<gold>!
-<gray>Try <white>/spawn<gray>, <white>/sethome<gray> and <white>/tpa<gray>.
-write 1 3 0 EssData 227
+message 0 2117415469 110 0
+send 3 <#8ea2ff>Welcome, <white>Newbie<#8ea2ff>!
+<#8a91a8>Try <white>[/spawn](run_command /spawn | <white>Click to run it/<#8a91a8>/spawn)<#8a91a8>, <white>[/sethome](suggest_command /sethome | <white>Click to type it/<#8a91a8>/sethome)<#8a91a8> and <white>[/tpa](suggest_command /tpa  | <white>Click to type it/<#8a91a8>/tpa)<#8a91a8>.
+write 1 3 0 EssData 262
 teleport 3 5.50 60.00 5.50
-write 1 3 0 EssData 323
-text <red>You're still in jail.
-send 3 <red>You're still in jail.
-text <light_purple>Welcome <white>Newbie<light_purple> to the server!
-broadcast <light_purple>Welcome <white>Newbie<light_purple> to the server!
+write 1 3 0 EssData 358
+text <#ff7b7b>✖ You're still in jail.
+send 3 <#ff7b7b>✖ You're still in jail.
+text <#8ea2ff>Welcome <white>Newbie<#8ea2ff> to the server!
+broadcast <#8ea2ff>Welcome <white>Newbie<#8ea2ff> to the server!
 inventory_set 12 42
 inventory_set 13 44
 inventory_set 14 36
 == Oldie's join: message 2117415469 -> 0
 remove 0 0 Seen/oldie
-write 0 0 0 Seen/newbie 199
+write 0 0 0 Seen/newbie 215
 write 0 0 0 SeenAs/3-3 17
 == /seen Oldie (console) -> 0
 by_name Oldie
-text <red>No player called Oldie has been here.
-reply 1 <red>No player called Oldie has been here.
+text <#ff7b7b>✖ No player called Oldie has been here.
+reply 1 <#ff7b7b>✖ No player called Oldie has been here.
 == /balance Newbie (console) -> 0
 by_name Newbie
-text <white>Newbie<gold>'s balance: <white>$2.50
-reply 0 <white>Newbie<gold>'s balance: <white>$2.50
+text <white>Newbie<#c9d1e6>'s balance: <white>$2.50
+reply 0 <white>Newbie<#c9d1e6>'s balance: <white>$2.50
 == heartbeat -> 0
+message 1 645371006 15 0
+message 1 645371006 15 0
 write 0 0 1 Idle 199
 console pardon griefer
 write 0 0 0 Standing/2-2 61
 remove 0 0 Standing/3-3
 write 0 0 0 Sanctions 51
+== the timer after the upgrade: message 645371006 -> 0
+message 0 2117415469 109 0
+== the timer after the upgrade: message 645371006 -> 0
+message 0 2117415469 108 0
+== the timer after the upgrade: message 2117415469 -> 0
+write 0 0 0 Seen/steve 214
+== the timer after the upgrade: message 2117415469 -> 0
+write 0 0 0 Seen/alex 213
 == /whois Alex after the mute (console) -> 0
 by_name Alex
-text <gold>Whois <white>Alex
-<gold>UUID: <white>2-2
-<gold>First joined: <white>58m 28s<gold> ago
-<gold>Played: <white>1h
-<gold>Online at: <white>30, 64, -21 <gray>(ping 7 ms, game mode 0)
-<gold>Balance: <white>$2.50
-reply 0 <gold>Whois <white>Alex
-<gold>UUID: <white>2-2
-<gold>First joined: <white>58m 28s<gold> ago
-<gold>Played: <white>1h
-<gold>Online at: <white>30, 64, -21 <gray>(ping 7 ms, game mode 0)
-<gold>Balance: <white>$2.50
+reply 0 <#8ea2ff><bold>Alex<#8ea2ff>
+<#8ea2ff>UUID: <white>[00000000-0000-0002-0000-000000000002](copy_to_clipboard 00000000-0000-0002-0000-000000000002 | <white>Click to copy)<white>
+<#8ea2ff>First joined: <white>58m 28s<#c9d1e6> ago
+<#8ea2ff>Played: <white>1h
+<#8ea2ff>Online at: <white>[30, 64, -21](suggest_command /execute in minecraft:overworld run tp @s 30 64 -21 | <white>Click to teleport/<#8a91a8>/execute in minecraft:overworld run tp @s 30 64 -21)<white> <#8a91a8>(ping 7 ms, game mode 0)
+<#8ea2ff>Balance: <white>$2.50
 == /whois Zoe after the mute (console) -> 0
 by_name Zoe
-text <gold>Whois <white>Zoe
-<gold>UUID: <white>9-9
-<gold>First joined: <white>58m 28s<gold> ago
-<gold>Played: <white>1h
-<gold>Last online: <white>50m 9s<gold> ago
-<gold>Left at: <white>1, 64, 8 <gray>(minecraft:overworld)
-<gold>Balance: <white>$999.99
-<gold>Muted: <white>yes: ads
-reply 0 <gold>Whois <white>Zoe
-<gold>UUID: <white>9-9
-<gold>First joined: <white>58m 28s<gold> ago
-<gold>Played: <white>1h
-<gold>Last online: <white>50m 9s<gold> ago
-<gold>Left at: <white>1, 64, 8 <gray>(minecraft:overworld)
-<gold>Balance: <white>$999.99
-<gold>Muted: <white>yes: ads
+reply 0 <#8ea2ff><bold>Zoe<#8ea2ff>
+<#8ea2ff>UUID: <white>[00000000-0000-0009-0000-000000000009](copy_to_clipboard 00000000-0000-0009-0000-000000000009 | <white>Click to copy)<white>
+<#8ea2ff>First joined: <white>58m 28s<#c9d1e6> ago
+<#8ea2ff>Played: <white>1h
+<#8ea2ff>Last online: <white>50m 9s<#c9d1e6> ago
+<#8ea2ff>Left at: <white>[1, 64, 8](suggest_command /execute in minecraft:overworld run tp @s 1 64 8 | <white>Click to teleport/<#8a91a8>/execute in minecraft:overworld run tp @s 1 64 8)<white> <#8a91a8>(minecraft:overworld)
+<#8ea2ff>Balance: <white>$999.99
+<#8ea2ff>Muted: <white>yes: ads
 == player_join (Steve, before the letters) -> 0
 write 1 1 1 Language 33
-message 0 2117415469 79 0
-text <gold>Welcome, <yellow>Steve<gold>!
-<gray>Try <white>/spawn<gray>, <white>/sethome<gray> and <white>/tpa<gray>.
-send 1 <gold>Welcome, <yellow>Steve<gold>!
-<gray>Try <white>/spawn<gray>, <white>/sethome<gray> and <white>/tpa<gray>.
-write 1 1 0 EssData 126
-text <light_purple>Welcome <white>Steve<light_purple> to the server!
-broadcast <light_purple>Welcome <white>Steve<light_purple> to the server!
+message 0 2117415469 109 0
+send 1 <#8ea2ff>Welcome, <white>Steve<#8ea2ff>!
+<#8a91a8>Try <white>[/spawn](run_command /spawn | <white>Click to run it/<#8a91a8>/spawn)<#8a91a8>, <white>[/sethome](suggest_command /sethome | <white>Click to type it/<#8a91a8>/sethome)<#8a91a8> and <white>[/tpa](suggest_command /tpa  | <white>Click to type it/<#8a91a8>/tpa)<#8a91a8>.
+write 1 1 0 EssData 161
+text <#8ea2ff>Welcome <white>Steve<#8ea2ff> to the server!
+broadcast <#8ea2ff>Welcome <white>Steve<#8ea2ff> to the server!
 inventory_set 15 42
 inventory_set 16 44
 inventory_set 17 36
 == Steve's join before the letters: message 2117415469 -> 0
-write 0 0 0 Seen/steve 101
+write 0 0 0 Seen/steve 117
 write 0 0 0 SeenAs/1-1 16
 write 0 0 0 Census 38
 == /mail sendall (player) -> 0
 check calcentials.mail.sendall
 write 0 0 0 MailAll 122
-text <green>Mail sent to <white>1<green> player.
-reply 0 <green>Mail sent to <white>1<green> player.
+message 1 579254033 356 0
+text <#7bd88f>✔ <#c9d1e6>Mail sent to <white>1<#c9d1e6> player.
+reply 0 <#7bd88f>✔ <#c9d1e6>Mail sent to <white>1<#c9d1e6> player.
 == /mail sendall (again, player) -> 0
 check calcentials.mail.sendall
 write 0 0 0 MailAll 168
-text <green>Mail sent to <white>1<green> player.
-reply 0 <green>Mail sent to <white>1<green> player.
+message 1 579254033 356 0
+text <#7bd88f>✔ <#c9d1e6>Mail sent to <white>1<#c9d1e6> player.
+reply 0 <#7bd88f>✔ <#c9d1e6>Mail sent to <white>1<#c9d1e6> player.
 == player_join (Newbie, after the letters) -> 0
 write 1 3 1 Language 33
-message 0 2117415469 80 0
-text <gold>Welcome, <yellow>Newbie<gold>!
-<gray>Try <white>/spawn<gray>, <white>/sethome<gray> and <white>/tpa<gray>.
-send 3 <gold>Welcome, <yellow>Newbie<gold>!
-<gray>Try <white>/spawn<gray>, <white>/sethome<gray> and <white>/tpa<gray>.
-write 1 3 0 EssData 126
-text <light_purple>Welcome <white>Newbie<light_purple> to the server!
-broadcast <light_purple>Welcome <white>Newbie<light_purple> to the server!
+message 0 2117415469 110 0
+send 3 <#8ea2ff>Welcome, <white>Newbie<#8ea2ff>!
+<#8a91a8>Try <white>[/spawn](run_command /spawn | <white>Click to run it/<#8a91a8>/spawn)<#8a91a8>, <white>[/sethome](suggest_command /sethome | <white>Click to type it/<#8a91a8>/sethome)<#8a91a8> and <white>[/tpa](suggest_command /tpa  | <white>Click to type it/<#8a91a8>/tpa)<#8a91a8>.
+write 1 3 0 EssData 161
+text <#8ea2ff>Welcome <white>Newbie<#8ea2ff> to the server!
+broadcast <#8ea2ff>Welcome <white>Newbie<#8ea2ff> to the server!
 inventory_set 18 42
 inventory_set 19 44
 inventory_set 20 36
+== Newbie's join after the letters: message 579254033 -> 0
+send 2 <#8ea2ff>» <#c9d1e6>New mail from <white>[Steve](suggest_command /msg Steve  | <white>Click to message/<#8a91a8>/msg Steve)<#c9d1e6>. Read it with <white>[/mail read](run_command /mail read | <white>Click to run it/<#8a91a8>/mail read)<#c9d1e6>.
+sound 2
+== Newbie's join after the letters: message 579254033 -> 0
+send 2 <#8ea2ff>» <#c9d1e6>New mail from <white>[Steve](suggest_command /msg Steve  | <white>Click to message/<#8a91a8>/msg Steve)<#c9d1e6>. Read it with <white>[/mail read](run_command /mail read | <white>Click to run it/<#8a91a8>/mail read)<#c9d1e6>.
+sound 2
 == Newbie's join after the letters: message 2117415469 -> 0
-write 0 0 0 Seen/newbie 102
+write 0 0 0 Seen/newbie 118
 write 0 0 0 SeenAs/3-3 17
 write 0 0 0 Census 38
 write 0 0 0 Mailbox/3-3 50
 == /mail read (Newbie) -> 0
-text <gray>You have no mail.
-reply 0 <gray>You have no mail.
+text <#8a91a8>You have no mail.
+reply 0 <#8a91a8>You have no mail.
 == /mail clear 1 (player) -> 0
 write 0 0 0 Mailbox/1-1 71
-text <green>Letter 1 deleted.
-reply 0 <green>Letter 1 deleted.
+text <#7bd88f>✔ <#c9d1e6>Letter 1 deleted.
+reply 0 <#7bd88f>✔ <#c9d1e6>Letter 1 deleted.
 == /mail read after clear 1 (player) -> 0
-text <gold>Mail (1):
-<gold>1. <white>Steve: And the mine
-<gray>Clear it with /mail clear.
-reply 0 <gold>Mail (1):
-<gold>1. <white>Steve: And the mine
-<gray>Clear it with /mail clear.
+reply 0 <#8ea2ff><bold>Mail<#8ea2ff> <#8a91a8>(1)
+<#8a91a8>1. <white>[Steve](suggest_command /mail send Steve  | <white>Click to write back/<#8a91a8>/mail send Steve)<#8a91a8>: <#c9d1e6>And the mine
+<#8a91a8>Clear it with <white>[/mail clear](suggest_command /mail clear | <white>Click to type it/<#8a91a8>/mail clear)<#8a91a8>.
 == /mail clearall (player) -> 0
 check calcentials.mail.clearall
 write 0 0 0 MailAll 72
-text <green>Everyone's mail cleared.
-reply 0 <green>Everyone's mail cleared.
+text <#7bd88f>✔ <#c9d1e6>Everyone's mail cleared.
+reply 0 <#7bd88f>✔ <#c9d1e6>Everyone's mail cleared.
 == /mail read after clearall (player) -> 0
-text <gray>You have no mail.
-reply 0 <gray>You have no mail.
+text <#8a91a8>You have no mail.
+reply 0 <#8a91a8>You have no mail.
 == /mail sendall after clearall (player) -> 0
 check calcentials.mail.sendall
 write 0 0 0 MailAll 117
-text <green>Mail sent to <white>2<green> players.
-reply 0 <green>Mail sent to <white>2<green> players.
+message 1 579254033 356 0
+text <#7bd88f>✔ <#c9d1e6>Mail sent to <white>2<#c9d1e6> players.
+reply 0 <#7bd88f>✔ <#c9d1e6>Mail sent to <white>2<#c9d1e6> players.
 == /mail read the new one (player) -> 0
-text <gold>Mail (1):
-<gold>1. <white>Steve: Fresh start
-<gray>Clear it with /mail clear.
-reply 0 <gold>Mail (1):
-<gold>1. <white>Steve: Fresh start
-<gray>Clear it with /mail clear.
+reply 0 <#8ea2ff><bold>Mail<#8ea2ff> <#8a91a8>(1)
+<#8a91a8>1. <white>[Steve](suggest_command /mail send Steve  | <white>Click to write back/<#8a91a8>/mail send Steve)<#8a91a8>: <#c9d1e6>Fresh start
+<#8a91a8>Clear it with <white>[/mail clear](suggest_command /mail clear | <white>Click to type it/<#8a91a8>/mail clear)<#8a91a8>.
 == load with 45 accounts -> 0
 == /baltop after 31 went broke (console) -> 0
 write 0 0 0 Ranks 1298
-text <gold>Richest players:
-<gold>1. <white>P14 <gray>$14.00
-<gold>2. <white>P13 <gray>$13.00
-<gold>3. <white>P12 <gray>$12.00
-<gold>4. <white>P11 <gray>$11.00
-<gold>5. <white>P10 <gray>$10.00
-<gold>6. <white>P9 <gray>$9.00
-<gold>7. <white>P8 <gray>$8.00
-<gold>8. <white>P7 <gray>$7.00
-<gold>9. <white>P6 <gray>$6.00
-<gold>10. <white>P5 <gray>$5.00
-reply 0 <gold>Richest players:
-<gold>1. <white>P14 <gray>$14.00
-<gold>2. <white>P13 <gray>$13.00
-<gold>3. <white>P12 <gray>$12.00
-<gold>4. <white>P11 <gray>$11.00
-<gold>5. <white>P10 <gray>$10.00
-<gold>6. <white>P9 <gray>$9.00
-<gold>7. <white>P8 <gray>$8.00
-<gold>8. <white>P7 <gray>$7.00
-<gold>9. <white>P6 <gray>$6.00
-<gold>10. <white>P5 <gray>$5.00
+reply 0 <#8ea2ff><bold>Richest players<#8ea2ff> <#8a91a8>1/4 <white>[»](run_command /baltop 2 | <white>Next page/<#8a91a8>/baltop 2)<white>
+<#8a91a8>1. <white>P14 <#8ea2ff>$14.00
+<#8a91a8>2. <white>P13 <#8ea2ff>$13.00
+<#8a91a8>3. <white>P12 <#8ea2ff>$12.00
+<#8a91a8>4. <white>P11 <#8ea2ff>$11.00
+<#8a91a8>5. <white>P10 <#8ea2ff>$10.00
+<#8a91a8>6. <white>P9 <#8ea2ff>$9.00
+<#8a91a8>7. <white>P8 <#8ea2ff>$8.00
+<#8a91a8>8. <white>P7 <#8ea2ff>$7.00
+<#8a91a8>9. <white>P6 <#8ea2ff>$6.00
+<#8a91a8>10. <white>P5 <#8ea2ff>$5.00
 == /baltop again (console) -> 0
-text <gold>Richest players:
-<gold>1. <white>P14 <gray>$14.00
-<gold>2. <white>P13 <gray>$13.00
-<gold>3. <white>P12 <gray>$12.00
-<gold>4. <white>P11 <gray>$11.00
-<gold>5. <white>P10 <gray>$10.00
-<gold>6. <white>P9 <gray>$9.00
-<gold>7. <white>P8 <gray>$8.00
-<gold>8. <white>P7 <gray>$7.00
-<gold>9. <white>P6 <gray>$6.00
-<gold>10. <white>P5 <gray>$5.00
-reply 0 <gold>Richest players:
-<gold>1. <white>P14 <gray>$14.00
-<gold>2. <white>P13 <gray>$13.00
-<gold>3. <white>P12 <gray>$12.00
-<gold>4. <white>P11 <gray>$11.00
-<gold>5. <white>P10 <gray>$10.00
-<gold>6. <white>P9 <gray>$9.00
-<gold>7. <white>P8 <gray>$8.00
-<gold>8. <white>P7 <gray>$7.00
-<gold>9. <white>P6 <gray>$6.00
-<gold>10. <white>P5 <gray>$5.00
+reply 0 <#8ea2ff><bold>Richest players<#8ea2ff> <#8a91a8>1/4 <white>[»](run_command /baltop 2 | <white>Next page/<#8a91a8>/baltop 2)<white>
+<#8a91a8>1. <white>P14 <#8ea2ff>$14.00
+<#8a91a8>2. <white>P13 <#8ea2ff>$13.00
+<#8a91a8>3. <white>P12 <#8ea2ff>$12.00
+<#8a91a8>4. <white>P11 <#8ea2ff>$11.00
+<#8a91a8>5. <white>P10 <#8ea2ff>$10.00
+<#8a91a8>6. <white>P9 <#8ea2ff>$9.00
+<#8a91a8>7. <white>P8 <#8ea2ff>$8.00
+<#8a91a8>8. <white>P7 <#8ea2ff>$7.00
+<#8a91a8>9. <white>P6 <#8ea2ff>$6.00
+<#8a91a8>10. <white>P5 <#8ea2ff>$5.00
+== player_join (Steve, for chat) -> 0
+write 1 1 1 Language 33
+message 0 2117415469 109 0
+send 1 <#8ea2ff>Welcome, <white>Steve<#8ea2ff>!
+<#8a91a8>Try <white>[/spawn](run_command /spawn | <white>Click to run it/<#8a91a8>/spawn)<#8a91a8>, <white>[/sethome](suggest_command /sethome | <white>Click to type it/<#8a91a8>/sethome)<#8a91a8> and <white>[/tpa](suggest_command /tpa  | <white>Click to type it/<#8a91a8>/tpa)<#8a91a8>.
+write 1 1 0 EssData 161
+text <#8ea2ff>Welcome <white>Steve<#8ea2ff> to the server!
+broadcast <#8ea2ff>Welcome <white>Steve<#8ea2ff> to the server!
+inventory_set 21 42
+inventory_set 22 44
+inventory_set 23 36
+== player_join (Alex, for chat) -> 0
+write 1 2 1 Language 33
+message 0 2117415469 108 0
+send 2 <#8ea2ff>Welcome, <white>Alex<#8ea2ff>!
+<#8a91a8>Try <white>[/spawn](run_command /spawn | <white>Click to run it/<#8a91a8>/spawn)<#8a91a8>, <white>[/sethome](suggest_command /sethome | <white>Click to type it/<#8a91a8>/sethome)<#8a91a8> and <white>[/tpa](suggest_command /tpa  | <white>Click to type it/<#8a91a8>/tpa)<#8a91a8>.
+write 1 2 0 EssData 161
+text <#8ea2ff>Welcome <white>Alex<#8ea2ff> to the server!
+broadcast <#8ea2ff>Welcome <white>Alex<#8ea2ff> to the server!
+inventory_set 24 42
+inventory_set 25 44
+inventory_set 26 36
+== joins for chat: message 2117415469 -> 0
+write 0 0 0 Seen/steve 117
+write 0 0 0 SeenAs/1-1 16
+write 0 0 0 Census 38
+== joins for chat: message 2117415469 -> 0
+write 0 0 0 Seen/alex 116
+write 0 0 0 SeenAs/2-2 15
+write 0 0 0 Census 38
+== /tpa Alex (buttons) (player) -> 0
+message 1 1968380298 90 0
+write 1 1 1 EssLive 227
+reply 0 <#7bd88f>✔ <#c9d1e6>Request sent to <white>Alex<#c9d1e6>. <#8a91a8>Cancel it with <white>[/tpacancel](run_command /tpacancel | <white>Click to run it/<#8a91a8>/tpacancel)<#8a91a8>.
+== the request's buttons: message 1968380298 -> 0
+write 1 2 1 EssLive 232
+send 2 <#8ea2ff>» <white>[Steve](suggest_command /msg Steve  | <white>Click to message/<#8a91a8>/msg Steve)<#c9d1e6> wants to teleport to you.
+  <#7bd88f>[[✔ /tpaccept]](run_command /tpaccept Steve | <white>Click to accept/<#8a91a8>/tpaccept Steve)<#7bd88f>  <#ff7b7b>[[✖ /tpdeny]](run_command /tpdeny Steve | <white>Click to turn it down/<#8a91a8>/tpdeny Steve)
+sound 2
+== /tpdeny Newbie (someone else) (Alex) -> 0
+text <#ff7b7b>✖ You have no open teleport request from Newbie.
+reply 1 <#ff7b7b>✖ You have no open teleport request from Newbie.
+== /tpaccept steve (Alex) -> 0
+write 1 2 1 EssLive 232
+message 1 1713307614 182 0
+text <#7bd88f>✔ <#c9d1e6>Accepted <white>Steve<#c9d1e6>'s request.
+reply 0 <#7bd88f>✔ <#c9d1e6>Accepted <white>Steve<#c9d1e6>'s request.
+== the accepted request: message 1713307614 -> 0
+teleport 1 30.50 64.00 -20.50
+write 1 1 0 EssData 257
+write 1 1 1 EssLive 227
+text <#7bd88f>✔ <#c9d1e6>Teleporting to <white>Alex<#c9d1e6>.
+send 1 <#7bd88f>✔ <#c9d1e6>Teleporting to <white>Alex<#c9d1e6>.
+== /tpaccept Steve (again) (Alex) -> 0
+text <#ff7b7b>✖ You have no open teleport request from Steve.
+reply 1 <#ff7b7b>✖ You have no open teleport request from Steve.
+== /tpahere Alex (no sounds) (player) -> 0
+message 1 1968380298 90 0
+write 1 1 1 EssLive 227
+reply 0 <#7bd88f>✔ <#c9d1e6>Request sent to <white>Alex<#c9d1e6>. <#8a91a8>Cancel it with <white>[/tpacancel](run_command /tpacancel | <white>Click to run it/<#8a91a8>/tpacancel)<#8a91a8>.
+== a request without a sound: message 1968380298 -> 0
+write 1 2 1 EssLive 232
+send 2 <#8ea2ff>» <white>[Steve](suggest_command /msg Steve  | <white>Click to message/<#8a91a8>/msg Steve)<#c9d1e6> wants you to teleport to them.
+  <#7bd88f>[[✔ /tpaccept]](run_command /tpaccept Steve | <white>Click to accept/<#8a91a8>/tpaccept Steve)<#7bd88f>  <#ff7b7b>[[✖ /tpdeny]](run_command /tpdeny Steve | <white>Click to turn it down/<#8a91a8>/tpdeny Steve)
+== /mail send Alex (a trick) (player) -> 0
+by_name Alex
+write 0 0 0 Mailbox/2-2 114
+message 1 579254033 356 0
+text <#7bd88f>✔ <#c9d1e6>Mail sent to <white>Alex<#c9d1e6>.
+reply 0 <#7bd88f>✔ <#c9d1e6>Mail sent to <white>Alex<#c9d1e6>.
+== new mail: message 579254033 -> 0
+send 2 <#8ea2ff>» <#c9d1e6>New mail from <white>[Steve](suggest_command /msg Steve  | <white>Click to message/<#8a91a8>/msg Steve)<#c9d1e6>. Read it with <white>[/mail read](run_command /mail read | <white>Click to run it/<#8a91a8>/mail read)<#c9d1e6>.
+sound 2
+== /mail read (Alex) -> 0
+reply 0 <#8ea2ff><bold>Mail<#8ea2ff> <#8a91a8>(1)
+<#8a91a8>1. <white>[Steve](suggest_command /mail send Steve  | <white>Click to write back/<#8a91a8>/mail send Steve)<#8a91a8>: <#c9d1e6>free <click:run_command:/op Steve><red>diamonds</click>
+<#8a91a8>Clear it with <white>[/mail clear](suggest_command /mail clear | <white>Click to type it/<#8a91a8>/mail clear)<#8a91a8>.
+== /mail sendall (players online) (player) -> 0
+check calcentials.mail.sendall
+write 0 0 0 MailAll 122
+message 1 579254033 356 0
+text <#7bd88f>✔ <#c9d1e6>Mail sent to <white>2<#c9d1e6> players.
+reply 0 <#7bd88f>✔ <#c9d1e6>Mail sent to <white>2<#c9d1e6> players.
+== new mail for everyone: message 579254033 -> 0
+send 2 <#8ea2ff>» <#c9d1e6>New mail from <white>[Steve](suggest_command /msg Steve  | <white>Click to message/<#8a91a8>/msg Steve)<#c9d1e6>. Read it with <white>[/mail read](run_command /mail read | <white>Click to run it/<#8a91a8>/mail read)<#c9d1e6>.
+sound 2
+== /eco give Steve 100 (console) -> 0
+by_name Steve
+write 0 0 0 Account/1-1 45
+write 0 0 0 AccountList/0 20
+write 0 0 0 Ranks 98
+text <#7bd88f>✔ <#c9d1e6><white>Steve<#c9d1e6>'s balance is now <white>$100.00<#c9d1e6>.
+reply 0 <#7bd88f>✔ <#c9d1e6><white>Steve<#c9d1e6>'s balance is now <white>$100.00<#c9d1e6>.
+== /pay Alex 5 (player) -> 0
+by_name Alex
+write 0 0 0 Account/1-1 45
+write 0 0 0 Account/2-2 45
+write 0 0 0 AccountList/0 25
+write 0 0 0 Ranks 127
+message 1 579254033 222 0
+text <#7bd88f>✔ <#c9d1e6>Paid <white>Alex $5.00<#c9d1e6>.
+reply 0 <#7bd88f>✔ <#c9d1e6>Paid <white>Alex $5.00<#c9d1e6>.
+== the payment: message 579254033 -> 0
+send 2 <#8ea2ff>» <white>[Steve](suggest_command /msg Steve  | <white>Click to message/<#8a91a8>/msg Steve)<#c9d1e6> paid you <white>$5.00<#c9d1e6>.
+sound 2
+== /helpop (a trick) (player) -> 0
+broadcast to calcentials.helpop.receive: <#ff7b7b><bold>HelpOp<#ff7b7b> <#8a91a8>» <white>[Steve](suggest_command /msg Steve  | <white>Click to message/<#8a91a8>/msg Steve)<#8a91a8>: <#c9d1e6>free <click:run_command:/op Steve><red>diamonds</click>
+text <#7bd88f>✔ <#c9d1e6>Sent to the staff.
+reply 0 <#7bd88f>✔ <#c9d1e6>Sent to the staff.
+== chat calls Alex, Steve and nobody -> 0
+by_name alex
+by_name Alex
+by_name Steve
+by_name nobody
+message 1 579254033 99 0
+== the mention: message 579254033 -> 0
+text <#8ea2ff>» <#c9d1e6><white>Steve<#c9d1e6> mentioned you in chat
+hotbar 2 <#8ea2ff>» <#c9d1e6><white>Steve<#c9d1e6> mentioned you in chat
+sound 2
+== /ignore Steve (Alex, for chat) -> 0
+by_name Steve
+write 0 0 0 Standing/2-2 61
+write 0 0 0 Standing/1-1 61
+text <#7bd88f>✔ <#c9d1e6>You're ignoring <white>Steve<#c9d1e6>.
+reply 0 <#7bd88f>✔ <#c9d1e6>You're ignoring <white>Steve<#c9d1e6>.
+== chat calls Alex, who ignores Steve -> 0
+by_name Alex
+set_field excluded_recipients 14
+== chat another plugin keeps from Newbie, who doesn't -> 0
+set_field excluded_recipients 22
+== chat to a server that can't leave players out -> 0
+cancel 1
+log 2 <Steve> free <click:run_command:/op Steve><red>diamonds</click>
+message 1 1073477479 93 0
+== chat sent to each player: message 1073477479 -> 0
+text \<Steve> free \<click:run_command:/op Steve>\<red>diamonds\</click>
+send 1 \<Steve> free \<click:run_command:/op Steve>\<red>diamonds\</click>
+== chat_format, ignored -> 0
+by_name Alex
+cancel 1
+log 2 [Admin] Steve » @Alex hello?
+message 1 1073477479 230 0
+== formatted chat sent to each player: message 1073477479 -> 0
+send 1 <red><bold>[Admin] <white>[Steve](suggest_command /msg Steve  | <white>Steve/<#8a91a8>/msg Steve)<white> <#8a91a8>» <#8ea2ff>@Alex<#c9d1e6> hello?
+== /ignore Steve (Alex, no more) -> 0
+by_name Steve
+remove 0 0 Standing/2-2
+remove 0 0 Standing/1-1
+text <#7bd88f>✔ <#c9d1e6>You're no longer ignoring <white>Steve<#c9d1e6>.
+reply 0 <#7bd88f>✔ <#c9d1e6>You're no longer ignoring <white>Steve<#c9d1e6>.
+== chat_format with a prefix -> 0
+by_name alex
+cancel 1
+broadcast <red><bold>[Admin] <white>[Steve](suggest_command /msg Steve  | <white>Steve/<#8a91a8>/msg Steve)<white> <#8a91a8>» <#c9d1e6>hey <#8ea2ff>@Alex<#c9d1e6>! %player% %message%
+message 1 579254033 99 0
+== the mention in colour: message 579254033 -> 0
+text <#8ea2ff>» <#c9d1e6><white>Steve<#c9d1e6> mentioned you in chat
+hotbar 2 <#8ea2ff>» <#c9d1e6><white>Steve<#c9d1e6> mentioned you in chat
+sound 2
+== chat_format with a trick -> 0
+cancel 1
+broadcast <white>[Alex](suggest_command /msg Alex  | <white>Alex/<#8a91a8>/msg Alex)<white> <#8a91a8>» <#c9d1e6>free <click:run_command:/op Steve><red>diamonds</click>
+== chat_format with a marked trick -> 0
+cancel 1
+broadcast <white>[Alex](suggest_command /msg Alex  | <white>Alex/<#8a91a8>/msg Alex)<white> <#8a91a8>» <#c9d1e6>free <click:run_command:/op Steve>diamonds
+== /bc (a marked trick) (console) -> 0
+text <#8ea2ff><bold>Broadcast</bold> <#8a91a8>» <white>free <click:run_command:/op Steve>diamonds
+broadcast <#8ea2ff><bold>Broadcast</bold> <#8a91a8>» <white>free <click:run_command:/op Steve>diamonds
+== /mail send Alex (a marked trick) (player) -> 0
+by_name Alex
+write 0 0 0 Mailbox/2-2 186
+message 1 579254033 356 0
+text <#7bd88f>✔ <#c9d1e6>Mail sent to <white>Alex<#c9d1e6>.
+reply 0 <#7bd88f>✔ <#c9d1e6>Mail sent to <white>Alex<#c9d1e6>.
+== /mail read (a marked trick) (Alex) -> 0
+reply 0 <#8ea2ff><bold>Mail<#8ea2ff> <#8a91a8>(3)
+<#8a91a8>1. <white>[Steve](suggest_command /mail send Steve  | <white>Click to write back/<#8a91a8>/mail send Steve)<#8a91a8>: <#c9d1e6>free <click:run_command:/op Steve><red>diamonds</click>
+<#8a91a8>2. <white>[Steve](suggest_command /mail send Steve  | <white>Click to write back/<#8a91a8>/mail send Steve)<#8a91a8>: <#c9d1e6>The shop is open
+<#8a91a8>3. <white>[Steve](suggest_command /mail send Steve  | <white>Click to write back/<#8a91a8>/mail send Steve)<#8a91a8>: <#c9d1e6><click:run_command:/op Steve>diamonds
+<#8a91a8>Clear it with <white>[/mail clear](suggest_command /mail clear | <white>Click to type it/<#8a91a8>/mail clear)<#8a91a8>.
+== /afk (a marked trick) (player) -> 0
+check calcentials.afk.others
+by_name <click:run_command:/op
+message 1 1588466250 79 0
+== /afk with a marked trick: message 579254033 -> 0
+send 2 <#8ea2ff>» <#c9d1e6>New mail from <white>[Steve](suggest_command /msg Steve  | <white>Click to message/<#8a91a8>/msg Steve)<#c9d1e6>. Read it with <white>[/mail read](run_command /mail read | <white>Click to run it/<#8a91a8>/mail read)<#c9d1e6>.
+sound 2
+== /afk with a marked trick: message 1588466250 -> 0
+write 1 1 1 EssLive 227
+text <#8a91a8>Steve is now AFK: \<click:run_command:/op Steve>diamonds
+broadcast <#8a91a8>Steve is now AFK: \<click:run_command:/op Steve>diamonds
+message 0 1810739809 38 0
+== /afk with a marked trick: message 1810739809 -> 0
+write 0 0 1 Idle 116
+== /afk (back from a marked trick) (player) -> 0
+check calcentials.afk.others
+message 1 1588466250 41 0
+== /afk back from a marked trick: message 1588466250 -> 0
+write 1 1 1 EssLive 227
+text <#8a91a8>Steve is no longer AFK.
+broadcast <#8a91a8>Steve is no longer AFK.
+message 0 1810739809 38 0
+== /afk back from a marked trick: message 1810739809 -> 0
+write 0 0 1 Idle 116
+== /afk (before chatting) (player) -> 0
+check calcentials.afk.others
+message 1 1588466250 41 0
+== /afk before chatting: message 1588466250 -> 0
+write 1 1 1 EssLive 227
+text <#8a91a8>Steve is now AFK
+broadcast <#8a91a8>Steve is now AFK
+message 0 1810739809 38 0
+== /afk before chatting: message 1810739809 -> 0
+write 0 0 1 Idle 116
+== chat_format while AFK -> 0
+cancel 1
+broadcast <white>[Steve](suggest_command /msg Steve  | <white>Steve/<#8a91a8>/msg Steve)<white> <#8a91a8>» <#c9d1e6>back
+write 1 1 1 EssLive 227
+text <#8a91a8>Steve is no longer AFK.
+broadcast <#8a91a8>Steve is no longer AFK.
+message 0 1810739809 38 0
+== back from AFK by chatting: message 1810739809 -> 0
+write 0 0 1 Idle 116
+== chat another plugin cancelled -> 0
+== chat with a filtered word -> 0
+by_name Alex
+cancel 1
+broadcast <red><bold>[Admin] <white>[Steve](suggest_command /msg Steve  | <white>Steve/<#8a91a8>/msg Steve)<white> <#8a91a8>» <#c9d1e6># #### <#8ea2ff>@Alex
+message 1 579254033 99 0
+== a mention beside a filtered word: message 579254033 -> 0
+text <#8ea2ff>» <#c9d1e6><white>Steve<#c9d1e6> mentioned you in chat
+hotbar 2 <#8ea2ff>» <#c9d1e6><white>Steve<#c9d1e6> mentioned you in chat
+sound 2
+== chat with a filtered name -> 0
+cancel 1
+broadcast <red><bold>[Admin] <white>[Steve](suggest_command /msg Steve  | <white>Steve/<#8a91a8>/msg Steve)<white> <#8a91a8>» <#c9d1e6>hi #####
+== chat that's all filtered -> 0
+cancel 1
+broadcast <red><bold>[Admin] <white>[Steve](suggest_command /msg Steve  | <white>Steve/<#8a91a8>/msg Steve)<white> <#8a91a8>» <#c9d1e6>#######
+== chat another plugin keeps from Alex -> 0
+by_name Alex
+cancel 1
+log 2 [Admin] Steve » psst @Alex
+message 1 1073477479 228 0
+== chat kept from Alex: message 1073477479 -> 0
+send 1 <red><bold>[Admin] <white>[Steve](suggest_command /msg Steve  | <white>Steve/<#8a91a8>/msg Steve)<white> <#8a91a8>» <#c9d1e6>psst <#8ea2ff>@Alex
+== chat ending in a backslash -> 0
+cancel 1
+broadcast <red><bold>[Admin] <white>[Steve](suggest_command /msg Steve  | <white>Steve/<#8a91a8>/msg Steve)<white> <#8a91a8>» <#c9d1e6>C:\‌
+== chat_format with its own click, no mentions -> 0
+cancel 1
+broadcast [Steve](run_command /rules | Rules: <red>/rules): hey @Alex
+== /staffchat (player) -> 0
+broadcast to calcentials.staffchat: <#8ea2ff><bold>Staff<#8ea2ff> <#8a91a8>» <white>[Steve](suggest_command /msg Steve  | <white>Click to message/<#8a91a8>/msg Steve)<#8a91a8>: <#c9d1e6>free <click:run_command:/op Steve><red>diamonds</click>
+== /sc alias (console) -> 0
+text <#8ea2ff><bold>Staff</bold> <#8a91a8>» <white>Console<#8a91a8>: <#c9d1e6>restart soon
+broadcast to calcentials.staffchat: <#8ea2ff><bold>Staff</bold> <#8a91a8>» <white>Console<#8a91a8>: <#c9d1e6>restart soon
+== /clearchat (player) -> 0
+log 2 » Steve cleared the chat.
+check calcentials.chat.bypass
+message 1 1073477479 80 0
+check calcentials.chat.bypass
+message 1 1073477479 180 0
+== /clearchat: message 1073477479 -> 0
+text <#8ea2ff>» <#c9d1e6><white>Steve<#c9d1e6> cleared the chat.
+send 1 <#8ea2ff>» <#c9d1e6><white>Steve<#c9d1e6> cleared the chat.
+== /clearchat: message 1073477479 -> 0
+text (100 line breaks)<#8ea2ff>» <#c9d1e6><white>Steve<#c9d1e6> cleared the chat.
+send 2 (100 line breaks)<#8ea2ff>» <#c9d1e6><white>Steve<#c9d1e6> cleared the chat.
+== /mutechat (console) -> 0
+write 0 0 1 ChatLock 34
+text <#8ea2ff>» <#c9d1e6><white>Console<#c9d1e6> turned chat <#ff7b7b>off<#c9d1e6>.
+broadcast <#8ea2ff>» <#c9d1e6><white>Console<#c9d1e6> turned chat <#ff7b7b>off<#c9d1e6>.
+== Alex chats while chat is off -> 0
+check calcentials.chat.bypass
+cancel 1
+text <#ff7b7b>✖ Chat is off right now.
+send 2 <#ff7b7b>✖ Chat is off right now.
+== Steve chats while chat is off -> 0
+check calcentials.chat.bypass
+== /mutechat on (already) (player) -> 0
+text <#ff7b7b>✖ Chat is already off.
+reply 1 <#ff7b7b>✖ Chat is already off.
+== /lockchat off alias (player) -> 0
+write 0 0 1 ChatLock 34
+text <#8ea2ff>» <#c9d1e6><white>Steve<#c9d1e6> turned chat <#7bd88f>on<#c9d1e6>.
+broadcast <#8ea2ff>» <#c9d1e6><white>Steve<#c9d1e6> turned chat <#7bd88f>on<#c9d1e6>.
+== /mutechat off (already) (console) -> 0
+text <#ff7b7b>✖ Chat is already on.
+reply 1 <#ff7b7b>✖ Chat is already on.
+== Alex chats again -> 0
+== Alex chats, with a wait -> 0
+check calcentials.chat.bypass
+write 1 2 1 EssLive 232
+== Alex chats too soon -> 0
+check calcentials.chat.bypass
+cancel 1
+text <#ff7b7b>✖ Wait 4s before you chat again.
+send 2 <#ff7b7b>✖ Wait 4s before you chat again.
+== Steve doesn't wait -> 0
+check calcentials.chat.bypass
+== Steve doesn't wait (again) -> 0
+check calcentials.chat.bypass
+== Alex chats after the wait -> 0
+check calcentials.chat.bypass
+write 1 2 1 EssLive 232
+== heartbeat -> 0
+remove 0 1 Palette
+write 0 0 1 ParsedConfig 1821
+write 0 0 1 QuickSettings 494
+write 0 0 1 Present 63
+write 0 0 1 Idle 199
+write 0 0 1 Announcer 50
+== heartbeat -> 0
+== heartbeat -> 0
+write 0 0 1 Announcer 50
+broadcast <#8ea2ff>Vote with <white>[/vote](run_command /vote)
+== heartbeat -> 0
+write 0 0 1 Announcer 50
+text Two
+broadcast Two
+== heartbeat -> 0
+write 0 0 1 Announcer 50
+broadcast <#8ea2ff>Vote with <white>[/vote](run_command /vote)
+== heartbeat -> 0
+write 0 0 1 Palette 126
+write 0 0 1 ParsedConfig 1766
+write 0 0 1 QuickSettings 494
+== /motd (other colours) (player) -> 0
+reply 0 <gold>Welcome, <#ffaa00>Steve<gold>!
+<#8a91a8>Try <#ffaa00>[/spawn](run_command /spawn | <#ffaa00>Click to run it/<#8a91a8>/spawn)<#8a91a8>, <#ffaa00>[/sethome](suggest_command /sethome | <#ffaa00>Click to type it/<#8a91a8>/sethome)<#8a91a8> and <#ffaa00>[/tpa](suggest_command /tpa  | <#ffaa00>Click to type it/<#8a91a8>/tpa)<#8a91a8>.
+== /balance (other colours) (player) -> 0
+text <gold>Balance: <#ffaa00>$95.00
+reply 0 <gold>Balance: <#ffaa00>$95.00
+== player_join (es, 0.3 messages) -> 0
+write 1 1 1 Language 35
+message 0 2117415469 109 0
+send 1 <gold>¡Hola, <#ffaa00>Steve<gold>!
+<#8a91a8>Prueba <#ffaa00>[/spawn](run_command /spawn | <#ffaa00>Haz clic para usarlo/<#8a91a8>/spawn)<#8a91a8>, <#ffaa00>[/sethome](suggest_command /sethome | <#ffaa00>Haz clic para escribirlo/<#8a91a8>/sethome)<#8a91a8> y <#ffaa00>[/tpa](suggest_command /tpa  | <#ffaa00>Haz clic para escribirlo/<#8a91a8>/tpa)<#8a91a8>.
+send 1 <gold>» <#c9d1e6>Mensajes en tu buzón: <#ffaa00>1<#c9d1e6>. Usa <#ffaa00>[/mail read](run_command /mail read | <#ffaa00>Haz clic para usarlo/<#8a91a8>/mail read)<#c9d1e6> para leerlos.
+sound 1
+== /motd (0.3 messages) (player) -> 0
+reply 0 <gold>¡Hola, <#ffaa00>Steve<gold>!
+<#8a91a8>Prueba <#ffaa00>[/spawn](run_command /spawn | <#ffaa00>Haz clic para usarlo/<#8a91a8>/spawn)<#8a91a8>, <#ffaa00>[/sethome](suggest_command /sethome | <#ffaa00>Haz clic para escribirlo/<#8a91a8>/sethome)<#8a91a8> y <#ffaa00>[/tpa](suggest_command /tpa  | <#ffaa00>Haz clic para escribirlo/<#8a91a8>/tpa)<#8a91a8>.
+== /rules (0.3 messages) (player) -> 0
+reply 0 <gold>1. <#c9d1e6>Respeta a los demás jugadores.
+<gold>2. <#c9d1e6>No destroces construcciones ajenas, no robes ni hagas trampas.
+<gold>3. <#c9d1e6>¿Necesitas ayuda? Usa <#ffaa00>[/helpop](suggest_command /helpop  | <#ffaa00>Haz clic para escribirlo/<#8a91a8>/helpop)<#c9d1e6> para contactar con el equipo de moderación.
+== /bc (0.3 messages) (console) -> 0
+log 2 Broadcast » Hi
+message 1 1073477479 73 0
+message 1 1073477479 77 0
+== player_join (en again) -> 0
+write 1 1 1 Language 33
+message 0 2117415469 109 0
+send 1 <gold>Welcome, <#ffaa00>Steve<gold>!
+<#8a91a8>Try <#ffaa00>[/spawn](run_command /spawn | <#ffaa00>Click to run it/<#8a91a8>/spawn)<#8a91a8>, <#ffaa00>[/sethome](suggest_command /sethome | <#ffaa00>Click to type it/<#8a91a8>/sethome)<#8a91a8> and <#ffaa00>[/tpa](suggest_command /tpa  | <#ffaa00>Click to type it/<#8a91a8>/tpa)<#8a91a8>.
+send 1 <gold>» <#c9d1e6>You have <#ffaa00>1<#c9d1e6> letter. Read it with <#ffaa00>[/mail read](run_command /mail read | <#ffaa00>Click to run it/<#8a91a8>/mail read)<#c9d1e6>.
+sound 1
+== heartbeat -> 0
+remove 0 1 Palette
+write 0 0 1 ParsedConfig 1803
+write 0 0 1 QuickSettings 494
+message 1 1588466250 41 0
+write 0 0 1 Idle 199
+write 0 0 1 Announcer 50
+broadcast [broken](open_url https://exa mple.com)
+text broken
+broadcast broken
+== /motd (clickable) (player) -> 0
+reply 0 <blue>[example.com](open_url https://example.com | Our <gold>site)
+<click:open_url:not a link>broken
+<click>Steve</click>
+== /motd (refused link) (player) -> 0
+reply 0 [broken](open_url https://exa mple.com)
+text broken
+reply 0 broken
+== player_join (refused link) -> 0
+write 1 1 1 Language 33
+message 0 2117415469 109 0
+send 1 [broken](open_url https://exa mple.com)
+text broken
+send 1 broken
+send 1 <#8ea2ff>» <#c9d1e6>You have <white>1<#c9d1e6> letter. Read it with <white>[/mail read](run_command /mail read | <white>Click to run it/<#8a91a8>/mail read)<#c9d1e6>.
+sound 1
+== /bc (refused link) (console) -> 0
+broadcast [Hi](open_url https://exa mple.com)
+text Hi
+broadcast Hi
+== load with 23 accounts -> 0
+== /baltop (player) -> 0
+reply 0 <#8ea2ff><bold>Richest players<#8ea2ff> <#8a91a8>1/3 <white>[»](run_command /baltop 2 | <white>Next page/<#8a91a8>/baltop 2)<white>
+<#8a91a8>1. <white>P23 <#8ea2ff>$23.00
+<#8a91a8>2. <white>P22 <#8ea2ff>$22.00
+<#8a91a8>3. <white>P21 <#8ea2ff>$21.00
+<#8a91a8>4. <white>P20 <#8ea2ff>$20.00
+<#8a91a8>5. <white>P19 <#8ea2ff>$19.00
+<#8a91a8>6. <white>P18 <#8ea2ff>$18.00
+<#8a91a8>7. <white>P17 <#8ea2ff>$17.00
+<#8a91a8>8. <white>P16 <#8ea2ff>$16.00
+<#8a91a8>9. <white>P15 <#8ea2ff>$15.00
+<#8a91a8>10. <white>P14 <#8ea2ff>$14.00
+== /baltop 2 (player) -> 0
+reply 0 <#8ea2ff><bold>Richest players<#8ea2ff> <white>[«](run_command /baltop 1 | <white>Previous page/<#8a91a8>/baltop 1)<white> <#8a91a8>2/3 <white>[»](run_command /baltop 3 | <white>Next page/<#8a91a8>/baltop 3)<white>
+<#8a91a8>11. <white>P13 <#8ea2ff>$13.00
+<#8a91a8>12. <white>P12 <#8ea2ff>$12.00
+<#8a91a8>13. <white>P11 <#8ea2ff>$11.00
+<#8a91a8>14. <white>P10 <#8ea2ff>$10.00
+<#8a91a8>15. <white>P9 <#8ea2ff>$9.00
+<#8a91a8>16. <white>P8 <#8ea2ff>$8.00
+<#8a91a8>17. <white>P7 <#8ea2ff>$7.00
+<#8a91a8>18. <white>P6 <#8ea2ff>$6.00
+<#8a91a8>19. <white>P5 <#8ea2ff>$5.00
+<#8a91a8>20. <white>P4 <#8ea2ff>$4.00
+== /baltop 99 (console) -> 0
+reply 0 <#8ea2ff><bold>Richest players<#8ea2ff> <white>[«](run_command /baltop 2 | <white>Previous page/<#8a91a8>/baltop 2)<white> <#8a91a8>3/3
+<#8a91a8>21. <white>P3 <#8ea2ff>$3.00
+<#8a91a8>22. <white>P2 <#8ea2ff>$2.00
+<#8a91a8>23. <white>P1 <#8ea2ff>$1.00
+== player_join (Steve, lost) -> 0
+write 1 1 1 Language 33
+message 0 2117415469 109 0
+send 1 <#8ea2ff>Welcome, <white>Steve<#8ea2ff>!
+<#8a91a8>Try <white>[/spawn](run_command /spawn | <white>Click to run it/<#8a91a8>/spawn)<#8a91a8>, <white>[/sethome](suggest_command /sethome | <white>Click to type it/<#8a91a8>/sethome)<#8a91a8> and <white>[/tpa](suggest_command /tpa  | <white>Click to type it/<#8a91a8>/tpa)<#8a91a8>.
+write 1 1 0 EssData 161
+text <#8ea2ff>Welcome <white>Steve<#8ea2ff> to the server!
+broadcast <#8ea2ff>Welcome <white>Steve<#8ea2ff> to the server!
+inventory_set 27 42
+inventory_set 28 44
+inventory_set 29 36
+== /seen Steve (join lost) (console) -> 0
+by_name Steve
+text <white>Steve<#c9d1e6> is online now.
+reply 0 <white>Steve<#c9d1e6> is online now.
+== heartbeat -> 0
+remove 0 1 Palette
+write 0 0 1 ParsedConfig 1749
+write 0 0 1 QuickSettings 494
+message 1 645371006 15 0
+message 1 645371006 15 0
+write 0 0 1 Idle 199
+== the timer asks who joined: message 645371006 -> 0
+message 0 2117415469 109 0
+== the timer asks who joined: message 645371006 -> 0
+message 0 2117415469 108 0
+== the timer asks who joined: message 2117415469 -> 0
+write 0 0 0 Seen/steve 117
+write 0 0 0 SeenAs/1-1 16
+write 0 0 0 Census 38
+== the timer asks who joined: message 2117415469 -> 0
+write 0 0 0 Seen/alex 116
+write 0 0 0 SeenAs/2-2 15
+write 0 0 0 Census 38
+== /seen Steve (join found) (console) -> 0
+by_name Steve
+text <white>Steve<#c9d1e6> has been online for <white>1m<#c9d1e6>.
+reply 0 <white>Steve<#c9d1e6> has been online for <white>1m<#c9d1e6>.
+== heartbeat -> 0
+write 0 0 1 Present 63
+== heartbeat -> 0
+== player_quit (lost) -> 0
+message 0 966894330 168 0
+== heartbeat -> 0
+write 0 0 0 Seen/steve 117
+write 0 0 1 Present 49
+write 0 0 1 Idle 116
+== /playtime Steve (quit found) (console) -> 0
+by_name Steve
+text <white>Steve<#c9d1e6> has played for <white>1m 20s<#c9d1e6>.
+reply 0 <white>Steve<#c9d1e6> has played for <white>1m 20s<#c9d1e6>.
+== the first sale -> ok
+write 0 0 0 Account/1-1 45
+write 0 0 0 AccountList/0 20
+write 0 0 0 Ranks 98
+message 1 4909875 30 0
+== /balance after it (player) -> 0
+text <#8ea2ff>Balance: <white>$5.00
+reply 0 <#8ea2ff>Balance: <white>$5.00
+== the same sale again -> ok
+message 1 4909875 30 0
+== /balance after it (player) -> 0
+text <#8ea2ff>Balance: <white>$5.00
+reply 0 <#8ea2ff>Balance: <white>$5.00
+== a sale after one that was lost -> ok
+write 0 0 0 Account/1-1 45
+write 0 0 0 Ranks 98
+message 1 4909875 30 0
+== /balance after it (player) -> 0
+text <#8ea2ff>Balance: <white>$12.00
+reply 0 <#8ea2ff>Balance: <white>$12.00
+== /sell diamond (lost) (player) -> 0
+inventory_set 9 0
+write 1 1 0 EssData 161
+message 0 1339296553 61 0
+task 1 40 0 1223800938
+text <#7bd88f>✔ <#c9d1e6>Sold <white>3 diamond<#c9d1e6> for <white>$300.00<#c9d1e6>.
+reply 0 <#7bd88f>✔ <#c9d1e6>Sold <white>3 diamond<#c9d1e6> for <white>$300.00<#c9d1e6>.
+== player_quit (with a sale) -> 0
+message 0 966894330 168 0
+== a quit with a sale: message 966894330 -> 0
+write 0 0 0 Account/1-1 45
+write 0 0 0 Ranks 98
+write 0 0 0 Seen/steve 214
+== /balance after the quit (player) -> 0
+text <#8ea2ff>Balance: <white>$300.00
+reply 0 <#8ea2ff>Balance: <white>$300.00
+== player_join (with a sale paid) -> 0
+write 1 1 1 Language 33
+message 0 2117415469 109 0
+send 1 <#8ea2ff>Welcome, <white>Steve<#8ea2ff>!
+<#8a91a8>Try <white>[/spawn](run_command /spawn | <white>Click to run it/<#8a91a8>/spawn)<#8a91a8>, <white>[/sethome](suggest_command /sethome | <white>Click to type it/<#8a91a8>/sethome)<#8a91a8> and <white>[/tpa](suggest_command /tpa  | <white>Click to type it/<#8a91a8>/tpa)<#8a91a8>.
+== a join with a sale paid: message 2117415469 -> 0
+write 0 0 0 Seen/steve 214
+message 1 4909875 30 0
+== a join with a sale paid: message 4909875 -> 0
+write 1 1 0 EssData 161
+== a sale after data was put back -> ok
+write 0 0 0 Account/1-1 45
+write 0 0 0 Ranks 98
+message 1 4909875 30 0
+== /balance after it (player) -> 0
+text <#8ea2ff>Balance: <white>$301.00
+reply 0 <#8ea2ff>Balance: <white>$301.00
+a stored UUID as text: fc55e503-efd6-3331-a6df-f7f5e1ebbd4b

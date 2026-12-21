@@ -1,6 +1,7 @@
 #!/bin/sh
 # Renders the images in assets/ from assets/src/render.html with a headless Chrome, Chromium or
-# Edge. Needs the internet for the fonts (Bricolage Grotesque and DM Mono, from Google Fonts).
+# Edge. Needs the internet for the fonts, from Google Fonts. scripts/render-trailer.mjs renders the
+# trailer.
 #
 #   sh scripts/render-assets.sh
 #
@@ -28,13 +29,16 @@ page="file:///$(native "$root/assets/src/render.html" | sed 's#\\#/#g; s#^/##')"
 profile=$(mktemp -d)
 trap 'rm -rf "$profile"' EXIT
 
-# render NAME WIDTH HEIGHT SCALE FILE
+# render NAME WIDTH HEIGHT SCALE FILE, up to four at a time, each with a browser profile of its own.
+running=0
 render() {
-    "$browser" --headless --disable-gpu --no-first-run --hide-scrollbars \
-        --user-data-dir="$(native "$profile")" --default-background-color=00000000 \
+    "$browser" --headless --disable-gpu --no-first-run --hide-scrollbars --disable-lcd-text \
+        --user-data-dir="$(native "$profile")/$1" --default-background-color=00000000 \
         --force-device-scale-factor="$4" --window-size="$2,$3" --virtual-time-budget=10000 \
-        --screenshot="$(native "$root/assets/$5")" "$page#$1" > /dev/null 2>&1
+        --screenshot="$(native "$root/assets/$5")" "$page#$1" > /dev/null 2>&1 &
     echo "assets/$5"
+    running=$((running + 1))
+    if [ $((running % 4)) -eq 0 ]; then wait; fi
 }
 
 render banner-light 1600 640 2 banner-light.png
@@ -45,15 +49,16 @@ render wordmark-dark 680 132 1 wordmark-dark.png
 render logo 512 512 1 logo.png
 render logo-dark 512 512 1 logo-dark.png
 
-# The Calcite plugin directory's icon and gallery, uploaded in the directory's Studio.
+# The Calcite plugin directory's icon and gallery, in the order the listing shows them.
 mkdir -p assets/directory
 render icon 512 512 2 directory/icon.png
-for g in hero homes tpa money kits fast import; do
+for g in hero commands homes travel money kits staff admin afk mail import config languages fast chat; do
     render "gallery-$g" 1920 1080 1 "directory/gallery-$g.png"
 done
+wait
 
 # The logo as SVG: the page prints the source, and the browser dumps it.
-"$browser" --headless --disable-gpu --no-first-run --user-data-dir="$(native "$profile")" \
+"$browser" --headless --disable-gpu --no-first-run --user-data-dir="$(native "$profile")/svg" \
     --virtual-time-budget=10000 --dump-dom "$page#svg" 2> /dev/null |
     sed -n 's#.*<pre id="svg">\(.*\)</pre>.*#\1#p' | sed 's/&lt;/</g; s/&gt;/>/g; s/&quot;/"/g; s/&amp;/\&/g' \
     > assets/logo.svg

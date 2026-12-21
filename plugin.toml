@@ -1,6 +1,6 @@
 id = "calcentials"
 name = "Calcentials"
-version = "0.3.1"
+version = "0.4.0"
 api_version = "1.5"
 main = "calcentials.calx"
 # commands and events for what players run and do, persistence for homes, warps and kit cooldowns,
@@ -21,7 +21,7 @@ homepage = "https://github.com/TrygveDev/calcentials"
 source = "https://github.com/TrygveDev/calcentials"
 issues = "https://github.com/TrygveDev/calcentials/issues"
 license = "MIT"
-notes = "/rtp, /tpr and /wild now wait for a safe landing before moving you. If the chunk fails to load or the destination is unsafe, you stay put and can retry without a cooldown. Teleports and /tpaall do less work per request. Loading new chunks requires Calcite's terrain API (#1222). Clearing a fall that began before teleporting requires Calcite's server fix (#1339)."
+notes = "Every message has a new look, with parts you can click and colours you can change. New: /staffchat, /clearchat, /mutechat, @name mentions, timed announcements, a wait between chat messages, sounds, and /baltop pages. Joins, chat, commands and payments cost the same however many players have joined. Fixed: on a slow tick, /sell could take the items and not pay, and joins and quits could be missing from /seen and /playtime. Back up the plugins-data folder before you update: Calcentials moves its data to a new format on the first load, and an older version doesn't see it."
 description_file = "assets/description.md"
 # Made by scripts/translations.py.
 translations_file = "assets/translations.json"
@@ -32,7 +32,7 @@ commands = [
     "/spawn [player]",
     "/back [player]",
     "/tpa <player>",
-    "/tpaccept",
+    "/tpaccept [player]",
     "/tpr",
     "/mail send <player> <message>",
     "/balance [player]",

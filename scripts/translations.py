@@ -24,7 +24,8 @@ ZH = {
 - **传送：** `/back`、`/tpself`、`/tpr`（随机传送）和 `/settpr`、`/tpoffline`、`/top`、`/bottom`、`/jump`，以及传送延迟和冷却
 - **传送请求：** `/tpa`、`/tpahere`、`/tpaccept`、`/tpdeny`、`/tpacancel`、`/tptoggle`、`/tpauto`、`/tpaall`
 - **消息：** 回复原版 `/msg` 的 `/r`、发给离线玩家的 `/mail`、`/ignore`、`/msgtoggle`、`/helpop`、`/socialspy`
-- **聊天：** 带玩家名和世界的聊天格式，屏蔽了发送者的玩家看不到其消息
+- **聊天：** 带前缀、玩家名和世界的聊天格式，`@玩家名` 提及，`/staffchat`、`/clearchat`、`/mutechat`，发言间隔，屏蔽了发送者的玩家看不到其消息
+- **统一的消息：** 所有消息外观一致，颜色可以修改，家、传送点、礼包、名字和指令都可以点击，并可定时发送公告
 - **经济：** `/balance`、`/pay`、`/paytoggle`、`/baltop`、`/eco`，以及供其他插件使用的经济服务，就像 Paper 上的 Vault
 - **出售：** `/sell`、`/worth`、`/setworth`，价格写在配置中
 - **管理：** `/mute`、`/unmute`、`/tempban`、`/kickall`
@@ -82,7 +83,8 @@ JA = {
 - **テレポート：** `/back`、`/tpself`、`/tpr`（ランダムテレポート）と `/settpr`、`/tpoffline`、`/top`、`/bottom`、`/jump`、テレポートの待機時間とクールダウン
 - **テレポートリクエスト：** `/tpa`、`/tpahere`、`/tpaccept`、`/tpdeny`、`/tpacancel`、`/tptoggle`、`/tpauto`、`/tpaall`
 - **メッセージ：** バニラの `/msg` に返信する `/r`、オフラインのプレイヤーにも届く `/mail`、`/ignore`、`/msgtoggle`、`/helpop`、`/socialspy`
-- **チャット：** プレイヤー名とワールドを含むチャット書式。送信者を `/ignore` したプレイヤーにはそのチャットが表示されません
+- **チャット：** 接頭辞、プレイヤー名、ワールドを含むチャット書式、`@名前` でのメンション、`/staffchat`、`/clearchat`、`/mutechat`、発言の間隔。送信者を `/ignore` したプレイヤーにはそのチャットが表示されません
+- **そろったメッセージ：** すべてのメッセージが同じ見た目で、色を変更できます。ホーム、ワープ地点、キット、名前、コマンドはクリックでき、お知らせを定期的に送れます
 - **経済：** `/balance`、`/pay`、`/paytoggle`、`/baltop`、`/eco`。Paper の Vault のように、他のプラグインが使える経済サービスもあります
 - **売却：** `/sell`、`/worth`、`/setworth`。価格は設定ファイルで指定
 - **モデレーション：** `/mute`、`/unmute`、`/tempban`、`/kickall`
@@ -140,7 +142,8 @@ El nombre une Calcite y Essentials. Es un solo archivo Calx nativo.
 - **Teletransporte:** `/back`, `/tpself`, `/tpr` (teletransporte aleatorio) con `/settpr`, `/tpoffline`, `/top`, `/bottom`, `/jump`, y esperas y tiempos de recarga
 - **Solicitudes de teletransporte:** `/tpa`, `/tpahere`, `/tpaccept`, `/tpdeny`, `/tpacancel`, `/tptoggle`, `/tpauto`, `/tpaall`
 - **Mensajes:** `/r` para el `/msg` vanilla, `/mail` para jugadores desconectados, `/ignore`, `/msgtoggle`, `/helpop`, `/socialspy`
-- **Chat:** un formato de chat con el nombre y el mundo del jugador, y chat oculto para quienes ignoran al remitente con `/ignore`
+- **Chat:** un formato de chat con el prefijo, el nombre y el mundo del jugador, menciones con `@nombre`, `/staffchat`, `/clearchat`, `/mutechat`, una espera entre mensajes, y chat oculto para quienes ignoran al remitente con `/ignore`
+- **Mensajes uniformes:** todos los mensajes tienen el mismo aspecto, con colores que puedes cambiar, casas, puntos de teletransporte, kits, nombres y comandos en los que se puede hacer clic, y anuncios periódicos
 - **Dinero:** `/balance`, `/pay`, `/paytoggle`, `/baltop`, `/eco`, y un servicio de economía que otros plugins pueden usar, como se usa Vault en Paper
 - **Venta:** `/sell`, `/worth`, `/setworth`, con precios en la configuración
 - **Moderación:** `/mute`, `/unmute`, `/tempban`, `/kickall`
@@ -198,7 +201,8 @@ O nome junta Calcite e Essentials. É um único arquivo Calx nativo.
 - **Teleporte:** `/back`, `/tpself`, `/tpr` (teleporte aleatório) com `/settpr`, `/tpoffline`, `/top`, `/bottom`, `/jump`, e atrasos e tempos de recarga de teleporte
 - **Pedidos de teleporte:** `/tpa`, `/tpahere`, `/tpaccept`, `/tpdeny`, `/tpacancel`, `/tptoggle`, `/tpauto`, `/tpaall`
 - **Mensagens:** `/r` para o `/msg` vanilla, `/mail` para jogadores offline, `/ignore`, `/msgtoggle`, `/helpop`, `/socialspy`
-- **Chat:** um formato de chat com o nome e o mundo do jogador, e chat oculto para quem ignora o remetente com `/ignore`
+- **Chat:** um formato de chat com o prefixo, o nome e o mundo do jogador, menções com `@nome`, `/staffchat`, `/clearchat`, `/mutechat`, uma espera entre mensagens, e chat oculto para quem ignora o remetente com `/ignore`
+- **Mensagens uniformes:** todas as mensagens têm a mesma aparência, com cores que você pode mudar, casas, warps, kits, nomes e comandos clicáveis, e anúncios periódicos
 - **Dinheiro:** `/balance`, `/pay`, `/paytoggle`, `/baltop`, `/eco`, e um serviço de economia que outros plugins podem usar, como o Vault é usado no Paper
 - **Venda:** `/sell`, `/worth`, `/setworth`, com preços na configuração
 - **Moderação:** `/mute`, `/unmute`, `/tempban`, `/kickall`

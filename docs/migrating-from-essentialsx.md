@@ -18,7 +18,7 @@ Calcentials is a port of the most-used parts of EssentialsX for Calcite. It is n
 - **Prices.** In Calcentials, prices are lines in `config.toml`, not `worth.yml`. `/setworth` works as in EssentialsX.
 - **Speed types.** EssentialsX's `/speed fly 5` is `/flyspeed 5`, and `/speed walk 5` is `/walkspeed 5`. Plain `/speed 5` works as in EssentialsX.
 - **Vault.** Plugins that took money through Vault and EssentialsX call Calcentials's economy service, `calcentials.economy`, instead. Amounts are whole cents. [Economy service](economy-service.md) maps Vault's calls to it.
-- **Chat format.** `chat_format` uses `%player%`, `%world%` and `%message%`, not `{DISPLAYNAME}`, `{WORLDNAME}` and `{MESSAGE}`. There is no prefix placeholder yet.
+- **Chat format.** `chat_format` uses `%prefix%`, `%player%`, `%world%` and `%message%`, not `{PREFIX}`, `{DISPLAYNAME}`, `{WORLDNAME}` and `{MESSAGE}`.
 
 ## Importing homes, warps and balances
 
@@ -148,7 +148,7 @@ Calcite and vanilla Minecraft already have many EssentialsX commands. Calcential
 
 These EssentialsX features are not in Calcentials yet. Each needs something Calcite's plugin API doesn't have yet.
 
-- `/nick` and `/realname`: Calcite keeps signed chat as the player sent it ([D45](https://github.com/ellipog/calcite/blob/main/docs/decisions.md)), and has no call to change the name a player shows with. Chat formatting works: with `chat_format` set, Calcentials cancels each message and sends the formatted line itself, and `/ignore` then hides public chat too. A prefix placeholder needs a call to read a player's prefix.
+- `/nick` and `/realname`: Calcite keeps signed chat as the player sent it ([D45](https://github.com/ellipog/calcite/blob/main/docs/decisions.md)), and has no call to change the name a player shows with. Chat formatting works: with `chat_format` set, Calcentials cancels each message and sends the formatted line itself, with the prefix another plugin gave the player.
 - `/hat`, `/more`, `/itemname`, `/itemlore`, `/powertool`, `/condense`, `/skull`, `/book`: not written yet. Calcite tells plugins which item a player holds from the 2026-12-18 nightly on, and `/sell hand`, `/worth` and `/repair hand` use it.
 - `/workbench`, `/anvil`, `/enderchest`, `/invsee`, `/disposal`: virtual menus are plugin-run containers, without vanilla's crafting or a live view of another inventory.
 - `/vanish`, `/ptime`, `/pweather`: these need per-player visibility, time and weather.

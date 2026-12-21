@@ -1,7 +1,7 @@
 <h1 align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="assets/banner-dark.png">
-    <img src="assets/banner-light.png" alt="Calcentials: essential commands for Calcite servers. /home, /warp, /spawn, /back, /tpa, /kit and /r, over a pixel landscape with a house." width="100%">
+    <img src="assets/banner-light.png" alt="Calcentials: essential commands for Calcite servers. A pixel village with a portal, a chest, a house, a market stall and a jail." width="100%">
   </picture>
 </h1>
 
@@ -23,9 +23,10 @@ The name is Calcite and Essentials put together. It is one native [Calx](https:/
 | **Warps** | `/setwarp`, `/warp`, `/delwarp`, `/warps`, `/warpinfo`, with optional per-warp permissions |
 | **Spawn** | `/setspawn`, `/spawn`, `/delspawn`, a spawn for each world if you want one, first-join spawn, and respawning at spawn |
 | **Teleporting** | `/back`, `/tpself` (zero-distance teleport), `/tpr` (random teleport) with `/settpr`, `/tpoffline`, `/top`, `/bottom`, `/jump`, and teleport delays and cooldowns |
-| **Teleport requests** | `/tpa`, `/tpahere`, `/tpaccept`, `/tpdeny`, `/tpacancel`, `/tptoggle`, `/tpauto`, `/tpaall` |
+| **Teleport requests** | Buttons to accept or decline, `/tpa`, `/tpahere`, `/tpaccept`, `/tpdeny`, `/tpacancel`, `/tptoggle`, `/tpauto`, `/tpaall` |
 | **Messages** | `/r` for vanilla `/msg`, `/mail` to offline players, `/ignore`, `/msgtoggle`, `/helpop`, `/socialspy` |
-| **Chat** | A chat format with the player's name and world, and chat hidden from players who `/ignore` the sender |
+| **Chat** | A chat format with the player's prefix, name and world, `@name` mentions, `/staffchat`, `/clearchat`, `/mutechat`, a wait between messages, and chat hidden from players who `/ignore` the sender |
+| **Messages that match** | One look for every message, with [colours you can change](docs/configuration.md#colours), clickable homes, warps, kits, names and commands, and [announcements](docs/configuration.md) on a timer |
 | **Money** | `/balance`, `/pay`, `/paytoggle`, `/baltop`, `/eco`, and an [economy service](docs/economy-service.md) other plugins can use, as Vault is used on Paper |
 | **Selling** | `/sell`, `/worth`, `/setworth`, with prices in the config |
 | **Moderation** | `/mute`, `/unmute`, `/tempban`, `/kickall` |
@@ -43,6 +44,11 @@ As in EssentialsX, most commands take another player's name, with a `.others` pe
 Calcentials does not copy commands that Calcite or vanilla already has. Use Calcite's `/gmc`, `/gms`, `/gma` and `/gmsp`. Use vanilla's `/msg`, `/tell`, `/w`, `/time`, `/weather`, `/tp`, `/give`, `/ban`, `/kick` and `/effect`.
 
 Every permission node has the form `calcentials.<command>`. [Permissions](docs/permissions.md) lists them with their defaults.
+
+| | |
+| --- | --- |
+| ![Homes: a farm, a house and a mine, with /home farm, /home and /home mine](assets/directory/gallery-homes.png) | ![A map with /spawn, /warp market, /tpa Alex, /tpr and /back](assets/directory/gallery-travel.png) |
+| ![An economy: /baltop's three richest players and a stall for /sell](assets/directory/gallery-money.png) | ![Mutes, bans and jails that end when the time is up](assets/directory/gallery-staff.png) |
 
 ## Why one file?
 

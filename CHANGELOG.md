@@ -4,18 +4,42 @@ All notable changes to Calcentials are listed here. The format follows [Keep a C
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-21
+
 Back up the `plugins-data` folder, beside the world's, before you update. Calcentials moves its data to a new format the first time it loads, and an older version doesn't see data that has moved.
+
+### Added
+
+- `/staffchat` (`/sc`) for the staff, `/clearchat` (`/cc`), and `/mutechat` (`/lockchat`) to turn public chat off and back on.
+- `@name` in chat tells that player, over their hotbar and with a sound. Turn it off with `chat_mentions`.
+- `announcements` go out to everyone in turn, one every `announcement_minutes`.
+- `chat_cooldown_seconds` makes players wait between chat messages.
+- `%prefix%` in `chat_format` is the prefix another plugin gave the player, such as a rank.
+- Messages have parts to click: homes, warps, kits, `/baltop`'s pages, the commands in hints, players' names, and buttons on a teleport request. Your own messages in `config.toml` can have links and commands too, with `<click:...>` and `<hover:show_text:...>`. What players type never becomes clickable.
+- `/baltop [page]` shows up to the 40 richest.
+- `/tpaccept [player]` and `/tpdeny [player]` answer only that player's request, so an old button can't accept someone else.
+- A player who is online hears of new mail, `/mail sendall` too, and payments at once, with a sound. `sounds = false` turns the sounds off.
+- New permissions, for operators of level 2: `calcentials.staffchat`, `calcentials.clearchat`, `calcentials.mutechat` and `calcentials.chat.bypass`.
 
 ### Changed
 
+- Every message has a new look. They share six colours, start with ✔ when something worked and ✖ when it didn't, and give the hint after it in grey. Lists, headings and announcements look the same everywhere. Change the colours with `color_primary`, `color_text`, `color_value`, `color_success`, `color_error` and `color_muted`.
+- The default `motd`, `rules`, `broadcast_format` and `first_join_message` have the new look too. If `config.toml` still has the old defaults, players get the new ones.
+- With `chat_format`, a message goes out as one broadcast instead of a message to each player, unless someone online ignores the sender.
+- When someone ignores the sender and there's no `chat_format`, chat now stays signed, where Calcite can leave players out of a message.
 - Joins, quits, chat, commands, teleports and payments no longer cost more with each player who has ever joined. The directory, balances, mail and moderation were one record each for the whole server, read in full every time. They're now a small record for each player.
 - Commands start faster, as the SDK no longer decodes a command's input once for each command Calcentials has.
 - The parsed config is kept between commands. A reload still takes effect at once.
+- New images, icon and trailer.
 - `/mail sendall` counts everyone who has joined, also those whose mailbox is full. A player who missed more than 50 letters to everyone gets the newest 50.
 
 ### Fixed
 
+- `/sell` could take the items and not pay. Calcite drops a message between a plugin's parts when a tick has no time left, as when several players join at once, and the money was in one. A sale now counts until it's in the account, and pays once.
+- Joins and quits could be lost the same way. Then `/seen` said that a player had been online for over 20,000 days, `/playtime` missed that visit, and `/mail` and `/pay` didn't know a new player. The timer now finds them within 20 seconds.
 - On a server that thousands of players have joined, a join or a quit could take longer than the 10 ms Calcite gives a plugin in a tick. Five of those within a minute turn the plugin off until the server restarts.
+- Chat works with other plugins' chat filters. Calcentials leaves a message alone if another plugin cancelled it, and `chat_format` and `/ignore` no longer undo a filter's work: hidden words show as `#`, and players a plugin leaves out stay left out.
+- A message that ends in `\` no longer shows a colour tag as text after it.
 - The directory could reach the 1 MiB Calcite stores in one record, at a little over 4,000 players. After that, joins and quits would no longer have been saved.
 
 ## [0.3.1] - 2026-12-21
@@ -140,7 +164,8 @@ Back up the `plugins-data` folder, beside the world's, before you update. Calcen
 - `/heal`, `/feed`, `/broadcast` (`/bc`), `/god`, `/top`, `/afk`, `/motd`, `/ping`
 - Permission nodes of the form `calcentials.<command>`
 
-[Unreleased]: https://github.com/TrygveDev/calcentials/compare/v0.3.1...HEAD
+[Unreleased]: https://github.com/TrygveDev/calcentials/compare/v0.4.0...HEAD
+[0.4.0]: https://github.com/TrygveDev/calcentials/compare/v0.3.1...v0.4.0
 [0.3.1]: https://github.com/TrygveDev/calcentials/compare/v0.3.0...v0.3.1
 [0.3.0]: https://github.com/TrygveDev/calcentials/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/TrygveDev/calcentials/compare/v0.1.0...v0.2.0

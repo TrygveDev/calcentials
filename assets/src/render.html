@@ -1,381 +1,840 @@
 <!DOCTYPE html>
-<!--
-  Calcentials' images, drawn in the browser and screenshotted by scripts/render-assets.sh.
-  Open it with a hash to see one: render.html#banner-light, #banner-dark, #social, #logo,
-  #logo-dark, #wordmark-light / #wordmark-dark, #svg (the logo as SVG source), #icon (the plugin
-  directory's icon) or one of the directory gallery's #gallery-* pages (see GALLERY).
-
-  Two colours, paper and ink. The landscape is ordered (Bayer) dithering on a 6 px grid,
-  seeded, so every render is the same. Fonts: Bricolage Grotesque and DM Mono (both SIL OFL).
--->
+<!-- Every Calcentials image comes from this page. The hash picks one: #banner-light, #banner-dark,
+  #social, #logo, #logo-dark, #wordmark-light, #wordmark-dark, #icon, #svg (the logo as SVG source),
+  #gallery-hero and the other gallery images, and #trailer. scripts/render-assets.sh renders the
+  images, and scripts/render-trailer.mjs the trailer. -->
 <html lang="en">
 <head>
 <meta charset="utf-8">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,800&family=DM+Mono:wght@400;500&display=block" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,800&family=DM+Mono:wght@400;500&family=Jersey+20&family=DotGothic16&family=Noto+Sans+SC:wght@700&family=Noto+Sans+JP:wght@700&display=block" rel="stylesheet">
 <style>
-  :root { --paper: #f8f8f5; --ink: #1838d0; --deep: #1a2766; }
+  :root { --paper: #f8f8f5; --ink: #1838d0; --deep: #1a2766; --sky: #8ea2ff; --night: #0f1540; }
   * { box-sizing: border-box; margin: 0; padding: 0; }
   html, body { width: 100%; height: 100%; overflow: hidden; }
   body { background: var(--bg); color: var(--fg); font-family: "Bricolage Grotesque", system-ui, sans-serif; }
-  body.light { --bg: var(--paper); --fg: var(--ink); --soft: var(--deep); }
-  body.dark { --bg: var(--ink); --fg: var(--paper); --soft: var(--paper); }
+  body.day { --bg: var(--paper); --fg: var(--ink); --soft: var(--deep); }
+  body.dusk { --bg: var(--ink); --fg: var(--paper); --soft: var(--paper); }
+  body.night { --bg: var(--night); --fg: var(--paper); --soft: #c9d1e6; --panel: #060a26; }
   body.clear { background: transparent; }
+  canvas { position: absolute; image-rendering: pixelated; }
+  .abs { position: absolute; }
 
-  canvas.land { position: absolute; left: 0; bottom: 0; image-rendering: pixelated; }
-  .frame { position: absolute; inset: 0; }
+  .mark { display: flex; align-items: center; font-weight: 800; letter-spacing: -0.05em; line-height: 0.8; font-variation-settings: "opsz" 96; }
+  .mark .logo { flex: none; image-rendering: pixelated; margin-right: 0.12em; transform: translateY(0.035em); }
+  h1 { position: absolute; font-weight: 800; letter-spacing: -0.045em; line-height: 0.88; font-variation-settings: "opsz" 96; font-size: 150px; }
+  p.lede { position: absolute; font-weight: 500; letter-spacing: -0.012em; color: var(--soft); font-variation-settings: "opsz" 28; font-size: 40px; line-height: 1.25; text-wrap: balance; }
 
-  .mark { display: flex; align-items: center; gap: 0.12em; font-weight: 800; letter-spacing: -0.055em; line-height: 0.8; font-variation-settings: "opsz" 96; }
-  .mark .logo { width: 0.62em; height: 0.62em; flex: none; image-rendering: pixelated; margin-right: 0.04em; transform: translateY(0.04em); }
-  .tag { font-weight: 500; letter-spacing: -0.01em; color: var(--soft); font-variation-settings: "opsz" 24; }
-  .chips { display: flex; flex-wrap: wrap; gap: 10px; font-family: "DM Mono", ui-monospace, monospace; }
-  .chip { border: 1px dotted var(--fg); padding: 7px 12px; letter-spacing: 0.04em; background: var(--bg); }
-  .chip.solid { background: var(--fg); color: var(--bg); border-style: solid; }
-  .rule { position: absolute; left: 0; right: 0; border-top: 1px dotted var(--fg); }
-  .note { position: absolute; font-family: "DM Mono", ui-monospace, monospace; letter-spacing: 0.04em; }
-  .badge { position: absolute; font-family: "DM Mono", ui-monospace, monospace; background: var(--fg); color: var(--bg); padding: 6px 12px; letter-spacing: 0.04em; }
-
-  /* The directory gallery: a heading, a line under it, and chat panels with real Calcentials replies. */
-  .kicker { position: absolute; font-family: "DM Mono", ui-monospace, monospace; letter-spacing: 0.06em; font-size: 22px; }
-  .head { position: absolute; font-weight: 800; letter-spacing: -0.045em; line-height: 0.92; font-variation-settings: "opsz" 96; font-size: 104px; }
-  .lede { position: absolute; font-weight: 500; letter-spacing: -0.01em; color: var(--soft); font-variation-settings: "opsz" 24; font-size: 34px; line-height: 1.3; }
-  .chat { position: absolute; background: var(--fg); color: var(--bg); font-family: "DM Mono", ui-monospace, monospace; font-size: 25px; line-height: 1.55; padding: 30px 36px 32px; }
-  .chat .who { font-size: 18px; letter-spacing: 0.08em; opacity: 0.7; margin-bottom: 14px; border-bottom: 1px dotted var(--bg); padding-bottom: 12px; }
-  .chat .cmd::before { content: "> "; opacity: 0.6; }
-  .chat .cmd { font-weight: 500; }
-  .chat .say { padding-left: 1.2em; opacity: 0.88; }
-  .chat b { font-weight: 500; opacity: 1; text-decoration: underline; text-decoration-style: dotted; text-underline-offset: 5px; }
-  .chat .gap { height: 14px; }
-  .points { position: absolute; display: grid; grid-template-columns: 1fr 1fr; gap: 34px 64px; }
-  .point { border-top: 1px dotted var(--fg); padding-top: 18px; }
-  .point h3 { font-weight: 800; font-size: 40px; letter-spacing: -0.03em; font-variation-settings: "opsz" 48; }
-  .point p { font-weight: 500; font-size: 25px; line-height: 1.35; color: var(--soft); margin-top: 10px; }
+  /* Chat as players see it: Calcentials' own words and colours, in a pixel font. */
+  .chat, .who, .tip { font-synthesis: none; }
+  .chat { position: absolute; background: var(--panel, var(--night)); font-family: "Jersey 20", "DotGothic16", "Noto Sans SC"; color: #c9d1e6; font-size: 50px; line-height: 1.16; padding: 30px 38px 32px; }
+  .chat .l { white-space: pre-wrap; }
+  .chat .l + .l { margin-top: 12px; }
+  .chat .l.gap { margin-top: 34px; }
+  .chat .typed { color: #fff; }
+  .chat .typed::before { content: ">"; color: #8a91a8; margin-right: 0.35em; }
+  .chat b { font-weight: 400; }
+  .glyph { display: inline-block; height: 0.6em; width: 0.6em; image-rendering: pixelated; }
+  .who { position: absolute; background: var(--sky); color: var(--night); font-family: "Jersey 20"; font-size: 36px; line-height: 1; padding: 8px 18px 10px; }
+  .code { position: absolute; font: 500 34px/1.62 "DM Mono", monospace; white-space: pre; background: var(--paper); color: var(--deep); padding: 26px 36px 30px; }
+  .code i { font-style: normal; display: inline-block; width: 0.78em; height: 0.78em; margin-right: 0.5em; transform: translateY(0.08em); }
+  .code span { color: var(--ink); }
+  .tip { position: absolute; background: var(--panel, var(--night)); border: 4px solid var(--sky); outline: 4px solid var(--night); font-family: "Jersey 20"; font-size: 44px; line-height: 1.12; padding: 14px 22px 16px; color: #fff; white-space: pre; }
+  .tip i { font-style: normal; color: #8a91a8; }
+  /* A name tag over a thing in the picture, with a post down to it. */
+  .tag { position: absolute; display: flex; justify-content: center; align-items: center; white-space: pre; background: var(--tag); color: #fff; font-family: "Jersey 20"; font-size: 46px; line-height: 1; padding: 4px 16px 8px;
+    clip-path: polygon(8px 0, calc(100% - 8px) 0, calc(100% - 8px) 8px, 100% 8px, 100% calc(100% - 8px), calc(100% - 8px) calc(100% - 8px), calc(100% - 8px) 100%, 8px 100%, 8px calc(100% - 8px), 0 calc(100% - 8px), 0 8px, 8px 8px); }
+  .post { position: absolute; width: 8px; background: var(--tag); }
+  body.day { --tag: var(--night); } body.dusk { --tag: var(--night); } body.night { --tag: var(--ink); }
+  .px { position: absolute; font-family: "Jersey 20"; font-synthesis: none; white-space: pre; line-height: 1; }
+  .index { position: absolute; display: grid; grid-template-columns: repeat(8, auto); justify-content: space-between; font: 39px/40px "Jersey 20"; color: var(--fg); }
+  .index b { display: flex; align-items: center; gap: 12px; font-weight: 400; color: var(--sky); margin-bottom: 4px; } .index * + b { margin-top: 28px; }
+  .index b img { height: 30px; image-rendering: pixelated; } .index span { display: block; }
+  .code em { font-style: normal; color: #7a83ad; }
 </style>
 </head>
 <body>
 <script>
-// --- the logo: a 16 x 16 house, roof solid, walls dithered, door solid ------------------------
-function logoCells() {
-  const cells = [];
-  const on = (x, y) => cells.push([x, y]);
-  for (let r = 1; r <= 7; r++) for (let c = 8 - r; c <= 7 + r; c++) on(c, r);      // roof
-  on(11, 1); on(12, 1); on(11, 2); on(12, 2);                                        // chimney
-  for (let r = 8; r <= 14; r++) {
-    for (let c = 2; c <= 13; c++) {
-      const edge = c === 2 || c === 13 || r === 14;
-      const frame = c >= 4 && c <= 7 && r >= 9 && r <= 12;                        // window: solid frame,
-      const pane = c >= 5 && c <= 6 && r >= 10 && r <= 11;                         // clear pane
-      const door = c >= 9 && c <= 10 && r >= 10;                                   // door: solid,
-      const gap = c >= 8 && c <= 11 && r >= 9;                                     // a clear outline
-      if (edge || door || (frame && !pane) || (!frame && !gap && (r + c) % 2 === 0)) on(c, r);
-    }
-  }
-  return cells;
-}
+// --- colours -------------------------------------------------------------------------------------
+const PAPER = "#f8f8f5", INK = "#1838d0", DEEP = "#1a2766", SKY = "#8ea2ff", NIGHT = "#0f1540";
+// Calcentials' six chat colours, as config.toml has them.
+const ROLES = { primary: "#8ea2ff", text: "#c9d1e6", value: "#ffffff", success: "#7bd88f", error: "#ff7b7b", muted: "#8a91a8" };
+// What each part of a landscape is drawn in: the far hills, the near ground, and light in windows.
+const LOOKS = {
+  day: { bg: PAPER, far: SKY, near: INK, body: INK, cut: PAPER, glow: SKY },
+  dusk: { bg: INK, far: SKY, near: PAPER, body: PAPER, cut: INK, glow: SKY },
+  night: { bg: NIGHT, far: INK, near: SKY, body: PAPER, cut: NIGHT, glow: SKY },
+};
 
-function logoSvg(fg, bg) {
-  const rects = logoCells().map(([x, y]) => `M${x} ${y}h1v1h-1z`).join("");
-  const back = bg ? `<rect width="16" height="16" fill="${bg}"/>` : "";
-  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" shape-rendering="crispEdges">${back}<path fill="${fg}" d="${rects}"/></svg>`;
-}
-
-function logoImg(fg) {
-  const img = document.createElement("img");
-  img.className = "logo";
-  img.src = "data:image/svg+xml;utf8," + encodeURIComponent(logoSvg(fg));
-  return img;
-}
-
-// --- a seeded landscape, dithered ---------------------------------------------------------------
+// --- pixels --------------------------------------------------------------------------------------
 function rng(seed) {
   return () => { seed |= 0; seed = seed + 0x6d2b79f5 | 0; let t = Math.imul(seed ^ seed >>> 15, 1 | seed); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
 }
-const BAYER = [[0, 8, 2, 10], [12, 4, 14, 6], [3, 11, 1, 9], [15, 7, 13, 5]].map(r => r.map(v => (v + 0.5) / 16));
+const BAYER = [[0, 32, 8, 40, 2, 34, 10, 42], [48, 16, 56, 24, 50, 18, 58, 26], [12, 44, 4, 36, 14, 46, 6, 38], [60, 28, 52, 20, 62, 30, 54, 22],
+  [3, 35, 11, 43, 1, 33, 9, 41], [51, 19, 59, 27, 49, 17, 57, 25], [15, 47, 7, 39, 13, 45, 5, 37], [63, 31, 55, 23, 61, 29, 53, 21]].map(r => r.map(v => (v + 0.5) / 64));
 
-// Draws hills into a canvas `w` x `h` CSS pixels, cells of `cell`, ink `fg`. `house` puts the logo
-// on the highest hill near that fraction of the width.
-function land(w, h, cell, fg, opts) {
-  const o = Object.assign({ seed: 7, sky: 0.55, house: 0.62, pillar: 0.2, trees: [0.08, 0.33, 0.45, 0.83, 0.9] }, opts);
-  const cols = Math.ceil(w / cell), rows = Math.ceil(h / cell);
-  const scale = 2;
-  const cv = document.createElement("canvas");
-  cv.className = "land";
-  cv.width = cols * cell * scale; cv.height = rows * cell * scale;
-  cv.style.width = cols * cell + "px"; cv.style.height = rows * cell + "px";
-  const g = cv.getContext("2d");
-  g.scale(scale, scale);
-  g.fillStyle = fg;
-  const r = rng(o.seed);
-  const ph = [r() * 6.28, r() * 6.28, r() * 6.28];
-  // Smooth value noise, for patches of denser and paler ground.
-  const grid = [];
-  for (let i = 0; i < 64 * 64; i++) grid.push(r());
-  const at = (x, y) => grid[((y & 63) * 64) + (x & 63)];
-  const smooth = (t) => t * t * (3 - 2 * t);
-  const noise = (x, y) => {
-    const xi = Math.floor(x), yi = Math.floor(y), xf = smooth(x - xi), yf = smooth(y - yi);
-    const a = at(xi, yi), b = at(xi + 1, yi), c = at(xi, yi + 1), d = at(xi + 1, yi + 1);
-    return a + (b - a) * xf + (c - a) * yf + (a - b - c + d) * xf * yf;
-  };
-  // Two ridges: a far one, pale, and a near one, dense.
-  const ridge = (c, k) => {
-    const x = c / cols;
-    return 0.5 + 0.2 * Math.sin(x * 4.3 + ph[0] + k) + 0.12 * Math.sin(x * 9.7 + ph[1] - k) + 0.06 * (noise(c / 9, k * 7) - 0.5);
-  };
-  const far = [], near = [];
-  for (let c = 0; c < cols; c++) {
-    far.push(Math.round(rows * (1 - o.sky * (0.25 + 0.95 * ridge(c, 1.7)))));
-    near.push(Math.round(rows * (1 - o.sky * (0.12 + 0.62 * ridge(c, 0)))));
-  }
-  const stars = []; for (let i = 0; i < cols * rows; i++) stars.push(r());
-  const solid = new Set();
-  const put = (c, rr) => { if (c >= 0 && c < cols && rr >= 0 && rr < rows) solid.add(c + "," + rr); };
-  for (let c = 0; c < cols; c++) {
-    for (let rr = 0; rr < rows; rr++) {
-      const t = BAYER[rr % 4][c % 4];
-      const patch = noise(c / 7, rr / 5) * 0.65 + noise(c / 19, rr / 13) * 0.35;
-      let v = 0;
-      if (rr >= near[c]) {
-        const depth = (rr - near[c]) / Math.max(1, rows - near[c]);
-        v = 0.3 + 0.55 * patch + 0.45 * Math.min(1, depth * 1.4);
-        if (rr - near[c] < 2) v = 1;                                           // a solid edge
-      } else if (rr >= far[c]) {
-        const depth = (rr - far[c]) / Math.max(1, near[c] - far[c]);
-        v = 0.02 + 0.22 * patch + 0.2 * depth;
-        if (rr === far[c]) v = 1;                                              // a clean crest
-      } else {
-        const up = 1 - rr / Math.max(1, far[c]);                                 // sky: a few stars, fewer higher up
-        v = (stars[c + rr * cols] < 0.04 * (1 - up) * (1 - up) && rr > rows * 0.3 && rr < far[c] - 2) ? 1 : 0;
-      }
-      if (v > t) put(c, rr);
-    }
-  }
-  // The house on the near ridge, its door on the grass.
-  const sprite = (cells, c0, top) => cells.forEach(([x, y]) => put(c0 + x, top + y));
-  const clearBox = (c0, top, wd, ht) => { for (let x = 0; x < wd; x++) for (let y = 0; y < ht; y++) solid.delete((c0 + x) + "," + (top + y)); };
-  if (o.house != null) {
-    const hc = Math.round(o.house * cols) - 8;
-    let ground = rows; for (let x = 2; x <= 13; x++) ground = Math.min(ground, near[hc + x] ?? rows);
-    clearBox(hc - 1, ground - 15, 18, 15);
-    sprite(logoCells(), hc, ground - 15);
-  }
-  // A warp pillar: a solid column with a dithered beam above it.
-  if (o.pillar != null) {
-    const pc = Math.round(o.pillar * cols);
-    const ground = Math.min(near[pc], near[pc + 1], near[pc + 2]);
-    clearBox(pc - 1, ground - 9, 5, 9);
-    for (let y = 1; y <= 6; y++) for (let x = 0; x < 3; x++) put(pc + x, ground - y);
-    put(pc - 1, ground - 7); put(pc + 3, ground - 7); for (let x = -1; x < 4; x++) put(pc + x, ground - 8);
-    for (let y = 10; y < 26; y++) if ((y % 2) === 0) put(pc + 1, ground - y);
-  }
-  // Round trees on the near ridge.
-  for (const f of o.trees) {
-    const tc = Math.round(f * cols);
-    const ground = near[tc];
-    clearBox(tc - 3, ground - 9, 7, 9);
-    for (let y = 1; y <= 3; y++) put(tc, ground - y);
-    const crown = [[-1, 4], [0, 4], [1, 4], [-2, 5], [-1, 5], [0, 5], [1, 5], [2, 5], [-2, 6], [-1, 6], [0, 6], [1, 6], [2, 6], [-2, 7], [0, 7], [2, 7], [-1, 8], [0, 8], [1, 8]];
-    crown.forEach(([x, y]) => put(tc + x, ground - y));
-  }
-  for (const key of solid) {
-    const [c, rr] = key.split(",").map(Number);
-    g.fillRect(c * cell, rr * cell, cell - 1, cell - 1);
-  }
-  return cv;
-}
-
-// --- layouts ------------------------------------------------------------------------------------
-function el(html) { const d = document.createElement("div"); d.innerHTML = html.trim(); return d.firstChild; }
-const css = (v) => getComputedStyle(document.body).getPropertyValue(v).trim();
-
-function mark(size) {
-  const m = el(`<div class="mark" style="font-size:${size}px"><span>calcentials</span></div>`);
-  m.prepend(logoImg(css("--fg")));
-  return m;
-}
-
-const CHIPS = ["/home", "/warp", "/spawn", "/back", "/tpa", "/kit", "/r"];
-
-function banner(variant) {
-  document.body.className = variant;
-  const W = 1600, H = 640;
-  const f = el(`<div class="frame"></div>`);
-  f.append(land(W, 360, 6, css("--fg"), { seed: 11, house: 0.7, pillar: 0.16, trees: [0.05, 0.3, 0.42, 0.86, 0.95] }));
-  const m = mark(168); m.style.cssText += "position:absolute;left:72px;top:74px;";
-  f.append(m);
-  const t = el(`<div class="tag" style="position:absolute;left:78px;top:236px;font-size:34px;max-width:900px">Essential commands for Calcite servers.</div>`);
-  f.append(t);
-  const chips = el(`<div class="chips" style="position:absolute;left:78px;top:300px;font-size:19px"></div>`);
-  CHIPS.forEach(c => chips.append(el(`<span class="chip">${c}</span>`)));
-  f.append(chips);
-  f.append(el(`<div class="note" style="right:72px;top:84px;font-size:17px;text-align:right;line-height:1.7">one file · native calx<br>calcite_v1 · MIT</div>`));
-  document.body.append(f);
-}
-
-function social() {
-  document.body.className = "light";
-  const W = 1280, H = 640;
-  const f = el(`<div class="frame"></div>`);
-  f.append(land(W, 300, 6, css("--fg"), { seed: 5, house: 0.74, pillar: 0.12, trees: [0.04, 0.27, 0.4, 0.9] }));
-  const m = mark(150); m.style.cssText += "position:absolute;left:64px;top:96px;";
-  f.append(m);
-  f.append(el(`<div class="tag" style="position:absolute;left:70px;top:246px;font-size:34px">Homes, warps, teleports and kits for Calcite.</div>`));
-  f.append(el(`<div class="rule" style="top:62px"></div>`));
-  f.append(el(`<div class="note" style="left:70px;top:24px;font-size:17px">github.com/TrygveDev/calcentials</div>`));
-  f.append(el(`<div class="note" style="right:64px;top:24px;font-size:17px">calcite_v1 · MIT</div>`));
-  document.body.append(f);
-}
-
-function logo(variant) {
-  document.body.className = variant === "dark" ? "dark" : "light";
-  const img = logoImg(css("--fg"));
-  img.style.cssText = "position:absolute;inset:0;width:100%;height:100%;";
-  document.body.append(img);
-}
-
-function wordmark(variant) {
-  document.body.className = variant + " clear";
-  const m = mark(120); m.style.cssText += "position:absolute;left:12px;top:22px;";
-  document.body.append(m);
-}
-
-// The directory icon: the logo in paper on ink, with two logo pixels of space around it.
-function icon() {
-  document.body.className = "dark";
-  const img = logoImg(css("--fg"));
-  img.style.cssText = "position:absolute;left:12.5%;top:12.5%;width:75%;height:75%;";   // 48 px cells at 1024 px, 128 px around
-  document.body.append(img);
-}
-
-// --- the directory gallery, 1920 x 1080 ---------------------------------------------------------
-// Each chat line is [kind, html]: "cmd" for what a player types, "say" for Calcentials's reply,
-// "gap" for space. The replies are the plugin's English messages, as calcentials.calx sends them.
-function chat(who, lines, x, y, w) {
-  const c = el(`<div class="chat" style="left:${x}px;top:${y}px;width:${w}px"></div>`);
-  c.append(el(`<div class="who">${who}</div>`));
-  for (const [kind, html] of lines) c.append(el(`<div class="${kind}">${html || "&nbsp;"}</div>`));
-  return c;
-}
-
-function slide(variant, kicker, head, lede, landOpts) {
-  document.body.className = variant;
-  const f = el(`<div class="frame"></div>`);
-  if (landOpts) f.append(land(1920, 300, 6, css("--fg"), landOpts));
-  const m = mark(40); m.style.cssText += "position:absolute;left:96px;top:64px;";
-  f.append(m);
-  f.append(el(`<div class="kicker" style="right:96px;top:74px">${kicker}</div>`));
-  f.append(el(`<div class="rule" style="top:136px"></div>`));
-  f.append(el(`<div class="head" style="left:92px;top:200px;max-width:760px">${head}</div>`));
-  f.append(el(`<div class="lede" style="left:96px;top:${head.includes("<br>") ? 430 : 330}px;max-width:720px">${lede}</div>`));
-  document.body.append(f);
-  return f;
-}
-
-const GALLERY = {
-  "gallery-hero"() {
-    document.body.className = "dark";
-    const f = el(`<div class="frame"></div>`);
-    f.append(land(1920, 470, 8, css("--fg"), { seed: 11, house: 0.7, pillar: 0.16, trees: [0.05, 0.3, 0.42, 0.86, 0.95] }));
-    const m = mark(220); m.style.cssText += "position:absolute;left:110px;top:150px;";
-    f.append(m);
-    f.append(el(`<div class="tag" style="position:absolute;left:118px;top:370px;font-size:50px">Essential commands for Calcite servers.</div>`));
-    const chips = el(`<div class="chips" style="position:absolute;left:118px;top:470px;font-size:26px;max-width:1500px"></div>`);
-    ["/home", "/warp", "/spawn", "/back", "/tpa", "/tpr", "/mail", "/pay", "/sell", "/kit", "/afk", "/jail"].forEach(c => chips.append(el(`<span class="chip">${c}</span>`)));
-    f.append(chips);
-    f.append(el(`<div class="note" style="right:110px;top:84px;font-size:24px;text-align:right;line-height:1.7">one file · native calx<br>calcite_v1 · MIT</div>`));
-    document.body.append(f);
-  },
-  "gallery-homes"() {
-    const f = slide("light", "homes · warps · spawn · /back", "Homes and<br>warps", "Set homes with a per-player limit, warp anywhere, and go /back to where you were or where you died.", { seed: 3, house: 0.24, pillar: 0.4, trees: [0.06, 0.12, 0.33] });
-    f.append(chat("STEVE", [
-      ["cmd", "/sethome base"], ["say", "Home <b>base</b> set."],
-      ["gap"],
-      ["cmd", "/home base"], ["say", "Teleporting to <b>base</b>."],
-      ["gap"],
-      ["cmd", "/warps"], ["say", "Warps (3): <b>spawn, market, arena</b>"],
-      ["cmd", "/warp market"], ["say", "Warping to <b>market</b>."],
-    ], 980, 200, 840));
-  },
-  "gallery-tpa"() {
-    const f = slide("light", "/tpa · /tpahere · /tpr", "Teleport<br>requests", "Ask to teleport, accept with one word, or turn requests off. /tpr finds a random place to start.", { seed: 9, house: null, pillar: 0.18, trees: [0.04, 0.3, 0.36, 0.44] });
-    f.append(chat("STEVE", [
-      ["cmd", "/tpa Alex"], ["say", "Request sent to <b>Alex</b>. Cancel it with /tpacancel."],
-      ["gap"],
-      ["say", "Alex accepted your request."], ["say", "Teleporting to <b>Alex</b>."],
-    ], 980, 200, 840));
-    f.append(chat("ALEX", [
-      ["say", "Steve wants to teleport to you. /tpaccept or /tpdeny"],
-      ["cmd", "/tpaccept"], ["say", "Accepted <b>Steve</b>'s request."],
-    ], 1060, 560, 760));
-  },
-  "gallery-money"() {
-    const f = slide("dark", "/balance · /pay · /baltop · /sell", "An economy", "Balances, payments and selling, with an economy service other plugins can use, as Vault is used on Paper.", { seed: 21, house: 0.3, pillar: null, trees: [0.08, 0.18, 0.42] });
-    f.append(chat("STEVE", [
-      ["cmd", "/balance"], ["say", "Balance: <b>$250.00</b>"],
-      ["gap"],
-      ["cmd", "/pay Alex 12.50"], ["say", "Paid <b>Alex $12.50</b>."],
-    ], 980, 200, 840));
-    f.append(chat("ALEX", [
-      ["say", "Steve paid you <b>$12.50</b>."],
-    ], 1060, 560, 760));
-  },
-  "gallery-kits"() {
-    const f = slide("light", "/kit · /mute · /jail", "Kits, mutes<br>and jails", "Kits with cooldowns and a first-join kit, and moderation with times and reasons.", { seed: 14, house: 0.18, pillar: 0.36, trees: [0.05, 0.44] });
-    f.append(chat("STEVE", [
-      ["cmd", "/kits"], ["say", "Kits: <b>starter, tools</b>"],
-      ["cmd", "/kit starter"], ["say", "Here's your starter kit."],
-    ], 980, 200, 840));
-    f.append(chat("MODERATOR", [
-      ["cmd", "/mute Griefer 10m spam"], ["say", "Muted <b>Griefer</b> for 10m."],
-      ["cmd", "/jail Griefer cell 1h"], ["say", "Jailed <b>Griefer</b> in <b>cell</b> for 1h."],
-    ], 980, 560, 840));
-  },
-  "gallery-fast"() {
-    document.body.className = "dark";
-    const f = el(`<div class="frame"></div>`);
-    const m = mark(40); m.style.cssText += "position:absolute;left:96px;top:64px;";
-    f.append(m);
-    f.append(el(`<div class="kicker" style="right:96px;top:74px">one native calx file</div>`));
-    f.append(el(`<div class="rule" style="top:136px"></div>`));
-    f.append(el(`<div class="head" style="left:92px;top:196px">Fast by design</div>`));
-    f.append(el(`<div class="lede" style="left:96px;top:316px;max-width:1500px">It follows Calcite's rules for plugins that run in each region's tick.</div>`));
-    const p = el(`<div class="points" style="left:96px;top:440px;width:1728px"></div>`);
-    [
-      ["No global state", "Data lives in host-owned records. Balances and mail change only in the global phase, so regions never race."],
-      ["No hot-path events", "No movement, damage or death handlers. Auto-AFK checks the player list every 20 seconds instead."],
-      ["No cross-region calls", "A teleport request or a reply is a message to the other player's region."],
-      ["Each record read once", "A command reads each record it needs once, and writes it once at most."],
-    ].forEach(([h, t]) => p.append(el(`<div class="point"><h3>${h}</h3><p>${t}</p></div>`)));
-    f.append(p);
-    f.append(el(`<div class="note" style="left:96px;bottom:64px;font-size:22px">English · 简体中文 · 日本語 · Español · Português (Brasil)</div>`));
-    document.body.append(f);
-  },
-  "gallery-import"() {
-    const f = slide("light", "/calcentials import essentials", "Coming from<br>EssentialsX", "Bring warps over in one command, and each player's homes and balance when they're next online.", { seed: 30, house: 0.36, pillar: 0.12, trees: [0.04, 0.22, 0.46] });
-    f.append(chat("CONSOLE", [
-      ["cmd", "calcentials import essentials"],
-      ["say", "EssentialsX import started. Player files: <b>42</b>. Warp files: <b>6</b>. Each player gets their homes when they're next online."],
-      ["gap"],
-      ["say", "EssentialsX import is done with the warps and the players online now. Warps: <b>6</b>. Skipped: <b>0</b>."],
-      ["gap"],
-      ["say", "EssentialsX import gave <b>Alex</b> homes: <b>3</b>."],
-    ], 980, 200, 840));
-  },
+// The logo: a 16 x 16 house. Solid roof and walls, a dithered shadow under the eaves, a window and
+// an open door.
+const LOGO = [
+  "................",
+  "................",
+  ".......##.......",
+  "......####.##...",
+  ".....########...",
+  "....#########...",
+  "...##########...",
+  "..############..",
+  ".##############.",
+  "...#.#.##.#.#...",
+  "...##########...",
+  "...#..###..##...",
+  "...#..###..##...",
+  "...######..##...",
+  "...######..##...",
+  "................",
+];
+const SPRITES = {
+  oak: ["..#####..", ".#######.", "####.####", "#########", "##.######", ".#####.#.", "..#####..", "....#....", "....#....", "....#...."],
+  spruce: ["....#....", "...###...", "...###...", "..#####..", "...###...", "..#####..", ".#######.", "..#####..", ".#######.", "#########", "....#....", "....#...."],
+  steve: [
+    "....oooooooo....", "....oooooooo....", "....o######o....", "....########....", "....#o####o#....", "....########....", "....###oo###....", "....########....",
+    "++++++++++++++++", "++++++++++++++++", "++++++++++++++++", "++++++++++++++++", "####.++++++.####", "####.++++++.####", "####.++++++.####", "####.++++++.####", "####.++++++.####", "####.++++++.####", "####.++++++.####", "####.++++++.####",
+    "....oooooooo....", "....oooooooo....", "....oooooooo....", "....ooo..ooo....", "....ooo..ooo....", "....ooo..ooo....", "....ooo..ooo....", "....ooo..ooo....", "....ooo..ooo....", "....ooo..ooo....", "....###..###....", "....###..###...."],
+  alex: [
+    "....++++++++....", "...++++++++++...", "...++######++...", "...+########+...", "...+#o####o#+...", "...+########+...", "...++##oo##++...", "...++######++...",
+    "...++######++...", "..oo++oooo++oo..", ".ooooooooooooo..", ".oooooooooooooo.", ".###.oooooo.###.", ".###.oooooo.###.", ".###.oooooo.###.", ".###.oooooo.###.", ".###.oooooo.###.", ".###.oooooo.###.", ".###.oooooo.###.", ".###.oooooo.###.",
+    "....++++++++....", "....++++++++....", "....++++++++....", "....+++..+++....", "....+++..+++....", "....+++..+++....", "....+++..+++....", "....+++..+++....", "....+++..+++....", "....+++..+++....", "....###..###....", "....###..###...."],
+  sword: [".........##", "........###", ".......###.", "......###..", ".....###...", "#...###....", "##.###.....", ".####......", "..##.......", ".####......", "##..#......"],
+  pickaxe: ["..#####....", ".....####..", "......####.", ".....##.##.", "....##...##", "...##....##", "..##......#", ".##.......#", "##.........", "#.........."],
+  letter: ["##############", "#o##########o#", "##o########o##", "###o######o###", "####o####o####", "#####o##o#####", "######oo######", "##############", "##############"],
+  lamp: [".#.", "#o#", ".#.", ".#.", ".#.", ".#.", ".#."],
+  sign: ["#########", "#o.oo.oo#", "#########", "....#....", "....#...."],
+  chest: [
+    "..################..", ".##################.", "####################", "####################", "####################",
+    "........oooo........", "########o..o########", "########oooo########", "####################", "####################", "####################", "####################", ".##################."],
+  coin: ["..####..", ".#oooo#.", "#oo##oo#", "#oo#ooo#", "#ooo#oo#", "#oo##oo#", ".#oooo#.", "..####.."],
+  stall: [
+    "######################", "#oo##oo##oo##oo##oo###", "#oo##oo##oo##oo##oo###", "#oo##oo##oo##oo##oo###", ".#..#..#..#..#..#..#..",
+    ".#..................#.", ".#..................#.", ".#....oo......##....#.", ".#...oooo..o.####...#.", "######################", "######################", "#.#.#.#.#.#.#.#.#.#.##", "##.#.#.#.#.#.#.#.#.#.#", "######################"],
+  jail: [
+    "##..##..##..##..##..##", "##..##..##..##..##..##", "######################", "######################", ".####################.",
+    ".####################.", ".###..#..#..#..#..###.", ".###..#..#..#..#..###.", ".###..#..#..#..#..###.", ".###..#..#..#..#..###.", ".###..#..#..#..#..###.",
+    ".###..#..#..#..#..###.", ".###..#..#..#..#..###.", ".####################.", ".####################.", ".#.#.#.#.#.#.#.#.#.#.#", ".####################.", ".####################."],
+  cursor: ["#..........", "##.........", "#o#........", "#oo#.......", "#ooo#......", "#oooo#.....", "#ooooo#....", "#oooooo#...", "#ooooooo#..", "#oooooooo#.", "#ooooo#####", "#oo#oo#....", "#o#.#oo#...", "##..#oo#...", "#....##...."],
+  tick: ["......##", ".....##.", "#...##..", "##.##...", ".###....", "..#....."],
+  cross: ["#....#", "##..##", ".####.", "..##..", ".####.", "##..##", "#....#"],
 };
 
-const which = location.hash.slice(1) || "banner-light";
-document.fonts.load('800 100px "Bricolage Grotesque"').then(() => document.fonts.load('400 16px "DM Mono"')).then(() => {
-  if (which === "banner-light") banner("light");
-  else if (which === "banner-dark") banner("dark");
-  else if (which === "social") social();
-  else if (which === "logo") logo("light");
-  else if (which === "logo-dark") logo("dark");
-  else if (which === "wordmark-light") wordmark("light");
-  else if (which === "wordmark-dark") wordmark("dark");
-  else if (which === "icon") icon();
-  else if (GALLERY[which]) GALLERY[which]();
-  else if (which === "svg") document.body.innerHTML = `<pre id="svg"></pre>`, document.getElementById("svg").textContent = logoSvg("#1838d0");
+Object.assign(SPRITES, {
+  // The players again, half as large, to go with the houses.
+  steve2: ["..oooo..", "..oooo..", "..#oo#..", "..####..", "++++++++", "++++++++", "##++++##", "##++++##", "##++++##", "##++++##", "..oooo..", "..oooo..", "..oooo..", "..oooo..", "..oooo..", "..#..#.."],
+  alex2: ["..++++..", ".++++++.", ".+#oo#+.", ".+####+.", ".oooooo.", ".oooooo.", ".#oooo#.", ".#oooo#.", ".#oooo#.", ".#oooo#.", "..++++..", "..++++..", "..++++..", "..++++..", "..++++..", "..#..#.."],
+  diamond: ["..#######..", ".#ooo#####.", "#ooo#######", "#oo########", ".#o#######.", "..#######..", "...#####...", "....###....", ".....#....."],
+  emerald: ["...###...", "..#oo##..", ".#oo####.", "#oo######", "#o#######", "#o#######", "#o#######", ".#######.", "..#####..", "...###..."],
+  gold: ["....#######", "...#oooooo#", "..#oooooo##", ".#oooooo###", "##########.", "#########..", "########..."],
+  iron: ["....#######", "...#++++++#", "..#++++++##", ".#++++++###", "##########.", "#########..", "########..."],
+  wheat: ["..#...#..", ".##.#.##.", ".#.###.#.", "..#.#.#..", ".##.#.##.", ".#.###.#.", "..#.#.#..", "...###...", "....#....", "...#.#..."],
+  heart: [".##...##.", "#oo#.####", "#o#######", "#########", ".#######.", "..#####..", "...###...", "....#...."],
+  meat: ["....####.", "...#oo###", "...#o####", "...######", "...#####.", "..#.##...", ".##......", "###......", ".#......."],
+  anvil: ["################", ".##############.", "..############..", "......####......", "......####......", ".....######.....", "...##########...", "...##########..."],
+  openchest: [
+    "..################..", ".##################.", "####################", "#oooooooooooooooooo#", "#oooooooooooooooooo#", "#oooooooooooooooooo#", "####################", "....................",
+    "########oooo########", "########o..o########", "########oooo########", "####################", "####################", "####################", "####################", ".##################."],
+  bread: [".......#####.", ".....##ooo###", "...##oo#oo###", "..#oo#oo#####", ".#oo#oo#####.", "#oo#oo####...", "#o#oo###.....", "#######......", ".####........"],
+  mail: ["..#######...++", ".#########..++", "###########.+.", "##ooooooo##.+.", "############+.", "###########...", "###########...", "###########...", "....###.......", "....###.......", "....###.......", "....###......."],
+  z: ["#####", "...#.", "..#..", ".#...", "#####"],
+  grave: ["...####...", "..######..", ".########.", ".###oo###.", ".##oooo##.", ".###oo###.", ".###oo###.", ".########.", ".########.", "##########"],
+  flag: ["##.....", "#####..", "#######", "#####..", "##.....", "#......", "#......", "#......"],
+  bubble: ["##########", "#oooooooo#", "#o##o##oo#", "#oooooooo#", "##########", "..##......", "..#......."],
+  gear: ["...##...", ".#.##.#.", "..####..", "###..###", "###..###", "..####..", ".#.##.#.", "...##..."],
+  arrow: ["....#...", "....##..", "#######.", "########", "#######.", "....##..", "....#..."],
+  book: ["########", "#oo##oo#", "#oo##oo#", "#oo##oo#", "#oo##oo#", "########"],
+  moon: ["..####..", ".###....", "###.....", "###.....", "###.....", "###...#.", ".######.", "..####.."],
+  bars: ["########", "#.#..#.#", "#.#..#.#", "#.#..#.#", "#.#..#.#", "########"],
+});
+
+// A pixel canvas with one colour name per cell.
+class Grid {
+  constructor(w, h) { this.w = w; this.h = h; this.at = new Array(w * h).fill(null); }
+  put(x, y, c) { if (x >= 0 && x < this.w && y >= 0 && y < this.h) this.at[y * this.w + x] = c; }
+  box(x, y, w, h, c) { for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) this.put(x + i, y + j, c); }
+  // A sprite with its feet at `ground`. '#' is `body`, 'o' is `light`. `k` scales it.
+  sprite(rows, x, ground, k, body, light, mid) {
+    const top = ground - rows.length * k;
+    rows.forEach((row, j) => [...row].forEach((ch, i) => { const c = ch === "#" ? body : ch === "o" ? light : ch === "+" ? mid : null; if (c) this.box(x + i * k, top + j * k, k, k, c); }));
+    return top;
+  }
+  draw(cell, scale = 2) {
+    const cv = document.createElement("canvas");
+    cv.width = this.w; cv.height = this.h;
+    const g = cv.getContext("2d");
+    this.at.forEach((c, i) => { if (c) { g.fillStyle = c; g.fillRect(i % this.w, Math.floor(i / this.w), 1, 1); } });
+    cv.style.width = this.w * cell + "px"; cv.style.height = this.h * cell + "px"; cv.style.left = "0"; cv.style.top = "0";
+    return cv;
+  }
+}
+function noiseOf(r) {
+  const grid = []; for (let i = 0; i < 4096; i++) grid.push(r());
+  const at = (x, y) => grid[((y & 63) * 64) + (x & 63)], s = t => t * t * (3 - 2 * t);
+  return (x, y) => { const xi = Math.floor(x), yi = Math.floor(y), xf = s(x - xi), yf = s(y - yi), a = at(xi, yi), b = at(xi + 1, yi), c = at(xi, yi + 1), d = at(xi + 1, yi + 1); return a + (b - a) * xf + (c - a) * yf + (a - b - c + d) * xf * yf; };
+}
+
+// A landscape. `o.near` and `o.far` give each hill line as [height, amplitude, waves, phase] in
+// fractions of the canvas, `o.sun` a disc as [x, y, radius], and `o.on` places things on the ground.
+function world(g, look, o) {
+  const r = rng(o.seed ?? 7), noise = noiseOf(r), { w, h } = g;
+  const line = ([base, amp, waves, phase]) => { const out = []; for (let x = 0; x < w; x++) { const t = x / w; out.push(Math.round(h * (1 - base - amp * Math.sin(t * waves * 6.283 + phase) - amp * 0.35 * Math.sin(t * waves * 14.1 + phase * 2) - 0.012 * (noise(x / 7, phase * 5) - 0.5)))); } return out; };
+  const near = o.near ? line(o.near) : new Array(w).fill(h), far = o.far ? line(o.far) : near.map(() => h);
+  for (const [from, to] of o.flat ?? []) {
+    let sum = 0; for (let x = from; x < to; x++) sum += near[x] ?? near[w - 1];
+    const y = Math.round(sum / (to - from));
+    for (let x = from - 26; x < to + 26; x++) if (x >= 0 && x < w) { const t = Math.max(0, from - x, x - to + 1) / 27; near[x] = Math.round(y + (near[x] - y) * t * t * (3 - 2 * t)); }
+  }
+  if (o.sun) {
+    const [sx, sy, sr, col] = o.sun;
+    for (let y = -sr; y <= sr; y++) for (let x = -sr; x <= sr; x++) {
+      const d = Math.hypot(x + 0.5, y + 0.5); if (d > sr) continue;
+      // Solid at the top, dissolving towards the horizon.
+      const v = 1.15 - 0.95 * ((y + sr) / (2 * sr));
+      if (v > BAYER[(sy + y + 800) % 8][(sx + x + 800) % 8]) g.put(sx + x, sy + y, col ?? look.glow);
+    }
+  }
+  for (let x = 0; x < w; x++) for (let y = Math.min(near[x], far[x]); y < h; y++) {
+    const t = BAYER[y % 8][x % 8];
+    if (y >= near[x]) {
+      const d = (y - near[x]) / Math.max(1, h - near[x]);
+      const v = 1.25 - 0.95 * (1 - d) * noise(x / 11, y / 5) - 0.25 * noise(x / 4, y / 3);
+      g.put(x, y, y - near[x] < 2 || v > t ? look.near : (look.under ?? look.bg));
+    } else {
+      const d = (y - far[x]) / Math.max(1, near[x] - far[x]);
+      const v = 0.62 - 0.5 * d + 0.35 * (noise(x / 13, y / 7) - 0.5);
+      if (y - far[x] < 1 || v > t) g.put(x, y, look.far);
+    }
+  }
+  const lowest = (x, n) => { let y = 0; for (let i = 0; i < n; i++) y = Math.max(y, near[Math.max(0, Math.min(w - 1, x + i))]); return y; };
+  const top = {};
+  for (const [name, fx, k = 1, extra = {}] of o.on ?? []) {
+    const rows = name === "house" ? LOGO.slice(2, 15) : SPRITES[name], wide = rows[0].length * k, x = Math.round(fx * w);
+    const y = lowest(x, wide) + (extra.sink ?? 0);
+    const body = extra.body ?? look.body;
+    if (name === "house") { g.box(x + 4 * k, y - 4 * k, 8 * k, 4 * k, look.lit ?? look.cut); }
+    top[extra.as ?? name] = [x, g.sprite(rows, x, y, k, body, extra.light ?? look.glow), wide, y];
+    if (name === "house" && !extra.dark) {
+      // The eaves, and light in the window.
+      for (let i = 3 * k; i < 13 * k; i++) for (let j = 0; j < k; j++) if ((i + j) % 2) g.put(x + i, y - 6 * k + j, look.cut); else g.put(x + i, y - 6 * k + j, body);
+      g.box(x + 4 * k, y - 4 * k, 2 * k, 2 * k, extra.light ?? look.glow);
+    }
+  }
+  return { near, far, top };
+}
+// A column of light, as a teleport makes: solid at the foot, thinner higher up.
+function beam(g, x, ground, wide, tall, col) {
+  for (let y = 0; y < tall; y++) for (let i = 0; i < wide; i++) {
+    const edge = 1 - Math.abs((i + 0.5) / wide - 0.5) * 1.1, v = (1.1 - y / tall) * edge;
+    if (v > BAYER[(ground - y + 800) % 8][(x + i + 800) % 8]) g.put(x + i, ground - 1 - y, col);
+  }
+}
+
+// --- parts ---------------------------------------------------------------------------------------
+const el = (html) => { const d = document.createElement("div"); d.innerHTML = html.trim(); return d.firstChild; };
+const css = (v) => getComputedStyle(document.body).getPropertyValue(v).trim();
+const add = (...parts) => { parts.forEach(p => document.body.append(p)); return parts[0]; };
+const svg = (rows, colors) => { const w = Math.max(...rows.map(r => r.length)); return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${w} ${rows.length}" shape-rendering="crispEdges">` + Object.entries(colors).map(([ch, c]) => `<path fill="${c}" d="${rows.flatMap((r, y) => [...r].map((p, x) => p === ch ? `M${x} ${y}h1v1h-1z` : "")).join("")}"/>`).join("") + "</svg>"; };
+const uri = (s) => "data:image/svg+xml;utf8," + encodeURIComponent(s);
+function logoImg(fg) { const i = document.createElement("img"); i.className = "logo"; i.src = uri(svg(LOGO.slice(1), { "#": fg })); return i; }
+function mark(size, at = "") { const m = el(`<div class="mark" style="font-size:${size}px;${at}"><span>calcentials</span></div>`); const i = logoImg(css("--fg")), k = Math.max(1, Math.round(size * 0.72 / 15)); i.style.width = 16 * k + "px"; i.style.height = 15 * k + "px"; m.prepend(i); return m; }
+
+// Calcentials' markup, <primary> and the rest, with {label} for what can be clicked.
+function words(s, roles = ROLES) {
+  let out = "", color = roles.text, bold = false;
+  for (const t of s.split(/(<\/?#?\w+>|[{}]|✔|✖)/)) {
+    const tag = t.match(/^<\/?(#?\w+)>$/);
+    if (tag?.[1] === "bold") { bold = !t.startsWith("</"); continue; }
+    if (tag) { color = roles[tag[1]] ?? tag[1]; continue; }
+    if (t === "{") { out += `<b data-click>`; continue; }
+    if (t === "}") { out += "</b>"; continue; }
+    if (t === "✔" || t === "✖") { out += `<img class="glyph" style="${t === "✔" ? "width:.72em;height:.54em" : "width:.5em;height:.58em"}" src="${uri(svg(SPRITES[t === "✔" ? "tick" : "cross"], { "#": color }))}">`; continue; }
+    if (t) out += `<span style="color:${color}${bold ? ";text-shadow:.05em 0 0 currentColor;letter-spacing:.03em" : ""}">${t.replace(/&/g, "&amp;").replace(/</g, "&lt;")}</span>`;
+  }
+  return out;
+}
+// A chat window. A line that starts with ">" is what the player typed, and "" is a gap.
+function chat(x, y, w, lines, o = {}) {
+  const c = el(`<div class="chat ${o.cls ?? ""}" style="left:${x}px;top:${y}px;width:${w}px;${o.size ? `font-size:${o.size}px;` : ""}${o.css ?? ""}"></div>`);
+  let gap = false;
+  for (const l of lines) {
+    if (!l) { gap = true; continue; }
+    const typed = l.startsWith(">");
+    const d = el(`<div class="l ${gap ? "gap" : ""} ${typed ? "typed" : ""}">${typed ? l.slice(1).trim() : words(l, o.roles)}</div>`);
+    c.append(d); gap = false;
+  }
+  add(c);
+  if (o.who) { const t = el(`<div class="who">${o.who}</div>`); add(t); t.style.left = x + "px"; t.style.top = y - t.offsetHeight + "px"; }
+  return c;
+}
+// The pointer over the nth thing to click in `c`, and what hovering it shows.
+function hover(c, n, tip, o = {}) {
+  const b = c.querySelectorAll("[data-click]")[n], r = b.getBoundingClientRect();
+  b.style.boxShadow = `0 4px 0 ${getComputedStyle(b.firstChild).color}`;
+  const px = r.left + r.width * (o.at ?? 0.6), py = r.top + r.height * 0.62;
+  const cur = document.createElement("img"); cur.src = uri(svg(SPRITES.cursor, { "#": NIGHT, o: "#ffffff" })); cur.className = "abs"; cur.style.cssText = `left:${px}px;top:${py}px;width:44px;height:60px;image-rendering:pixelated;z-index:3`;
+  const t = el(`<div class="tip" style="z-index:2">${tip}</div>`);
+  add(t, cur);
+  t.style.left = (o.x ?? px + 58) + "px"; t.style.top = (o.y ?? (o.up ? r.top - t.offsetHeight - 2 : py + 26)) + "px";
+}
+let finish = () => {};
+function scene(theme, cell, o, w = 1920, h = 1080) {
+  document.body.className = theme;
+  const g = new Grid(Math.ceil(w / cell), Math.ceil(h / cell)), look = Object.assign({}, LOOKS[theme], o.look);
+  const at = world(g, look, o);
+  o.more?.(g, look, at);
+  finish = () => {
+    const taken = [...document.querySelectorAll("h1, p.lede, .mark, .chat, .who, .tip, .code, .tag, .px")].map(e => { const q = document.createRange(); q.selectNodeContents(e); const r = e.matches("h1, p.lede") ? q.getBoundingClientRect() : e.getBoundingClientRect(); return [r.left - 20, r.top - 12, r.right + 20, r.bottom + 12]; });
+    const r = rng((o.seed ?? 7) + 100);
+    for (let i = 0; i < (o.stars ?? 0); i++) {
+      const x = Math.floor(r() * g.w), y = Math.floor(r() * g.h * 0.7), px = (x + 0.5) * cell, py = (y + 0.5) * cell;
+      if (!g.at[y * g.w + x] && !taken.some(([a, b, c, d]) => px > a && px < c && py > b && py < d)) g.put(x, y, look.star ?? look.glow);
+    }
+    document.body.prepend(g.draw(cell));
+  };
+  return Object.assign(at, { g, look });
+}
+function title(head, lede, o = {}) {
+  add(mark(58, "position:absolute;left:94px;top:70px;"));
+  const h = add(el(`<h1 style="left:${o.x ?? 90}px;top:${o.y ?? 178}px;font-size:${o.size ?? 150}px;width:${o.w ?? 900}px">${head}</h1>`));
+  add(el(`<p class="lede" style="left:${(o.x ?? 90) + 6}px;top:${h.offsetTop + h.offsetHeight + (o.gap ?? 40)}px;width:${o.lw ?? 720}px">${lede}</p>`));
+}
+
+// --- the images ----------------------------------------------------------------------------------
+const P = "<primary>", T = "<text>", V = "<value>", S = "<success>", E = "<error>", M = "<muted>";
+// --- things in the landscape ----------------------------------------------------------------------
+// A name tag centred on column `cx` with its lower edge at row `y`, and a post down to row `to`.
+function tag(text, cx, y, to, o = {}) {
+  const t = add(el(`<div class="tag" style="${o.css ?? ""}">${text}</div>`)), w = Math.ceil(t.offsetWidth / 16) * 16, h = Math.ceil(t.offsetHeight / 8) * 8;
+  t.style.width = w + "px"; t.style.height = h + "px"; t.style.left = Math.round(cx * 8 - w / 2) + "px"; t.style.top = y * 8 - h + "px";
+  if (to > y) add(el(`<div class="post" style="left:${Math.round(cx * 8) - 4}px;top:${y * 8}px;height:${(to - y) * 8}px"></div>`));
+  return t;
+}
+// A stone frame with light in it, `w` by `h`.
+function portal(g, x, y, w, h, body, cut, light, edge = 3) {
+  g.box(x, y - h, w, h, body); g.box(x + edge, y - h + edge, w - 2 * edge, h - edge, cut);
+  for (let j = 0; j < h - edge; j++) for (let i = edge; i < w - edge; i++) { const v = 0.35 + 0.75 * (j / h) + 0.18 * Math.sin((i + j) / 2.4); if (v > BAYER[(y - j + 800) % 8][(x + i) % 8]) g.put(x + i, y - 1 - (h - edge - 1 - j), light); }
+  for (let j = 2; j < h; j += 5) { g.box(x, y - j, edge - 1, 1, cut); g.box(x + w - edge + 1, y - j - 2, edge - 1, 1, cut); }
+  for (let i = 3; i < w - 2; i += 6) g.box(x + i, y - h, 1, edge - 1, cut);
+  g.box(x - 2, y - 2, w + 4, 2, body);
+}
+// A prison with someone behind the bars, `k` cells to a pixel.
+function prison(g, x, y, k, body, cut, who, mid, dark) {
+  g.box(x + 4 * k, y - 12 * k, 14 * k, 7 * k, cut);
+  const rows = SPRITES[k > 2 ? "steve" : "steve2"].slice(0, k > 2 ? 21 : 13), w = rows[0].length;
+  g.sprite(rows, x + 11 * k - w / 2, y - 5 * k, 1, who, dark, mid);
+  g.sprite(SPRITES.jail, x, y, k, body, cut);
+}
+// Someone seen from the side. `step` runs from 0 to 1 for two steps, and null is standing still.
+function walker(g, x, y, step, c, o = {}) {
+  const s = step == null ? 0 : Math.sin(step * 2 * Math.PI), dir = o.left ? -1 : 1, up = step == null ? 0 : Math.round(Math.abs(Math.cos(step * 2 * Math.PI)) * 1);
+  const col = (cx, top, n, swing, colour) => { for (let j = 0; j < n; j++) { const dx = Math.round(swing * (j / n) * dir); for (let i = 0; i < 4; i++) g.put(x + cx + i + dx, top + j, colour(j)); } };
+  const top = y - 32 - up, leg = (shade) => (j) => j > 9 ? c.shoe : shade;
+  const arm = (shade) => (j) => j < 5 ? shade : c.skin;
+  col(2, top + 8, 12, (o.reach ? 9 : -5 * s), arm(c.shirt2)); // the far arm
+  col(2, top + 20, 12 + up, 6 * s, leg(c.legs2)); col(2, top + 20, 12 + up, -6 * s, leg(c.legs));
+  g.box(x + 2, top + 8, 4, 12, c.shirt);
+  col(2, top + 8, 11, (o.reach ? 9 : 5 * s), arm(c.shirt3));
+  g.box(x, top, 8, 8, c.skin); g.box(x, top, 8, 2, c.hair);
+  if (dir > 0) { g.box(x, top, 3, 5, c.hair); g.put(x + 6, top + 4, c.eye); g.put(x + 7, top + 6, c.hair); g.put(x + 6, top + 6, c.hair); } else { g.box(x + 5, top, 3, 5, c.hair); g.put(x + 1, top + 4, c.eye); g.put(x, top + 6, c.hair); g.put(x + 1, top + 6, c.hair); }
+}
+// Someone sitting on the ground, facing right.
+function sitter(g, x, y, c, nod = 0) {
+  g.box(x + 2, y - 15, 5, 12, c.shirt); g.box(x + 2, y - 4, 14, 4, c.legs); g.box(x + 14, y - 5, 3, 5, c.shoe); g.box(x + 4, y - 12, 4, 4, c.shirt3); g.box(x + 6, y - 9, 6, 3, c.skin);
+  const hx = x + 1 + nod, hy = y - 23 + nod; g.box(hx, hy, 8, 8, c.skin); g.box(hx, hy, 8, 2, c.hair); g.box(hx, hy, 3, 6, c.hair); g.box(hx + 5, hy + 4, 2, 1, c.eye);
+}
+// Someone in the air, on the way to the right, with their head at the front.
+function flyer(g, x, y, c) {
+  g.box(x + 4, y + 7, 12, 4, c.legs2); g.box(x + 4, y + 7, 2, 4, c.shoe); g.box(x + 2, y + 4, 12, 4, c.legs); g.box(x, y + 4, 2, 4, c.shoe);
+  g.box(x + 14, y + 4, 12, 5, c.shirt); g.box(x + 26, y, 8, 8, c.skin); g.box(x + 26, y, 8, 2, c.hair); g.box(x + 26, y, 3, 5, c.hair); g.put(x + 32, y + 4, c.eye); g.put(x + 32, y + 6, c.hair); g.put(x + 33, y + 6, c.hair);
+  g.box(x + 23, y + 8, 5, 4, c.shirt3); g.box(x + 28, y + 9, 10, 3, c.skin);
+}
+// Lightning: straight runs that jump back, with a bright edge.
+function bolt(g, x, y0, y1, col, edge) {
+  const run = Math.ceil((y1 - y0) / 4), at = (j) => x - Math.floor(((j - y0) % run) * 0.55) + Math.floor((j - y0) / run) * 5;
+  for (const [d, c] of [[1, edge], [0, col]]) for (let j = y0; j < y1; j++) { const w = 6 - Math.floor((j - y0) / (y1 - y0) * 4); g.box(at(j) - d, j, w + 2 * d, 1, c); if ((j - y0) % run === 0 && j > y0) g.box(at(j) - 8, j - 1, 10, 2, c); }
+  return at(y1 - 1);
+}
+// What `draw` draws around (0, ground), at `k` times the size, with its ground at row `y`.
+function zoom(g, k, x, y, w, h, draw) { const s = new Grid(w, h); draw(s, h); const edge = s.at.map((c, i) => !c && i < w * (h - 1) && [-1, 1, -w, w].some(d => s.at[i + d])); s.at.forEach((c, i) => { if (edge[i]) c = NIGHT; if (c) g.box(x + (i % w) * k, y - (h - Math.floor(i / w)) * k, k, k, c); }); }
+// One of the small players, with a clear edge.
+function small(g, name, x, ground, edge, [a, b, c]) { const rows = SPRITES[name + "2"]; for (const [dx, dy] of [[-1, 0], [1, 0], [0, -1]]) g.sprite(rows, x + dx, ground + dy, 1, edge, edge, edge); g.sprite(rows, x, ground, 1, a, b, c); }
+// The point `t` of the way along the bend that dots() draws.
+const along = ([x0, y0], [x1, y1], bend, t) => { const mx = (x0 + x1) / 2, my = (y0 + y1) / 2 - bend; return [(1 - t) ** 2 * x0 + 2 * t * (1 - t) * mx + t * t * x1, (1 - t) ** 2 * y0 + 2 * t * (1 - t) * my + t * t * y1].map(Math.round); };
+const STEVE = { skin: PAPER, hair: NIGHT, eye: NIGHT, shirt: "#5b78f0", shirt2: "#4159cf", shirt3: "#7690ff", legs: "#2947dc", legs2: "#12279a", shoe: NIGHT };
+// A fire on two logs. `t` moves the flame.
+function fire(g, x, y, log, flame, core, t = 0) {
+  for (let j = 0; j < 16; j++) for (let i = -8; i <= 8; i++) {
+    const w = 7.2 * Math.sqrt(1 - j / 16) * (0.8 + 0.2 * Math.sin(j * 1.1 + t * 9)), d = Math.abs(i - Math.sin(j / 3 + t * 7) * j / 9);
+    if (d < w) g.put(x + i, y - 4 - j, d < w * 0.5 && j < 9 ? core : flame);
+  }
+  g.box(x - 11, y - 3, 22, 3, log); g.box(x - 8, y - 5, 5, 2, log); g.box(x + 3, y - 5, 5, 2, log);
+}
+// A dotted way from one place to another, bent by `bend`. `until` draws only the first part.
+function dots(g, [x0, y0], [x1, y1], bend, col, edge, until = 1) {
+  const mx = (x0 + x1) / 2, my = (y0 + y1) / 2 - bend, long = Math.hypot(x1 - x0, y1 - y0) + Math.abs(bend), n = Math.max(2, Math.round(long / 5.5));
+  for (let i = 1; i < n; i++) { const t = i / n; if (t > until) break; const x = Math.round((1 - t) ** 2 * x0 + 2 * t * (1 - t) * mx + t * t * x1), y = Math.round((1 - t) ** 2 * y0 + 2 * t * (1 - t) * my + t * t * y1); if (edge) g.box(x - 1, y - 1, 4, 4, edge); g.box(x, y, 2, 2, col); }
+}
+// A market stall for five kinds of goods, 104 wide, with its counter's front free for the prices.
+function market(g, x, y, body, cut, light) {
+  for (let i = 0; i < 104; i++) { const s = Math.floor(i / 8) % 2; for (let j = 0; j < 12; j++) g.put(x + i, y - 58 + j, s ? light : body); if (i % 8 > 0 && i % 8 < 7) g.box(x + i, y - 46, 1, 2, s ? light : body); if (i % 8 > 1 && i % 8 < 6) g.put(x + i, y - 44, s ? light : body); }
+  g.box(x, y - 60, 104, 2, body); g.box(x + 3, y - 46, 3, 46, body); g.box(x + 98, y - 46, 3, 46, body);
+  g.box(x - 2, y - 20, 108, 3, body); g.box(x, y - 17, 104, 17, body);
+  ["diamond", "emerald", "gold", "iron", "wheat"].forEach((n, i) => { const rows = SPRITES[n]; g.sprite(rows, x + 9 + i * 18 + Math.round((14 - rows[0].length) / 2), y - 20, 1, body, light, cut); });
+}
+// Hills seen from above: a coast, dithered land, trees and peaks. `lift` says where land should be.
+function chart(g, seed, lift, c) {
+  const n = noiseOf(rng(seed)), H = (x, y) => 0.5 * n(x / 30 + 5, y / 30 + 5) + 0.32 * n(x / 13 + 9, y / 13 + 5) + 0.18 * n(x / 6 + 3, y / 6 + 8) + lift(x, y), land = (x, y) => H(x, y) > 0.5;
+  for (let y = 0; y < g.h; y++) for (let x = 0; x < g.w; x++) {
+    if (land(x, y)) { const edge = !land(x - 1, y) || !land(x + 1, y) || !land(x, y - 1) || !land(x, y + 1); if (edge) g.put(x, y, c.coast); else if ((H(x, y) - 0.5) * 1.5 + 0.1 > BAYER[y % 8][x % 8]) g.put(x, y, c.land); else g.put(x, y, c.ground); }
+    else if ([[3, 0], [-3, 0], [0, 3], [0, -3], [2, 2], [-2, 2], [2, -2], [-2, -2]].some(([a, b]) => land(x + a, y + b)) && ![[2, 0], [-2, 0], [0, 2], [0, -2]].some(([a, b]) => land(x + a, y + b)) && (x + y) % 3) g.put(x, y, c.land);
+  }
+  return land;
+}
+
+// The start of a config.toml, line for line, with some settings left out.
+const CONFIG = `# The colours of every message: a name such as \`gold\`, or \`#rrggbb\`.
+color_primary = "#8ea2ff"
+# How many homes a player may set, unless they have calcentials.sethome.unlimited.
+max_homes = 3
+# How far from the middle of the world /tpr can send a player, in blocks.
+tpr_radius = 5000
+# Teleport players to the spawn the first time they join, if a spawn is set.
+spawn_on_first_join = true
+# Minutes a player can stand still before they're marked AFK.
+afk_after_minutes = 5
+# Kits, one item per line: \`kit item count\`.
+kits = [
+    "starter minecraft:stone_sword 1",
+    "starter minecraft:stone_pickaxe 1",
+    "starter minecraft:bread 16",
+]
+# The kit new players get on their first join. Empty gives none.
+first_join_kit = "starter"
+# What's written before an amount of money.
+currency_symbol = "$"
+# What /sell pays for one of an item, one item per line.
+worth = [
+    "minecraft:diamond=100",
+    "minecraft:emerald=20",`.split("\n");
+
+// Every command, by what it's for, in the order of docs/commands.md.
+const COMMANDS = [
+  [["Homes", "house", "sethome home homes delhome renamehome"], ["Warps", "flag", "setwarp warp warps warpinfo delwarp"]],
+  [["Spawn", "oak", "setspawn spawn delspawn"], ["Teleport", "arrow", "back tpr settpr tpself tpoffline top bottom jump"]],
+  [["Requests", "letter", "tpa tpahere tpaall tpaccept tpdeny tpacancel tpauto tptoggle"], ["Chat", "bubble", "staffchat clearchat mutechat"]],
+  [["Messages", "mail", "r mail ignore msgtoggle helpop socialspy"], ["Money", "coin", "balance pay paytoggle baltop eco"]],
+  [["Selling", "diamond", "sell worth setworth"], ["Kits", "chest", "kit kits showkit createkit delkit kitreset"], ["Away", "moon", "afk"]],
+  [["Moderation", "cross", "mute unmute tempban kickall"], ["Jails", "bars", "setjail jail unjail jails deljail"], ["Import", "book", "calcentials"]],
+  [["Info", "sign", "seen playtime whois near getpos compass depth ping rules motd"]],
+  [["Admin", "gear", "heal feed god fly speed flyspeed walkspeed repair lightning broadcast broadcastworld suicide"]],
+];
+const icon = (name, body, light) => { const rows = name === "house" ? LOGO.slice(2, 15) : SPRITES[name]; return `<img src="${uri(svg(rows, { "#": body, o: light, "+": light }))}">`; };
+
+// The village: every building is something Calcentials does. `x` places them, from left to right.
+function village(g, look, near, x, c) {
+  const at = {}, y = (n, w) => Math.max(...near.slice(x[n], x[n] + w));
+  const put = (n, w, h, draw) => { if (x[n] == null) return; const row = y(n, w); draw(x[n], row); at[n] = [x[n] + w / 2, row - h, row]; };
+  put("warp", 22, 28, (a, b) => { portal(g, a, b, 22, 28, look.body, look.bg, look.glow); });
+  put("kit", 20, 13, (a, b) => g.sprite(SPRITES.chest, a, b, 1, look.body, look.cut));
+  put("mail", 28, 24, (a, b) => g.sprite(SPRITES.mail, a, b, 2, look.body, look.cut, look.glow));
+  put("sell", 44, 28, (a, b) => { g.sprite(SPRITES.stall, a, b, 2, look.body, look.glow); });
+  put("jail", 44, 36, (a, b) => prison(g, a, b, 2, look.body, look.cut, c.skin, look.glow, look.bg));
+  return at;
+}
+
+const IMAGES = {
+  "gallery-hero"() {
+    const x = { warp: 5, kit: 39, mail: 113, sell: 145, jail: 193 };
+    const { near } = scene("dusk", 8, { seed: 11, near: [0.125, 0.01, 0.9, 0.6], far: [0.29, 0.05, 1.1, 2.2], sun: [190, 63, 16], stars: 90, flat: [[4, 236]],
+      on: [["house", 0.2375, 3, { as: "home" }]],
+      more(g, look, { top, near }) { smoke(g, top.home, 3, PAPER); village(g, look, near, x, { skin: PAPER }); const y = near[100]; small(g, "alex", 29, y, INK, [PAPER, NIGHT, SKY]); small(g, "steve", 104, y, INK, [PAPER, NIGHT, SKY]); } });
+    add(mark(318, "position:absolute;left:88px;top:92px;"));
+    add(el(`<p class="lede" style="left:104px;top:368px;width:1300px;font-size:62px;text-wrap:nowrap">Essential commands for Calcite servers.</p>`));
+    const y = near[100], t = (s, cx, h, up = 4) => tag(s, cx, y - h - up, y - h);
+    t("/warp", 16, 28); t("/kit", 49, 13); t("/home", 77, 39, 7); t("/mail", 124, 24); t("/sell", 167, 28); t("/jail", 215, 32, 8);
+  },
+  "gallery-commands"() {
+    scene("dusk", 8, { seed: 23, near: [0.055, 0.008, 1.2, 1], far: [0.12, 0.025, 1.7, 2],
+      on: [["spruce", 0.02], ["house", 0.08], ["oak", 0.16], ["spruce", 0.36], ["oak", 0.44], ["house", 0.6], ["oak", 0.69], ["spruce", 0.9], ["house", 0.93]] });
+    add(mark(58, "position:absolute;left:94px;top:70px;"));
+    add(el(`<h1 style="left:90px;top:160px;font-size:138px;width:1740px">85 commands, one file</h1>`));
+    const box = add(el(`<div class="index" style="left:96px;top:334px;width:1728px"></div>`));
+    COMMANDS.forEach(col => { const c = el("<div></div>"); col.forEach(([name, pic, list]) => { c.append(el(`<b>${icon(pic, SKY, INK)}${name}</b>`)); list.split(" ").forEach(n => c.append(el(`<span>/${n}</span>`))); }); box.append(c); });
+  },
+  "gallery-homes"() {
+    const { near } = scene("day", 8, { seed: 3, near: [0.13, 0.012, 0.9, 2], far: [0.24, 0.04, 1.2, 1], flat: [[4, 236]],
+      on: [["house", 0.02, 2, { as: "farm" }], ["house", 0.425, 3, { as: "home" }], ["oak", 0.375, 1]],
+      more(g, look, { near, top }) {
+        smoke(g, top.home, 3, INK);
+        const y = near[60], r = rng(8);
+        // The farm: a field of wheat.
+        for (let x = 40; x < 82; x += 3) { const h = 9 + Math.floor(r() * 4); g.box(x, y - h, 1, h, INK); for (let j = 0; j < 5; j++) g.box(x - 1 + (j % 2 ? 1 : 0), y - h - 1 + j, 2, 1, j % 2 ? INK : SKY); }
+        // The mine: a mountain with a way in, held up by beams.
+        const cx = 214, n = noiseOf(rng(5));
+        for (let x = 168; x < 240; x++) { const h = Math.round(70 * Math.exp(-((Math.abs(x - cx) / 29) ** 2.4)) + 6 * (n(x / 5, 3) - 0.5)); for (let j = 0; j < h; j++) { const v = 0.95 - 0.6 * n(x / 9, j / 6) * (j / h) - (x > cx ? 0 : 0.25); g.put(x, y - 1 - j, j > h - 3 || v > BAYER[(y - j) % 8][x % 8] ? INK : SKY); } }
+        g.box(200, y - 26, 28, 26, NIGHT); g.box(197, y - 30, 34, 4, PAPER); g.box(197, y - 30, 4, 30, PAPER); g.box(227, y - 30, 4, 30, PAPER);
+        for (let i = 0; i < 46; i += 4) g.box(182 + i, y, 2, 2, PAPER); g.box(180, y - 1, 50, 1, PAPER);
+        g.sprite(["###", "#o#", "###"], 213, y - 21, 1, SKY, PAPER); g.box(214, y - 26, 1, 3, SKY);
+        g.sprite(SPRITES.diamond, 206, y - 4, 1, SKY, PAPER);
+        walker(g, 162, y, 0.13, { ...STEVE, skin: "#dfe4ff" });
+      } });
+    title("Set a home.<br>Go back anytime.", "Players name their own homes, up to the limit you set.", { size: 132, w: 1200, lw: 1100, gap: 26 });
+    const y = near[60];
+    tag("/home farm", 21, y - 30, y - 26); tag("/home", 126, y - 46, y - 39); tag("/home mine", 214, y - 78, y - 70);
+  },
+  "gallery-travel"() {
+    document.body.className = "day";
+    const g = new Grid(240, 135), me = [160, 74];
+    const lift = (x, y) => Math.max(-0.75, 0.4 - 0.4 * Math.max(0, (148 + 7 * Math.sin(y / 11) - x) / 27) ** 2) + 1.25 * Math.exp(-(((x - 48) / 27) ** 2 + ((y - 115) / 13) ** 2)) - (y > 120 && x > 100 ? (y - 120) * 0.035 : 0);
+    const land = chart(g, 12, lift, { coast: INK, land: SKY, ground: PAPER });
+    const r = rng(4), taken = [], places = { spawn: [140, 36], market: [211, 32], alex: [217, 84], death: [178, 118], far: [48, 118] }, start = [me[0], me[1] - 6];
+    const ends = { spawn: [places.spawn[0], 40, -6], market: [198, 28, 10], alex: [210, 78, 8], death: [176, 106, -5], far: [58, 116, 16] };
+    for (const p of Object.values(places)) taken.push([p[0], p[1] - 5, 19]); taken.push([me[0], me[1] - 4, 25]);
+    for (const [x, y, bend] of Object.values(ends)) for (let t = 0; t <= 1; t += 0.05) { const [a, b] = along(start, [x, y], bend, t); taken.push([a, b + 5, 11]); }
+    for (let i = 0, trees = 0; i < 1500 && trees < 46; i++) {
+      const x = 8 + Math.floor(r() * 228), y = 10 + Math.floor(r() * 122);
+      if (!land(x - 5, y) || !land(x + 5, y) || !land(x, y - 9) || !land(x, y + 1) || taken.some(([a, b, d]) => Math.hypot(a - x, b - y) < d)) continue;
+      outlined(g, SPRITES[r() < 0.5 ? "oak" : "spruce"], x - 4, y, 1, INK, PAPER); taken.push([x, y, 10]); trees++;
+    }
+    for (const [x, y, bend] of Object.values(ends)) dots(g, start, [x, y], bend, INK, PAPER);
+    outlined(g, LOGO.slice(2, 15), places.spawn[0] - 8, places.spawn[1] + 2, 1, INK, PAPER);
+    outlined(g, SPRITES.stall, places.market[0] - 11, places.market[1] + 2, 1, INK, PAPER);
+    small(g, "alex", places.alex[0] - 4, places.alex[1] + 2, PAPER, [SKY, INK, DEEP]);
+    outlined(g, SPRITES.grave, places.death[0] - 5, places.death[1] + 2, 1, INK, PAPER);
+    // Where the random teleport landed.
+    for (const [k, c] of [[5, PAPER], [3, INK]]) for (let i = -5; i <= 5; i++) for (const s of [1, -1]) g.box(places.far[0] + i - (k >> 1), places.far[1] + i * s - (k >> 1), k, k, c);
+    // You, in a ring.
+    for (let a = 0; a < 6.283; a += 0.02) for (const [q, c] of [[14, PAPER], [13, PAPER], [12, INK], [11, INK]]) g.put(Math.round(me[0] + q * Math.cos(a)), Math.round(me[1] - 6 + q * Math.sin(a)), c);
+    for (let y = -11; y <= 11; y++) for (let x = -11; x <= 11; x++) if (Math.hypot(x, y) < 10.6) g.put(me[0] + x, me[1] - 6 + y, PAPER);
+    small(g, "steve", me[0] - 4, me[1] + 2, PAPER, [SKY, DEEP, INK]);
+    document.body.prepend(g.draw(8));
+    title("Get around in<br>one command", "Spawn, warps, a friend, a random place, or back to where you died.", { size: 126, lw: 740, gap: 30 });
+    tag("/spawn", places.spawn[0], places.spawn[1] - 13); tag("/warp market", places.market[0], places.market[1] - 14); tag("/tpa Alex", places.alex[0], places.alex[1] - 16); tag("/back", places.death[0], places.death[1] + 11); tag("/tpr", places.far[0], places.far[1] - 9);
+  },
+  "gallery-money"() {
+    const { near } = scene("day", 8, { seed: 21, near: [0.115, 0.008, 0.9, 5], far: [0.22, 0.04, 1.2, 1.2], flat: [[4, 236]],
+      more(g, look, { near }) {
+        const y = near[100];
+        market(g, 126, y, INK, PAPER, SKY);
+        [[40, 18, "alex", SKY, INK, "#5b78f0"], [12, 11, "steve", "#dfe4ff", DEEP, SKY], [68, 7, "steve", "#dfe4ff", INK, DEEP]].forEach(([x, h, n, a, b, c]) => { g.box(x, y - h, 28, h, INK); g.box(x, y - h, 28, 1, INK); g.box(x + 1, y - h + 1, 26, 1, SKY); g.sprite(SPRITES[n], x + 6, y - h, 1, a, b, c); });
+      } });
+    add(mark(58, "position:absolute;left:94px;top:70px;"));
+    add(el(`<h1 style="left:90px;top:160px;font-size:138px;width:1740px">An economy, built in</h1>`));
+    add(el(`<p class="lede" style="left:96px;top:312px;width:1500px;text-wrap:nowrap">Sell, pay and climb the top list. Other plugins can use the same balances.</p>`));
+    const y = near[100], n = (s, cx, h) => add(el(`<div class="px" style="left:${cx * 8 - 60}px;width:120px;text-align:center;top:${(y - h) * 8 + 8}px;font-size:${h > 8 ? 84 : 52}px;color:#fff">${s}</div>`));
+    n("1", 54, 18); n("2", 26, 11); n("3", 82, 7);
+    tag("Alex $1250.50", 54, y - 52); tag("Steve $416.00", 23, y - 44); tag("Newbie $95.00", 85, y - 41);
+    ["$100", "$20", "$10", "$5", "$0.50"].forEach((p, i) => add(el(`<div class="px" style="left:${(126 + 9 + i * 18) * 8 - 20}px;width:152px;text-align:center;top:${(y - 14) * 8}px;font-size:62px;color:#fff">${p}</div>`)));
+    tag("/baltop", 54, y + 12, 0); tag("/sell", 178, y + 12, 0);
+  },
+  "gallery-kits"() {
+    const { near } = scene("dusk", 8, { seed: 14, near: [0.125, 0.012, 1, 1], far: [0.24, 0.05, 1.1, 3.4], stars: 80, flat: [[120, 236]],
+      on: [["spruce", 0.02, 1], ["oak", 0.09, 1], ["spruce", 0.94, 1]],
+      more(g, look, { near }) {
+        const y = near[170]; beam(g, 144, y - 38, 60, 62, SKY);
+        g.box(147, y - 45, 54, 6, INK);
+        outlined(g, SPRITES.sword, 142, y - 60, 2, PAPER, INK); outlined(g, SPRITES.pickaxe, 166, y - 74, 2, PAPER, INK); outlined(g, SPRITES.bread, 180, y - 47, 2, PAPER, INK);
+        g.sprite(SPRITES.openchest, 144, y, 3, PAPER, SKY);
+      } });
+    title("Kits, ready<br>when they join", "A sword, a pickaxe and bread to start with. Or fill your own bag and save it with /createkit.", { lw: 800, size: 132 });
+    const bar = add(el(`<div class="abs" style="left:96px;top:740px;display:flex;border:8px solid ${NIGHT};background:${NIGHT};gap:8px"></div>`));
+    for (let i = 0; i < 9; i++) bar.append(el(`<div style="position:relative;width:88px;height:88px;background:#2a49de;display:grid;place-items:center;font:44px/1 'Jersey 20';color:#fff">${["sword", "pickaxe", "bread"][i] ? `<img style="width:${i === 2 ? 65 : 55}px;image-rendering:pixelated" src="${uri(svg(SPRITES[["sword", "pickaxe", "bread"][i]], { "#": PAPER, o: SKY }))}">` : ""}${i === 2 ? `<span style="position:absolute;right:6px;bottom:0;text-shadow:4px 4px 0 ${NIGHT}">16</span>` : ""}</div>`));
+    bar.firstChild.style.outline = `8px solid ${PAPER}`; bar.firstChild.style.zIndex = 1;
+    tag("/kit starter", 174, near[170] + 12, 0);
+  },
+  "gallery-staff"() {
+    const { near } = scene("night", 8, { seed: 30, near: [0.11, 0.012, 0.8, 0], far: [0.24, 0.05, 1.3, 1.4], stars: 170, sun: [120, 30, 13, PAPER], flat: [[110, 236]],
+      on: [["spruce", 0.4, 1], ["oak", 0.02, 1], ["lamp", 0.9, 3, { light: SKY }]],
+      more(g, look, { near }) {
+        const y = near[160], x = 142; prison(g, x, y, 3, PAPER, NIGHT, "#c9d1e6", INK, "#5b78f0");
+        walker(g, 124, y, 0.1, { ...STEVE, hair: INK, legs: INK, legs2: "#12279a", shoe: PAPER }, { left: true });
+      } });
+    title("Keep the<br>peace", "Mutes, bans and jails that end when the time is up.", { lw: 720 });
+    add(el(`<div class="px" style="left:98px;top:640px;font-size:56px;line-height:66px;color:${SKY}">/mute Griefer 10m spam\n/jail Griefer cell 1h\n/tempban Griefer 7d</div>`));
+    tag("Griefer", 175, near[160] - 58, near[160] - 48);
+  },
+  "gallery-admin"() {
+    const { near } = scene("dusk", 8, { seed: 26, near: [0.215, 0.012, 0.8, 1], far: [0.33, 0.05, 1.2, 0.5], stars: 60, flat: [[4, 236]],
+      on: [["oak", 0.02], ["house", 0.6, 1], ["spruce", 0.55]],
+      more(g, look, { near }) {
+        const y = near[100], cloud = (x, y, w) => { g.box(x, y, w, 4, SKY); g.box(x + 4, y - 3, w - 12, 3, SKY); };
+        for (let j = y + 5; j < 135; j++) g.box(0, j, 240, 1, PAPER);
+        outlined(g, SPRITES.anvil, 104, y, 1, PAPER, INK);
+        cloud(112, 72, 34); cloud(194, 31, 36); cloud(150, 84, 22);
+        // Steve in the air, and lightning on somebody else.
+        for (const [dx, dy, w] of [[-16, 5, 10], [-24, 8, 14], [-13, 11, 9]]) g.box(140 + dx, 44 + dy, w, 1, PAPER);
+        flyer(g, 140, 44, { ...STEVE, legs: SKY, legs2: "#7690ff", shirt: "#dfe4ff", shirt3: "#b4c1ff" });
+        const x = bolt(g, 212, 32, y - 16, PAPER, INK); small(g, "alex", x - 3, y, INK, [PAPER, NIGHT, SKY]);
+        for (let i = 0; i < 10; i++) { outlined(g, SPRITES.heart, 12 + i * 10, 121, 1, INK, PAPER); outlined(g, SPRITES.meat, 128 + i * 10, 121, 1, INK, PAPER); }
+      } });
+    title("Tools for<br>the people<br>in charge", "", { size: 132, w: 1000 });
+    const y = near[100];
+    tag("/fly", 158, 41); tag("/repair", 112, y - 12, y - 8); tag("/lightning", 212, 27);
+    tag("/heal", 20, 132); tag("/feed", 220, 132);
+  },
+  "gallery-afk"() {
+    const { near } = scene("night", 8, { seed: 50, near: [0.14, 0.012, 0.8, 2.6], far: [0.25, 0.05, 1.2, 3], stars: 190, sun: [206, 28, 17, PAPER], flat: [[90, 236]],
+      on: [["spruce", 0.02, 3], ["spruce", 0.14, 2], ["oak", 0.4, 1], ["spruce", 0.93, 2]],
+      more(g, look, { near }) {
+        const y = near[170];
+        for (let i = -48; i <= 48; i++) for (let j = 0; j < 14; j++) if (1 - Math.hypot(i / 48, j / 14) > BAYER[(y + j) % 8][(i + 800) % 8]) g.put(186 + i, y + j, PAPER);
+        zoom(g, 2, 118, y, 60, 30, (s, b) => { sitter(s, 4, b, { ...STEVE, hair: INK, shirt: SKY, shirt3: "#b4c1ff", legs: "#5b78f0", shoe: PAPER }, 1); fire(s, 38, b, INK, SKY, PAPER); });
+        [[146, 52, 1], [154, 62, 1], [164, 76, 2]].forEach(([x, up, k]) => g.sprite(SPRITES.z, x, y - up + 8, k, PAPER));
+      } });
+    title("Gone for<br>a minute?", "Stand still for five minutes and you're away. Add a tag or a kick if you like.", { lw: 760 });
+    tag("/afk", 134, near[170] + 13, 0);
+  },
+  "gallery-mail"() {
+    const { near } = scene("day", 8, { seed: 61, near: [0.13, 0.012, 0.8, 5], far: [0.24, 0.05, 1.3, 0.8], flat: [[60, 236]],
+      on: [["oak", 0.02, 2], ["spruce", 0.13, 1], ["house", 0.775, 3, { as: "home", light: DEEP }], ["oak", 0.68, 1], ["spruce", 0.72, 1]],
+      more(g, look, { near }) {
+        const y = near[130]; g.sprite(SPRITES.mail, 88, y, 3, INK, PAPER, SKY);
+        walker(g, 68, y, 0.08, { ...STEVE, skin: "#dfe4ff" }, { reach: true });
+        const from = [127, y - 41], to = [208, y - 40]; dots(g, from, to, 52, SKY, null);
+        [0.16, 0.42, 0.7].forEach(t => { const [x, b] = along(from, to, 52, t); outlined(g, SPRITES.letter, x - 7, b + 5, 1, INK, PAPER); });
+      } });
+    title("Mail that waits", "Write to anyone who has joined before. They read it the next time they're on.", { w: 1740, lw: 900, gap: 26 });
+    tag("/mail send Alex", 104, near[130] + 13, 0);
+  },
+  "gallery-chat"() {
+    scene("day", 8, { seed: 17, near: [0.13, 0.03, 0.8, 4], far: [0.27, 0.05, 1.2, 0.4], sun: [62, 112, 24],
+      on: [["oak", 0.02, 2], ["house", 0.33, 1], ["spruce", 0.42, 1], ["oak", 0.95, 1]] });
+    title("Chat worth<br>reading", "A green tick when it worked. A red cross when it didn't, and what to try next.", { lw: 700 });
+    const c = chat(890, 190, 934, [
+      `<#ff5555><bold>[Admin]</bold> ${V}{Steve} ${M}» ${T}hey ${P}@Alex${T}!`, "",
+      `${P}<bold>Broadcast</bold> ${M}» <#ffaa00>Restart in 5 min`,
+      `${S}✔ ${T}Paid ${V}Alex $5.50${T}.`,
+      `${E}✖ No spawn is set. ${M}An admin can set one with /setspawn.`,
+      `${P}» ${V}{Steve}${T} paid you ${V}$5.50${T}.`,
+      `${M}Newbie is now AFK`]);
+    hover(c, 0, `Steve\n<i>/msg Steve</i>`, { at: 0.8, up: true });
+  },
+  "gallery-config"() {
+    scene("dusk", 8, { seed: 43, near: [0.12, 0.02, 0.9, 3], far: [0.23, 0.04, 1.3, 1], stars: 70, flat: [[20, 60]], on: [["house", 0.09, 3, { as: "home" }], ["oak", 0.005, 1], ["oak", 0.31, 2], ["spruce", 0.4, 1]], more(g, look, { top }) { smoke(g, top.home, 3, PAPER); } });
+    title("Set it up<br>your way", "Limits, waits, prices, kits and colours, in one file with a note on every setting.", { gap: 30, lw: 720, size: 142 });
+    const line = (s) => s.startsWith("#") ? `<em>${s}</em>` : s.replace(/(= )(.+)$|^(\s+".*)$/, (m, a, b, c) => c ? `<span>${c}</span>` : `${a}<span>${b}</span>`);
+    add(el(`<div class="code" style="left:960px;top:0;width:960px;height:1080px;overflow:hidden;padding:44px 48px;font-size:30px;line-height:1.51">${CONFIG.map(line).join("\n")}</div>`));
+  },
+  "gallery-languages"() {
+    const { near } = scene("day", 8, { seed: 33, near: [0.11, 0.01, 0.8, 1], far: [0.22, 0.04, 1.2, 5], flat: [[110, 236]], on: [["oak", 0.02, 2], ["house", 0.2, 1], ["spruce", 0.4, 1], ["oak", 0.95, 1]],
+      more(g, look, { near }) {
+        const y = near[170]; g.box(174, 12, 5, y - 12, INK); g.box(170, y - 2, 13, 2, INK); g.box(172, 10, 9, 2, INK);
+        [[142, 17, 1], [148, 34, 0], [138, 51, 1], [150, 68, 0], [130, 85, 1]].forEach(([x, top, right], i) => { const w = [66, 58, 62, 58, 80][i], c = [INK, NIGHT, INK, NIGHT, INK][i]; g.box(x, top, w, 13, c); for (let j = 0; j < 7; j++) { const px = right ? x + w + j : x - 1 - j; g.box(px, top + j, 1, 13 - 2 * j, c); } });
+        small(g, "alex", 152, y, PAPER, [SKY, INK, DEEP]); small(g, "steve", 198, y, PAPER, [SKY, DEEP, INK]);
+      } });
+    title("Speaks five<br>languages", "Players read Calcentials in the language their game is set to.", { lw: 700, size: 142 });
+    [["English", 175, 17], ["简体中文", 177, 34, "Noto Sans SC"], ["日本語", 169, 51, "Noto Sans JP"], ["Español", 179, 68], ["Português (BR)", 170, 85]].forEach(([s, cx, top, f]) => add(el(`<div class="px" style="left:${cx * 8 - 320}px;width:640px;text-align:center;top:${top * 8 + (f ? 19 : 14)}px;font-size:${f ? 62 : 80}px;color:#fff;${f ? `font-family:'${f}';font-weight:700` : ""}">${s}</div>`)));
+  },
+  "gallery-import"() {
+    const spots = [];
+    const { near } = scene("dusk", 8, { seed: 30, near: [0.12, 0.012, 0.7, 2], far: [0.22, 0.04, 1.2, 4], stars: 80, flat: [[4, 40], [180, 234]],
+      on: [["house", 0.055, 2, { as: "old", body: SKY, light: INK }], ["house", 0.755, 3, { as: "home" }], ["oak", 0.955, 1], ["spruce", 0.24, 1], ["oak", 0.44, 1], ["spruce", 0.66, 1]],
+      more(g, look, { near, top }) {
+        smoke(g, top.home, 3, PAPER);
+        const from = [36, near[20] - 24], to = [184, near[200] - 28]; dots(g, from, to, 50, SKY, null);
+        [[0.2, LOGO.slice(2, 15), 1], [0.5, SPRITES.flag, 2], [0.8, SPRITES.coin, 2]].forEach(([t, rows, k], i) => { const [x, y] = along(from, to, 50, t), h = rows.length * k; outlined(g, rows, x - rows[0].length * k / 2, y + (h >> 1), k, PAPER, INK); spots[i] = [x, y - (h >> 1) - 3]; });
+      } });
+    add(mark(58, "position:absolute;left:94px;top:70px;"));
+    add(el(`<h1 style="left:90px;top:160px;font-size:138px;width:1760px">Move in from EssentialsX</h1>`));
+    add(el(`<p class="lede" style="left:96px;top:312px;width:1700px;text-wrap:nowrap">One command brings your warps. Homes and balances follow when each player joins.</p>`));
+    const y = near[100];
+    ["homes", "warps", "balances"].forEach((s, i) => tag(s, ...spots[i])); tag("/calcentials import essentials", 120, y + 12, 0);
+  },
+  "gallery-fast"() {
+    document.body.className = "night";
+    // One square is a microsecond, and the field is one 50 ms tick: 50,000 of them.
+    const cols = 250, rows = 200, px = 4, left = 824, top = 190, cv = document.createElement("canvas"); cv.width = cols * px; cv.height = rows * px;
+    const x = cv.getContext("2d"), dot = (c, r, col) => { x.clearRect(c * px, r * px, px, px); x.fillStyle = col; x.fillRect(c * px, r * px, px - 1, px - 1); };
+    for (let i = 0; i < cols; i++) for (let j = 0; j < rows; j++) dot(i, j, "#2a3da6");
+    const c0 = 10, r0 = 10; for (let n = 0; n < 50; n++) dot(c0 + n % 10, r0 + Math.floor(n / 10), "#ffffff");
+    x.strokeStyle = "#ffffff"; x.lineWidth = 3; x.strokeRect((c0 - 2) * px, (r0 - 2) * px, 14 * px, 9 * px);
+    x.beginPath(); x.moveTo((c0 - 2) * px, (r0 + 7) * px); x.lineTo(100, 180); x.moveTo((c0 + 12) * px, (r0 + 7) * px); x.lineTo(900, 180); x.stroke();
+    cv.style.cssText = `left:${left}px;top:${top}px;width:${cols * px}px;height:${rows * px}px`; add(cv);
+    const tab = add(el(`<div class="who">One tick: 50,000 microseconds</div>`)); tab.style.left = left + "px"; tab.style.top = top - tab.offsetHeight + "px";
+    const zoom = add(el(`<div class="abs" style="left:${left + 100}px;top:${top + 180}px;width:800px;height:540px;background:${NIGHT};border:3px solid #fff;padding:38px 44px;display:grid;grid-template-columns:230px 1fr;row-gap:30px;align-content:space-between;align-items:center;font:50px/1 'Jersey 20'"></div>`));
+    [["/home", 12], ["Join", 30], ["/tpa", 39], ["/pay", 50]].forEach(([name, us]) => {
+      const sq = Array.from({ length: us }, () => `<i style="width:16px;height:16px;background:${name === "/pay" ? "#fff" : SKY}"></i>`).join("");
+      zoom.append(el(`<div style="white-space:pre">${name}  <span style="color:${SKY}">${us}</span></div>`), el(`<div style="display:grid;grid-template-columns:repeat(25,16px);gap:3px">${sq}</div>`));
+    });
+    title("A payment is<br>0.1% of a tick", "Every square is a microsecond. With 4,000 saved players, /pay needs 50 of them.", { size: 118, y: 196, lw: 640 });
+    add(el(`<p class="lede" style="left:96px;top:876px;width:620px;font-size:28px;color:#8a91a8;text-wrap:wrap">Time in the plugin's own code, on the project's test host. A live server adds its own.</p>`));
+  },
+  "banner-light"() { banner("day"); },
+  "banner-dark"() { banner("dusk"); },
+  "social"() {
+    scene("dusk", 8, { seed: 11, near: [0.13, 0.01, 0.9, 0.6], far: [0.31, 0.05, 1.1, 2.2], sun: [139, 41, 11], stars: 50, flat: [[2, 158]], on: [["house", 0.325, 2, { as: "home" }]],
+      more(g, look, { near }) { village(g, look, near, { warp: 4, kit: 29, sell: 88 }, { skin: PAPER }); g.sprite(SPRITES.spruce, 146, near[150], 1, PAPER); g.sprite(SPRITES.oak, 134, near[138], 1, PAPER, SKY); small(g, "steve", 81, near[84], INK, [PAPER, NIGHT, SKY]); } }, 1280, 640);
+    add(mark(212, "position:absolute;left:60px;top:62px;"));
+    add(el(`<p class="lede" style="left:70px;top:244px;width:900px;font-size:42px">Essential commands for Calcite servers.</p>`));
+  },
+  "logo"() { document.body.className = "day"; logoAt(32); },
+  "logo-dark"() { document.body.className = "dusk"; logoAt(32); },
+  "wordmark-light"() { document.body.className = "day clear"; add(mark(122, "position:absolute;left:10px;top:21px;")); },
+  "wordmark-dark"() { document.body.className = "dusk clear"; add(mark(122, "position:absolute;left:10px;top:21px;")); },
+  // The house on the grass, as large as it fits, with a light on.
+  "icon"() {
+    document.body.className = "dusk";
+    const g = new Grid(32, 32);
+    for (let y = 0; y < 32; y++) for (let x = 0; x < 32; x++) { if (y >= 28) g.put(x, y, SKY); }
+    g.sprite(LOGO.slice(2, 15), 0, 28, 2, PAPER, null);
+    g.box(8, 20, 4, 4, SKY);
+    add(g.draw(16));
+  },
+  "trailer"() { trailer(); },
+};
+
+// A sprite with a clear edge around it, for one in front of hills.
+function outlined(g, rows, x, ground, k, body, light) {
+  for (const [dx, dy] of [[-1, 0], [1, 0], [0, -1], [0, 1], [-1, -1], [1, 1], [1, -1], [-1, 1]]) g.sprite(rows, x + dx, ground + dy, k, light, light, light);
+  g.sprite(rows, x, ground, k, body, light);
+}
+// Smoke from a house's chimney.
+function smoke(g, [x, top], k, col, puffs = 3) {
+  [[12, 3, 2], [13, 7, 2], [14, 11, 1]].slice(0, puffs).forEach(([dx, up, n]) => g.box(x + dx * k - 2, top - up - (3 - k) * 2, n + 1, n, col));
+}
+function banner(theme) {
+  scene(theme, 8, { seed: 11, near: [0.12, 0.01, 0.9, 0.6], far: [0.3, 0.05, 1.1, 2.2], stars: theme === "day" ? 0 : 70, flat: [[2, 198]], on: [["house", 0.27, 2, { as: "home" }]],
+    more(g, look, { near }) {
+      const y = near[90], day = theme === "day", who = day ? ["#dfe4ff", NIGHT, INK] : [PAPER, NIGHT, SKY];
+      village(g, look, near, { warp: 5, kit: 31, sell: 97, jail: 152 }, { skin: day ? SKY : PAPER });
+      small(g, "steve", 87, y, look.bg, who); small(g, "alex", 143, y, look.bg, who);
+    } }, 1600, 640);
+  add(mark(264, "position:absolute;left:72px;top:46px;"));
+  add(el(`<p class="lede" style="left:84px;top:274px;width:900px;font-size:48px">Essential commands for Calcite servers.</p>`));
+}
+function logoAt(k) { const i = logoImg(css("--fg")); i.style.cssText = `position:absolute;left:0;top:16px;width:${16 * k}px;height:${15 * k}px;image-rendering:pixelated`; add(i); }
+
+
+// --- the trailer, 1920 x 1080, 30 frames a second --------------------------------------------------
+// Steve walks through everything Calcentials does. window.frame(t) draws second `t`, so every
+// render is the same.
+function trailer() {
+  document.body.className = "dusk";
+  const layer = add(el(`<div class="abs" style="inset:0"></div>`)), H = 135, V = 240, PACE = 62;
+  const clamp = (v) => Math.max(0, Math.min(1, v)), ease = (v) => { v = clamp(v); return v * v * (3 - 2 * v); };
+  const sheet = (w = V) => { const c = document.createElement("canvas"); c.width = w; c.height = H; return c; };
+
+  // A long landscape in two layers: the far hills move slower than the ground.
+  function road(theme, w, seed, on, more) {
+    const look = LOOKS[theme], near = new Grid(w, H), far = new Grid(Math.round(V + (w - V) * 0.4), H), sky = new Grid(V, H), r = rng(seed + 100);
+    for (let i = 0; i < { day: 0, dusk: 90, night: 170 }[theme]; i++) sky.put(Math.floor(r() * V), Math.floor(r() * 80), look.glow);
+    world(far, look, { seed, far: [0.27, 0.045, far.w / 210, 2.2] });
+    const at = world(near, look, { seed, near: [0.125, 0.006, w / 260, 1], flat: [[0, w]], on: on.map(([n, x, ...o]) => [n, x / w, ...o]) });
+    const y = at.near[40]; more(near, look, y, at.top);
+    return { theme, look, w, y, near: near.draw(1), far: far.draw(1), sky: sky.draw(1) };
+  }
+  const night = { ...STEVE, hair: INK, legs: "#4159cf", legs2: "#2947dc", shoe: PAPER };
+  const roads = {
+    dusk: road("dusk", 580, 11, [["spruce", 4, 2], ["oak", 34], ["house", 54, 1], ["spruce", 90], ["oak", 128, 2], ["spruce", 160], ["house", 190, 1], ["oak", 226], ["house", 262, 4, { as: "home" }], ["oak", 336, 2], ["spruce", 380, 1], ["oak", 402], ["spruce", 500, 2], ["oak", 536, 2]],
+      (g, look, y, top) => { smoke(g, top.home, 4, PAPER); portal(g, 440, y, 34, 44, PAPER, INK, SKY, 4); }),
+    day: road("day", 680, 5, [["oak", 4, 1], ["spruce", 86, 2], ["oak", 118, 1], ["oak", 276, 2], ["spruce", 306, 1], ["spruce", 408, 2], ["oak", 436, 1], ["house", 520, 2], ["oak", 560, 2], ["spruce", 590], ["oak", 620], ["spruce", 640, 2]],
+      (g, look, y) => { portal(g, 28, y, 34, 44, INK, PAPER, SKY, 4); market(g, 150, y, INK, PAPER, SKY); g.sprite(SPRITES.mail, 456, y, 3, INK, PAPER, SKY); }),
+    night: road("night", 640, 30, [["spruce", 4, 2], ["oak", 60, 2], ["lamp", 96, 3, { light: SKY }], ["spruce", 232, 2], ["oak", 262], ["spruce", 352, 2], ["oak", 384, 1], ["house", 430, 2], ["spruce", 490, 2], ["oak", 520], ["house", 560, 1], ["spruce", 600, 2]],
+      (g, look, y) => prison(g, 124, y, 4, PAPER, NIGHT, "#c9d1e6", INK, "#5b78f0")),
+  };
+
+  // Where the camera is, and a grid that draws straight onto the frame from there.
+  let cam = 0, texts = [];
+  const live = (ctx) => Object.assign(Object.create(Grid.prototype), { w: 1e5, h: H, put(x, y, c) { if (c) { ctx.fillStyle = c; ctx.fillRect(x - cam, y, 1, 1); } }, box(x, y, w, h, c) { if (c) { ctx.fillStyle = c; ctx.fillRect(x - cam, y, w, h); } } });
+  const start = (road, px) => { const c = sheet(), x = c.getContext("2d"); cam = Math.max(0, Math.min(road.w - V, Math.round(px) - 92)); x.fillStyle = road.look.bg; x.fillRect(0, 0, V, H); x.drawImage(road.sky, 0, 0); return [c, x]; };
+  const ground = (x, road) => { x.drawImage(road.far, -Math.round(cam * 0.4), 0); x.drawImage(road.near, -cam, 0); };
+  const say = (x, head, line) => texts.push(`<h1 style="left:${(x - cam) * 8}px;top:120px;width:1700px;font-size:150px;white-space:nowrap">${head}</h1>` + (line ? `<div class="px" style="left:${(x - cam) * 8 + 6}px;top:290px;font-size:70px;color:var(--soft)">${line}</div>` : ""));
+  const steve = (g, px, y, moving = true, c = STEVE, o) => zoom(g, 1, Math.round(px) - 16, y, 40, 35, (s, b) => walker(s, 12, b, moving ? px / 26 : null, c, o));
+  const disc = (g, x, y, r, col, look) => { for (let j = -r; j <= r; j++) for (let i = -r; i <= r; i++) if (Math.hypot(i + 0.5, j + 0.5) <= r && 1.15 - 0.95 * ((j + r) / (2 * r)) > BAYER[(y + j + 800) % 8][(x + i + 800) % 8]) g.put(cam + x + i, y + j, col); };
+  const name = (letters, line, x = 0) => {
+    const m = mark(318, `position:absolute;left:${88 - x * 8}px;top:92px;`); m.lastChild.textContent = "calcentials".slice(0, letters);
+    texts.push(m.outerHTML + `<p class="lede" style="left:${104 - x * 8}px;top:368px;width:1700px;font-size:62px;white-space:pre;text-wrap:nowrap">${line}</p>`);
+  };
+  const TAG = "Essential commands for Calcite servers.";
+
+  const scenes = [
+    // Home, and into a portal.
+    [8.5, "dusk", (t) => {
+      const R = roads.dusk, px = Math.min(456, -14 + Math.max(0, t - 0.3) * PACE), [c, x] = start(R, px), g = live(x), inside = clamp((t - 7.85) / 0.35);
+      disc(g, 196 - Math.round(cam * 0.12), Math.round(130 - 66 * ease(t / 1.5)), 16, SKY); ground(x, R);
+      if (cam < 230) name(Math.floor(clamp((t - 0.2) / 0.7) * 11), TAG.slice(0, Math.floor(Math.max(0, t - 0.9) * 48)), cam);
+      say(252, "Set a home", "/sethome  /home  /homes"); say(410, "Warp away", "/warp  /spawn  /back  /tpr");
+      steve(g, px, R.y, px < 456); if (inside) beam(g, 444, R.y, 26, Math.round(inside * 70), PAPER);
+      return c;
+    }],
+    // The market, the starter kit and the mail.
+    [8.6, "day", (t) => {
+      const R = roads.day, px = 45 + Math.max(0, t - 0.4) * PACE, [c, x] = start(R, px), g = live(x); ground(x, R);
+      say(140, "Buy and sell", "/sell  /pay  /baltop"); say(312, "Hand out kits", "/kit  /createkit"); say(474, "Send mail", "/mail");
+      ["$100", "$20", "$10", "$5", "$0.50"].forEach((p, i) => texts.push(`<div class="px" style="left:${(159 + i * 18 - cam) * 8 - 20}px;width:152px;text-align:center;top:${(R.y - 14) * 8}px;font-size:62px;color:#fff">${p}</div>`));
+      const reach = (at) => 0.4 + (at - 45) / PACE, up = ease((t - reach(318)) / 0.6);
+      if (up) {
+        beam(g, 338, R.y - 25, 40, Math.round(up * 38), SKY); g.box(340, R.y - 30, 36, 4, PAPER);
+        [["sword", 340, 43], ["pickaxe", 353, 50], ["bread", 364, 40]].forEach(([n, a, b]) => outlined(g, SPRITES[n], a, R.y - Math.round(14 + (b - 14) * up), 1, INK, PAPER));
+        g.sprite(SPRITES.openchest, 338, R.y, 2, INK, SKY);
+      } else g.sprite(SPRITES.chest, 338, R.y, 2, INK, PAPER);
+      steve(g, px, R.y, t > 0.4, { ...STEVE, skin: "#dfe4ff" });
+      for (let i = 0; i < 6; i++) { const v = (t - reach(172) - i * 0.13) / 0.75; if (v > 0 && v < 1) outlined(g, SPRITES.coin, Math.round(166 + i * 16 + (px - 166 - i * 16) * v), R.y - Math.round(20 + 90 * v * (1 - v) + 8 * v), 1, INK, PAPER); }
+      const v = (t - reach(462)) / 1.5; if (v > 0 && v < 1) { const [a, b] = along([486, R.y - 32], [650, 62], 22, v); outlined(g, SPRITES.letter, a, b, 1, INK, PAPER); }
+      if (t < 0.5) beam(g, 32, R.y, 26, Math.round((1 - t / 0.5) * 70), INK);
+      return c;
+    }],
+    // The jail, a rest by the fire, and up.
+    [9.4, "night", (t) => {
+      const R = roads.night, sit = 0.2 + (290 - 40) / PACE, rise = sit + 1.7, away = rise + 0.9;
+      const px = t < sit ? 40 + Math.max(0, t - 0.2) * PACE : t < rise ? 290 : t < away ? 290 + (t - rise) * PACE : 290 + 0.9 * PACE + (t - away) * 88, [c, x] = start(R, px), g = live(x);
+      disc(g, 222 - Math.round(cam * 0.2), 60, 13, INK); ground(x, R);
+      say(112, "Keep the peace", "/jail  /mute  /tempban"); say(256, "Take a break", "/afk"); say(400, "Run the server", "/fly  /god  /heal  /repair  /broadcast");
+      fire(g, 326, R.y, INK, SKY, PAPER, Math.floor(t * 10) / 10);
+      if (t >= sit && t < rise) { zoom(g, 1, 280, R.y, 24, 27, (s, b) => sitter(s, 3, b, { ...night, shirt: SKY, shirt3: "#b4c1ff", legs: "#5b78f0" }, Math.floor((t - sit) * 2.4) % 2)); for (let i = 0; i < 3; i++) { const v = ((t - sit) * 0.8 + i / 3) % 1; if ((t - sit) * 0.8 + i / 3 >= 1 || i === 0) g.sprite(SPRITES.z, Math.round(294 + v * 16), R.y - 26 - Math.round(v * 30), v > 0.6 ? 2 : 1, PAPER); } }
+      else if (t < away) steve(g, px, R.y, true, night);
+      else { const lift = Math.round(34 * ease((t - away) / 0.8)); for (const [dx, dy, w] of [[-16, 5, 10], [-24, 8, 14], [-13, 11, 9]]) g.box(Math.round(px) - 10 + dx, R.y - 30 - lift + dy, w, 1, PAPER); flyer(g, Math.round(px) - 10, R.y - 30 - lift, { ...night, legs: SKY, legs2: "#7690ff", shirt: "#dfe4ff", shirt3: "#b4c1ff" }); }
+      return c;
+    }],
+    // The whole village, and the name again.
+    [4.8, "dusk", (t) => {
+      const c = sheet(), x = c.getContext("2d"), g = live(x); cam = 0; x.drawImage(home, 0, 0);
+      const px = Math.round(-40 + t * 84); for (const [dx, dy, w] of [[-16, 5, 10], [-24, 8, 14], [-13, 11, 9]]) g.box(px + dx, 59 + dy, w, 1, PAPER);
+      flyer(g, px, 59, { ...STEVE, legs: SKY, legs2: "#7690ff", shirt: "#dfe4ff", shirt3: "#b4c1ff" });
+      name(11, "Free and open source. One file in plugins/."); return c;
+    }],
+  ];
+  // The village from the first picture, for the end.
+  const home = (() => {
+    const g = new Grid(V, H), look = LOOKS.dusk, at = world(g, look, { seed: 11, near: [0.125, 0.01, 0.9, 0.6], far: [0.29, 0.05, 1.1, 2.2], flat: [[4, 236]], on: [["house", 0.2375, 3, { as: "home" }]] }), y = at.near[100], r = rng(111);
+    smoke(g, at.top.home, 3, PAPER, 2); village(g, look, at.near, { warp: 5, kit: 39, mail: 113, sell: 145, jail: 193 }, { skin: PAPER }); small(g, "alex", 29, y, INK, [PAPER, NIGHT, SKY]); small(g, "steve", 104, y, INK, [PAPER, NIGHT, SKY]);
+    for (let i = 0; i < 90; i++) { const x = Math.floor(r() * V), b = Math.floor(r() * 90); if (!g.at[b * V + x]) g.put(x, b, SKY); }
+    for (let i = 0; i < g.at.length; i++) g.at[i] ??= INK;
+    return g.draw(1);
+  })();
+
+  const FADE = 0.45;
+  window.LENGTH = scenes.reduce((n, [long]) => n + long, 0);
+  window.frame = (t) => {
+    let i = 0; while (i < scenes.length - 1 && t >= scenes[i][0]) t -= scenes[i++][0];
+    const run = (n, s) => { texts = []; const c = scenes[n][2](s); return [c, texts, scenes[n][1]]; };
+    let [c, words, theme] = run(i, t); const left = scenes[i][0] - t;
+    if (left < FADE && i < scenes.length - 1) {
+      // The next place comes through in the same dither the landscapes are drawn with.
+      const [d, more, next] = run(i + 1, 0), v = 1 - left / FADE, a = c.getContext("2d"), p = a.getImageData(0, 0, V, H), q = d.getContext("2d").getImageData(0, 0, V, H);
+      for (let k = 0; k < V * H; k++) if (v > BAYER[Math.floor(k / V) % 8][(k % V) % 8]) for (let b = 0; b < 4; b++) p.data[k * 4 + b] = q.data[k * 4 + b];
+      a.putImageData(p, 0, 0); if (v > 0.5) { words = more; theme = next; }
+    }
+    document.body.className = theme; c.style.cssText = "left:0;top:0;width:1920px;height:1080px";
+    layer.innerHTML = words.join(""); layer.prepend(c);
+    return Promise.all([...document.images].map(i => i.decode().catch(() => {}))).then(() => true);
+  };
+  window.frame(2.4);
+}
+
+const which = location.hash.slice(1) || "gallery-hero";
+Promise.all(["800 100px 'Bricolage Grotesque'", "500 40px 'Bricolage Grotesque'", "500 16px 'DM Mono'", "700 50px 'Noto Sans SC'", "700 50px 'Noto Sans JP'", "50px 'Jersey 20'", "50px DotGothic16"].map(f => document.fonts.load(f, "Aa简体中文欢迎加入服务器！日本語さん、サーバーへようこそ"))).then(async () => {
+  if (which === "svg") { document.body.innerHTML = `<pre id="svg"></pre>`; document.getElementById("svg").textContent = svg(LOGO, { "#": INK }); }
+  else IMAGES[which]();
+  finish();
+  await Promise.all([...document.images].map(i => i.decode().catch(() => {})));
   document.title = "ready";
 });
 </script>
