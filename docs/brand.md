@@ -50,7 +50,7 @@ The logo is a house on a 16 × 16 pixel grid: a solid roof with a chimney, a row
 | `assets/wordmark-light.png`, `assets/wordmark-dark.png` | 680 × 132 | The logo and name, on a transparent background |
 | `assets/directory/icon.png` | 1024 × 1024 | The icon in the Calcite plugin directory |
 | `assets/directory/gallery-*.png` | 1920 × 1080 | The gallery in the directory. Each shows one part of the plugin. |
-| `assets/directory/trailer.mp4` | 1920 × 1080, 31 seconds | The trailer in the directory, without sound |
+| `assets/directory/trailer.webm` | 1920 × 1080, 31 seconds | The trailer in the directory, without sound |
 
 What the images say is what the plugin does: commands, prices, replies and settings are copied from the plugin and its default config. If one of those changes, change the image too. The numbers in `gallery-fast.png` come from `BENCH=scale sh test/run.sh`.
 
