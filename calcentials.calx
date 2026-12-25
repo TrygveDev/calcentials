@@ -307,6 +307,7 @@ pub struct Calcentials {
 
     // Services for other plugins.
     s_economy: EconomyService
+    s_moderation: ModerationService
 }
 
 // --- config --------------------------------------------------------------------------------------
@@ -7525,7 +7526,7 @@ impl Part for EconomyService {
     }
 }
 
-/// An economy answer that failed, with why: a code from the guide.
+/// A service's answer that failed, with why: a code from its guide.
 fn eco_error(code: str) -> Tag {
     var m = LinkedMap<String, Tag>()
     m.insert(String("ok"), Tag.Byte(0))
@@ -8266,6 +8267,83 @@ fn entry_by_uuid(ctx: GlobalCtx, uuid: String) -> (String, PlayerEntry)? ! AbiEr
         return none
     }
     return some((k, e))
+}
+
+// --- the moderation service ----------------------------------------------------------------------
+// Other plugins ask whether a player is jailed through the service `calcentials.moderation`, so a
+// trade or a shop can refuse them. [Moderation service](docs/moderation-service.md) is the guide for
+// plugin authors. It only reads, so it works from any scope.
+
+/// The moderation service's name, version and key in the load result.
+const MODERATION_SERVICE: str = "calcentials.moderation"
+const MODERATION_VERSION: str = "1.0.0"
+const MODERATION_KEY: str = "calcite:service:calcentials.moderation"
+
+/// The moderation service, written out for the same reason as `EconomyService`.
+pub struct ModerationService {}
+
+impl Part for ModerationService {
+    fn part_target(ctx: GlobalCtx, targets: mut LinkedMap<String, u64>) ! AbiError {
+        match ctx.service_export(String(MODERATION_SERVICE), String(MODERATION_VERSION)) {
+            ok(service) => targets.insert(String(MODERATION_KEY), service.raw),
+            err(e) => {
+                // `EconomyService` has logged that services can't be shared, and why.
+                if e.code != STATUS_UNSUPPORTED and e.code != STATUS_MISSING_CAPABILITY {
+                    fail e
+                }
+            },
+        }
+    }
+
+    fn part_call(token: u64, kind: u32, target: u64, data: List<u8>) -> i32? {
+        if kind != CALL_KIND_SERVICE or not matches_target(token, String(MODERATION_KEY), target) {
+            return none
+        }
+        let call = service_input(data) else return some(STATUS_BAD_LAYOUT)
+        if call.function != 0 {
+            return some(STATUS_NOT_FOUND)
+        }
+        let global = ((token >> 56) & 15) == u64(SCOPE_GLOBAL)
+        let tag = if global {
+            match moderation_answer(GlobalCtx { token: token }, call.args) {
+                ok(t) => t,
+                err(fault) => return some(fault.code),
+            }
+        } else {
+            match moderation_answer(RegionCtx { token: token }, call.args) {
+                ok(t) => t,
+                err(fault) => return some(fault.code),
+            }
+        }
+        return match output(GlobalCtx { token: token }, to_bytes(tag)) {
+            ok => some(0),
+            err(fault) => some(fault.code),
+        }
+    }
+}
+
+/// Answers one call: `op` and `player` in, `ok` with `jailed` and `until`, or `error`, out.
+fn moderation_answer<C: TickCtx>(ctx: C, request: List<u8>) -> Tag ! AbiError {
+    let m = match compound(try from_bytes(request)) {
+        ok(c) => c,
+        err(_) => return eco_error("bad_input"),
+    }
+    let op = match str_field(m, ["op"]) {
+        ok(v) => key(v ?? String()),
+        err(_) => String(),
+    }
+    if op != "jailed" {
+        return eco_error("unknown_op")
+    }
+    let uuid = eco_account(m, "player") else return eco_error("bad_player")
+    let entry = (try standing_of(ctx, uuid)).jail
+    var out = LinkedMap<String, Tag>()
+    out.insert(String("ok"), Tag.Byte(1))
+    out.insert(String("jailed"), Tag.Byte(if entry == none { 0 } else { 1 }))
+    if let j = entry {
+        out.insert(String("until"), Tag.Long(j.until))
+    }
+    return Tag.Compound(out)
 }
 
 // --- every 20 seconds: auto-AFK, temporary bans, mutes and jails ---------------------------------

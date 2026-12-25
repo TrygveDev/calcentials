@@ -82,6 +82,7 @@ You can also build Calcentials from source. See [Building](#building).
 - [Configuration](docs/configuration.md): every option in `config.toml`
 - [Coming from EssentialsX](docs/migrating-from-essentialsx.md): what maps over and what is different
 - [Economy service](docs/economy-service.md): how other plugins read and change balances
+- [Moderation service](docs/moderation-service.md): how other plugins ask whether a player is jailed
 - [Architecture](docs/architecture.md): how the plugin is built and why
 - [Status](docs/status.md): what works on Calcite today
 - [Brand](docs/brand.md): the logo, colours and fonts

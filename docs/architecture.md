@@ -42,7 +42,7 @@ The file is in sections, in this order:
    - `@session(per: Owner.Global) EssImport` is the EssentialsX import's queue of files to read. It's cleared when the queue is empty. `ServerData.ess_import` says when the import last ran, and `EssData.ess_import` which run a player's file was read for, so each player's file is read once when they're next online.
 4. **Permissions.** One `@permission` struct for each node.
 5. **How messages look, and helpers.** The colours, clickable text and the functions every reply goes through, then small functions that the commands share. The section "how messages look" is right after the languages.
-6. **Features.** Each feature is in its own section with its commands, messages and events. The economy's section also has `EconomyService`, the part that answers other plugins (see below).
+6. **Features.** Each feature is in its own section with its commands, messages and events. The economy's section also has `EconomyService`, the part that answers other plugins, and jails have `ModerationService` (see below).
 7. **The player directory and the timer.** The `SeenJoin` and `SeenQuit` messages, `check_directory`, which finds those that were lost, and `heartbeat`, which runs every 20 seconds.
 8. **Events.** Join, quit, respawn, commands, teleport and chat.
 
@@ -86,6 +86,8 @@ Use the same approach for a new message that carries money, items or anything el
 **The teleport handler runs late.** It used to observe. Observers can't cancel, and it cancels a jailed player's teleports away from their jail.
 
 **Other plugins reach the economy through a service.** `EconomyService` exports `calcentials.economy` when the plugin loads. [Economy service](economy-service.md) is the guide for plugin authors. Reads work in either scope. Changes follow the rule above: they only work when the caller is in its global phase, so balances are still written one thing at a time. The part is written by hand instead of with `@export_service`, so that a Calcite that can't export services yet, or a server that didn't grant `messaging`, still loads the rest of Calcentials and logs why the economy isn't shared.
+
+**Other plugins ask about jails through a service too.** `ModerationService` exports `calcentials.moderation`, written the same way as `EconomyService`. [Moderation service](moderation-service.md) is the guide. It only reads the player's `Standing`, so it works in either scope.
 
 **Data from older versions moves once.** `Upgrade` runs as Calcentials loads. It reads the records 0.3 and older kept for everyone, stores them as a record for each player and removes them. Calcite drops everything a failed load wrote, so the old records are only gone once the new ones are stored. An old record that can't be read is logged and left where it is.
 

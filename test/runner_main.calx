@@ -85,6 +85,16 @@ fn run_as(label: str, token: u64, name: str, sender: str, player: u64, args: Lis
 /// with fields in, and prints its answer's fields. Calcite sends the function in 4 bytes, the
 /// caller's ID after its length in 1 byte, then the arguments.
 fn economy(label: str, token: u64, fields: List<(str, Tag)>, function: u8 = 0) {
+    ask_service(label, 100, token, fields, function)
+}
+
+/// The same for the moderation service, the host's target 101.
+fn moderation(label: str, token: u64, fields: List<(str, Tag)>, function: u8 = 0) {
+    ask_service(label, 101, token, fields, function)
+}
+
+/// Calls a service of Calcentials and prints the answer.
+fn ask_service(label: str, target: u64, token: u64, fields: List<(str, Tag)>, function: u8) {
     var m = LinkedMap<String, Tag>()
     for (k, v) in fields {
         m.insert(String(k), v.copy())
@@ -93,7 +103,7 @@ fn economy(label: str, token: u64, fields: List<(str, Tag)>, function: u8 = 0) {
     bytes.extend("shop".to_bytes())
     bytes.extend(to_bytes(Tag.Compound(m)))
     unsafe { test_host_input(bytes.as_ptr(), bytes.len()) }
-    let status = calcite_v1_on_call(token, CALL_KIND_SERVICE, 100, u32.wrap(u64(bytes.len())))
+    let status = calcite_v1_on_call(token, CALL_KIND_SERVICE, target, u32.wrap(u64(bytes.len())))
     println("== {label} -> {status}")
     print(notes())
     if status != 0 {
@@ -992,6 +1002,14 @@ fn main() {
         ok => none,
         err(e) => some(e),
     })
+    // The moderation service other plugins ask. It only reads, so it works anywhere.
+    let jailed_id = arg("00000000-0000-0001-0000-000000000001")
+    moderation("moderation jailed Steve (region)", REGION, [("op", arg("jailed")), ("player", jailed_id.copy())])
+    moderation("moderation jailed Steve (global)", GLOBAL, [("op", arg("jailed")), ("player", jailed_id.copy())])
+    moderation("moderation jailed Alex (region)", REGION, [("op", arg("jailed")), ("player", arg("00000000-0000-0002-0000-000000000002"))])
+    moderation("moderation bad player", REGION, [("op", arg("jailed")), ("player", arg("Steve"))])
+    moderation("moderation unknown op", REGION, [("op", arg("release")), ("player", jailed_id.copy())])
+    moderation("moderation function 1", REGION, [("op", arg("jailed")), ("player", jailed_id.copy())], function: 1)
     preprocess("/spawn while jailed", "spawn")
     preprocess("/minecraft:msg Alex while jailed", "minecraft:msg Alex psst")
     teleport_to("player_teleport out of jail", 100.0, 64.0, 100.0)
@@ -1004,6 +1022,7 @@ fn main() {
         err(e) => some(e),
     })
     run("/unjail Steve again (console)", GLOBAL, "unjail", "console", [("target", arg("Steve"))])
+    moderation("moderation jailed Steve after /unjail", REGION, [("op", arg("jailed")), ("player", jailed_id.copy())])
     preprocess("/spawn after jail", "spawn")
     // Respawning: where Steve died, on top of the wall /top took him to, becomes his /back, and with
     // respawn_at_spawn he respawns at the spawn.
