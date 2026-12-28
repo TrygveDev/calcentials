@@ -19,6 +19,7 @@ Calcentials 0.5.0 needs Calcite 1.0 or later. Restart the server to update: it a
 - `home_limits` gives more homes to players with `calcentials.sethome.multiple.<name>`, such as a rank.
 - A teleport delay counts down over the hotbar. It stops within a second when the player walks off, instead of at the end.
 - Tab completion for homes, warps, kits, jails, items and players, in the commands that take them.
+- Other plugins can ask whether a player is jailed, through the service `calcentials.moderation`. A trade or shop plugin can then refuse jailed players. [Moderation service](docs/moderation-service.md) is the guide for plugin authors ([#23](https://github.com/TrygveDev/calcentials/pull/23), thanks to [GHE-Dev](https://github.com/GHE-Dev)).
 - A build for Windows on Arm64.
 - New permissions. For everyone: `calcentials.hat` and `calcentials.trash`. For operators of level 2: `calcentials.more`, `calcentials.itemname`, `calcentials.itemlore`, `calcentials.invsee`, `calcentials.ptime` and `calcentials.pweather`.
 
