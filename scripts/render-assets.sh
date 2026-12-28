@@ -52,7 +52,7 @@ render logo-dark 512 512 1 logo-dark.png
 # The Calcite plugin directory's icon and gallery, in the order the listing shows them.
 mkdir -p assets/directory
 render icon 512 512 2 directory/icon.png
-for g in hero commands homes travel money kits staff admin afk mail import config languages fast chat; do
+for g in hero menus commands travel money kits staff import chat homes admin afk mail config languages fast; do
     render "gallery-$g" 1920 1080 1 "directory/gallery-$g.png"
 done
 wait

@@ -9,9 +9,11 @@ Messages use Calcite's markup: colours such as `<green>`, `<gold>` and `<#8ea2ff
 | `language` | `"en"` | [Language](#language) for the console, RCON and players whose client language is unknown or unsupported. |
 | `color_primary`, `color_text`, `color_value`, `color_success`, `color_error`, `color_muted` | blue, light grey, white, green, red, grey | [The colours](#colours) of every message. |
 | `sounds` | `true` | Whether a teleport request, new mail, a payment and a mention play a sound. |
+| `menus` | `true` | Whether `/homes`, `/warps`, `/kits` and `/showkit` open as [menus](commands.md#menus). With `false`, they answer in chat. |
 | `max_homes` | `3` | How many homes a player can set. `calcentials.sethome.unlimited` removes the limit. |
+| `home_limits` | `[]` | [More homes for some players](#more-homes-for-some-players), such as a rank, one `name=count` per line. |
 | `warp_permissions` | `false` | Whether each warp also needs its own node, `calcentials.warps.<name>`, to use it and see it in `/warps`. |
-| `teleport_delay_seconds` | `0` | How long a player stands still before `/home`, `/warp`, `/spawn`, `/back`, `/tpself`, `/tpr`, `/jump` or an accepted request teleports them. If they move, it's cancelled. `0` teleports at once. |
+| `teleport_delay_seconds` | `0` | How long a player stands still before `/home`, `/warp`, `/spawn`, `/back`, `/tpself`, `/tpr`, `/jump` or an accepted request teleports them. The seconds show over the hotbar. If they move, it's cancelled. `0` teleports at once. |
 | `teleport_cooldown_seconds` | `0` | How long a player waits between teleports. `0` means no wait. |
 | `tpa_timeout_seconds` | `120` | How long a teleport request stays open. |
 | `tpr_radius` | `5000` | How far from the middle of the world `/tpr` can send a player, in blocks, in worlds where `/settpr` hasn't set a range. |
@@ -30,7 +32,7 @@ Messages use Calcite's markup: colours such as `<green>`, `<gold>` and `<#8ea2ff
 | `announcement_minutes` | `15` | Minutes between announcements. `0` sends none. |
 | `afk_after_minutes` | `5` | How long a player stands still before they're marked AFK. `0` turns auto-AFK off. |
 | `afk_kick_minutes` | `0` | How long a player stands still before they're kicked. `0` never kicks. It needs auto-AFK on. `calcentials.afk.kickexempt` is never kicked. |
-| `cancel_afk_on_move` | `false` | Brings an AFK player back as soon as they walk into another block, as EssentialsX's `cancel-afk-on-move` does, and cancels a teleport delay as soon as the player moves. Without it, both wait for a check: AFK every 20 seconds, a teleport delay when it ends. It's off by default because while it's on, Calcite does extra work for every block every player walks across. Restart Calcentials after changing it. |
+| `cancel_afk_on_move` | `false` | Brings an AFK player back as soon as they walk into another block, as EssentialsX's `cancel-afk-on-move` does, and cancels a teleport delay as soon as the player moves. Without it, both wait for a check: AFK every 20 seconds, a teleport delay every second. It's off by default because while it's on, Calcite does extra work for every block every player walks across. Restart Calcentials after changing it. |
 | `afk_prefix` | `""` | Shown before an AFK player's name in the tab list, in chat and above their head, such as `"<gray>[AFK] "`, as EssentialsX's `afk-list-name` does. `""` shows nothing. It's Calcentials's own prefix layer, so it goes in front of another plugin's prefix, such as a rank, and comes off when the player is back. On a Calcite from before prefix layers, it takes the place of the player's prefix instead. It needs the `virtual` capability. |
 | `kits` | a starter kit | The kits, one item on each line: `kit item count`. Kits made in game with `/createkit` are saved apart from the config. |
 | `kit_cooldown_seconds` | `86400` | How long a player waits before taking the same kit again. `0` means no wait. A kit made with `/createkit` can have its own cooldown. |
@@ -97,6 +99,20 @@ announcements = [
 | `<click:copy_to_clipboard:text>` | Copies the text |
 
 Put a value that has a `>` in single quotes. It works in `motd`, `rules`, `announcements`, `join_message`, `quit_message`, `first_join_message`, `broadcast_format` and `chat_format`. It doesn't work in what players type, or in `/broadcast` and `/broadcastworld` messages.
+
+## More homes for some players
+
+Each line of `home_limits` gives a number of homes to the players with one permission, as EssentialsX's `sethome-multiple` does:
+
+```toml
+max_homes = 3
+home_limits = [
+    "vip=10",
+    "builder=25",
+]
+```
+
+A player with `calcentials.sethome.multiple.vip` can set 10 homes, and one with `calcentials.sethome.multiple.builder` 25. If a player has more than one, the highest counts, and nobody gets fewer than `max_homes`. Give the nodes to your ranks in your permission plugin. They aren't registered, so without a permission plugin only operators of level 4 have them.
 
 ## Kits
 

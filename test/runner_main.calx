@@ -4,7 +4,7 @@
 
 import calcite.{
     CALL_KIND_ASYNC, CALL_KIND_COMMAND, CALL_KIND_MESSAGE, CALL_KIND_TASK, EVENT_COMMAND_PREPROCESS, EVENT_PLAYER_CHAT,
-    EVENT_PLAYER_JOIN, EVENT_PLAYER_QUIT, EVENT_PLAYER_RESPAWN, EVENT_PLAYER_TELEPORT,
+    EVENT_PLAYER_JOIN, EVENT_PLAYER_QUIT, EVENT_PLAYER_RESPAWN, EVENT_PLAYER_TELEPORT, EVENT_VIRTUAL_MENU,
 }
 
 extern "C" fn test_host_bind()
@@ -28,6 +28,8 @@ extern "C" fn test_host_no_layer(off: i32)
 extern "C" fn test_host_no_exclude(off: i32)
 extern "C" fn test_host_cancelled(on: i32)
 extern "C" fn test_host_select(slot: i32)
+extern "C" fn test_host_no_screens(off: i32)
+extern "C" fn test_host_view() -> i64
 extern "C" fn test_host_terrain(mode: i32, full: i32)
 extern "C" fn test_host_bans(on: i32)
 extern "C" fn test_host_forget_sessions(key: u64)
@@ -659,6 +661,261 @@ fn looks_from_config() {
     run("/baltop 99 (console)", GLOBAL, "baltop", "console", [("page", Tag.Int(99))])
 }
 
+/// Sends what the server says about the menu `player` has open: 1 for a click on `slot`, 2 for closed.
+fn menu_event(label: str, player: u64, phase: i32, slot: i32, button: i32 = 0, view: i64 = 0, action: i32 = 0) {
+    let shown = if view == 0 { unsafe { test_host_view() } } else { view }
+    var m = LinkedMap<String, Tag>()
+    m.insert(String("player"), Tag.Long(i64.wrap(player)))
+    m.insert(String("view"), Tag.Long(shown))
+    m.insert(String("key"), Tag.Long(1))
+    m.insert(String("phase"), Tag.Int(phase))
+    m.insert(String("slot"), Tag.Int(slot))
+    m.insert(String("button"), Tag.Int(button))
+    m.insert(String("action"), Tag.Int(action))
+    let bytes = to_bytes(Tag.Compound(m))
+    unsafe { test_host_input(bytes.as_ptr(), bytes.len()) }
+    let status = calcite_v1_on_call(REGION, CALL_KIND_EVENT, u64(EVENT_VIRTUAL_MENU), u32.wrap(u64(bytes.len())))
+    println("== {label} -> {status}")
+    print(notes())
+}
+
+/// Asks what completes `partial` in the argument `word` of a command, as a player's client does.
+fn completes(label: str, token: u64, name: str, player: u64, word: str, partial: str) {
+    let asked = compound_tag([("arg", arg(word)), ("partial", arg(partial))])
+    var m = LinkedMap<String, Tag>()
+    m.insert(String("command"), Tag.String(String(name)))
+    m.insert(String("sender"), Tag.String(String("player")))
+    m.insert(String("player"), Tag.Long(i64.wrap(player)))
+    m.insert(String("args"), compound_tag([]))
+    m.insert(String("suggest"), asked)
+    let bytes = to_bytes(Tag.Compound(m))
+    unsafe { test_host_input(bytes.as_ptr(), bytes.len()) }
+    let status = calcite_v1_on_call(token, CALL_KIND_COMMAND, 1, u32.wrap(u64(bytes.len())))
+    _ = notes()
+    var buf: List<u8> = [0u8; 4096]
+    let n = unsafe { test_host_output(buf.as_mut_ptr(), buf.len()) }
+    buf.truncate(n)
+    var from = 0
+    var options = List<String>()
+    let answer = match from_bytes(buf) {
+        ok(t) => t,
+        err(_) => Tag.Int(0),
+    }
+    var list = answer.copy()
+    if let Tag.Compound(parts) = answer {
+        if let Tag.Int(at) = parts.find(String("from")) { from = at }
+        if let l = parts.find(String("options")) { list = l.copy() }
+    }
+    if let Tag.List(items) = list {
+        for it in items {
+            if let Tag.String(t) = it { options.push(t.copy()) }
+        }
+    }
+    println("tab {label} -> {status} from {from}: {options.join(", ")}")
+}
+
+/// Menus: what they show, and what clicking and closing them does.
+fn menus() {
+    unsafe { test_host_wipe() }
+    println("== load for menus -> {calcite_v1_on_load(LOAD)}")
+    _ = notes()
+    config_with([("home_limits = []", "home_limits = [\"vip=5\", \"staff=9\", \"broken\"]"), ("max_homes = 3", "max_homes = 2"), ("\"starter minecraft:bread 16\"", "\"starter minecraft:bread 16\", \"odd minecraft:nope 1\"")])
+    heartbeat_once()
+    unsafe { test_host_keep_messages(1) }
+    run("/homes with none (player)", REGION, "homes", "player", [])
+    run("/warps with none (player)", GLOBAL, "warps", "player", [])
+    run_task("the warps menu with none")
+    // Alex may set 5 homes, by `home_limits`, and Steve as many as he likes.
+    for (label, n) in [("/sethome one (Alex)", "one"), ("/sethome two (Alex)", "two"), ("/sethome three (Alex)", "three"), ("/sethome four (Alex)", "four"), ("/sethome 五 (Alex)", "五")] {
+        run_as(label, REGION, "sethome", "player", ALEX, [("name", arg(n))])
+    }
+    run_as("/sethome six (Alex)", REGION, "sethome", "player", ALEX, [("name", arg("six"))])
+    run_as("/homes (Alex)", REGION, "homes", "player", ALEX, [])
+    menu_event("click on the frame", ALEX, 1, 0)
+    menu_event("click on nothing, outside", ALEX, 1, -999)
+    menu_event("a hotbar key on a home", ALEX, 1, 11, 0, 0, 2)
+    menu_event("click on an older menu", ALEX, 1, 11, 0, 9999)
+    menu_event("click on a home", ALEX, 1, 11)
+    settle("click on a home")
+    menu_event("the menu closed", ALEX, 2, -1)
+    menu_event("a late click", ALEX, 1, 11)
+    run_as("/home, with more than one (Alex)", REGION, "home", "player", ALEX, [])
+    run("/setwarp hub (player)", REGION, "setwarp", "player", [("name", arg("hub"))])
+    run("/setwarp 主城 (player)", REGION, "setwarp", "player", [("name", arg("主城"))])
+    run("/setwarp two words (player)", REGION, "setwarp", "player", [("name", arg("two words"))])
+    run("/warpicon hub nope (player)", REGION, "warpicon", "player", [("name", arg("hub nope"))])
+    run("/warpicon hub beacon (player)", REGION, "warpicon", "player", [("name", arg("hub beacon"))])
+    run("/warpicon elsewhere (player)", REGION, "warpicon", "player", [("name", arg("elsewhere beacon"))])
+    run("/warp (player)", GLOBAL, "warp", "player", [])
+    run_task("the warps menu")
+    menu_event("click on a warp", STEVE, 1, 13)
+    settle("click on a warp")
+    run("/warpicon hub reset (player)", REGION, "warpicon", "player", [("name", arg("hub reset"))])
+    run("/kits (player)", GLOBAL, "kits", "player", [])
+    run_task("the kits menu")
+    menu_event("right-click on a kit", STEVE, 1, 13, 1)
+    menu_event("back to all kits", STEVE, 1, 9)
+    menu_event("click on a kit", STEVE, 1, 13)
+    settle("click on a kit")
+    run("/showkit starter (player)", GLOBAL, "showkit", "player", [("name", arg("starter"))])
+    run_task("the kit menu")
+    // 30 homes take two pages.
+    for n in 1..31 {
+        let name = if n < 10 { "h0{n}" } else { "h{n}" }
+        let bytes = input("sethome", "player", STEVE, [("name", Tag.String(name))])
+        unsafe { test_host_input(bytes.as_ptr(), bytes.len()) }
+        _ = calcite_v1_on_call(REGION, CALL_KIND_COMMAND, 1, u32.wrap(u64(bytes.len())))
+        _ = notes()
+    }
+    run("/homes, two pages (player)", REGION, "homes", "player", [])
+    menu_event("the next page", STEVE, 1, 50)
+    menu_event("the page before", STEVE, 1, 48)
+    // Jailed with a menu open.
+    run("/setjail cell (player)", REGION, "setjail", "player", [("name", arg("cell"))])
+    run_as("/homes (Alex, before jail)", REGION, "homes", "player", ALEX, [])
+    run("/jail Alex cell (player)", GLOBAL, "jail", "player", [("target", arg("Alex")), ("sentence", arg("cell"))])
+    settle("/jail Alex cell")
+    menu_event("click on a home in jail", ALEX, 1, 11)
+    run("/unjail Alex (player)", GLOBAL, "unjail", "player", [("target", arg("Alex"))])
+    settle("/unjail Alex")
+    // A server that can't show menus, and one that won't: the lists in chat.
+    unsafe { test_host_no_screens(1) }
+    run_as("/homes (no menus on the server) (Alex)", REGION, "homes", "player", ALEX, [])
+    run("/kits (no menus on the server) (player)", GLOBAL, "kits", "player", [])
+    run_task("the kits menu (no menus on the server)")
+    run("/showkit starter (no menus on the server) (player)", GLOBAL, "showkit", "player", [("name", arg("starter"))])
+    run_task("the kit menu (no menus on the server)")
+    run("/trash (no menus on the server) (player)", REGION, "trash", "player", [])
+    unsafe { test_host_no_screens(0) }
+    config_with([("menus = true", "menus = false")])
+    heartbeat_once()
+    run_as("/homes (menus off) (Alex)", REGION, "homes", "player", ALEX, [])
+    run_as("/home (menus off) (Alex)", REGION, "home", "player", ALEX, [])
+    run("/warps (menus off) (player)", GLOBAL, "warps", "player", [])
+    run("/kits (menus off) (player)", GLOBAL, "kits", "player", [])
+    run("/showkit starter (menus off) (player)", GLOBAL, "showkit", "player", [("name", arg("starter"))])
+    set_config(Config.config_default_text())
+    heartbeat_once()
+    unsafe { test_host_keep_messages(0) }
+}
+
+/// Completing names, as clients ask as a player types.
+fn completing() {
+    completes("/home o", REGION, "home", ALEX, "name", "o")
+    completes("/home 五", REGION, "home", ALEX, "name", "五")
+    completes("/sethome (none of his start so)", REGION, "sethome", ALEX, "name", "zz")
+    completes("/warp ", GLOBAL, "warp", STEVE, "name", "")
+    completes("/warp 主城 A", GLOBAL, "warp", STEVE, "name", "主城 A")
+    completes("/warp hub A (without .others)", GLOBAL, "warp", ALEX, "name", "hub A")
+    completes("/kit s", GLOBAL, "kit", STEVE, "name", "s")
+    completes("/kit starter st", GLOBAL, "kit", STEVE, "name", "starter st")
+    completes("/sell d", REGION, "sell", STEVE, "what", "d")
+    completes("/jail Alex c", GLOBAL, "jail", STEVE, "sentence", "c")
+    completes("/jail Alex cell 1", GLOBAL, "jail", STEVE, "sentence", "cell 1")
+    completes("/seen A", GLOBAL, "seen", STEVE, "name", "A")
+    completes("/ptime n", REGION, "ptime", STEVE, "time", "n")
+    completes("/pweather ", REGION, "pweather", STEVE, "weather", "")
+    completes("/itemlore ", REGION, "itemlore", STEVE, "edit", "")
+}
+
+/// Hats, full stacks, names, lore, the trash, looking in someone's inventory, and your own time and
+/// weather.
+fn things_in_hand() {
+    unsafe { test_host_wipe() }
+    println("== load for items -> {calcite_v1_on_load(LOAD)}")
+    _ = notes()
+    for slot in 0u32..41 {
+        put_slot(slot, List<u8>())
+    }
+    unsafe { test_host_select(-1) }
+    run("/hat (unknown hand) (player)", REGION, "hat", "player", [])
+    unsafe { test_host_select(2) }
+    run("/hat (nothing) (player)", REGION, "hat", "player", [])
+    run("/more (nothing) (player)", REGION, "more", "player", [])
+    put_slot(2, item_stack("minecraft:carved_pumpkin", 3))
+    run("/hat (player)", REGION, "hat", "player", [])
+    run("/hat (off again) (player)", REGION, "hat", "player", [])
+    var curse = LinkedMap<String, Tag>()
+    curse.insert(String("minecraft:binding_curse"), Tag.Int(1))
+    put_slot(39, to_bytes(compound_tag([("id", arg("minecraft:iron_helmet")), ("count", Tag.Int(1)), ("components", compound_tag([("minecraft:enchantments", Tag.Compound(curse))]))])))
+    run("/hat (cursed) (player)", REGION, "hat", "player", [])
+    put_slot(39, List<u8>())
+    run("/more (player)", REGION, "more", "player", [])
+    run("/more (full) (player)", REGION, "more", "player", [])
+    put_slot(2, named_stack("minecraft:diamond_sword", "Old"))
+    run("/itemname (player)", REGION, "itemname", "player", [("text", arg("<gold>Edge <hover:show_text:x>y"))])
+    run("/itemlore (player)", REGION, "itemlore", "player", [("edit", arg("polish it"))])
+    run("/itemlore add (player)", REGION, "itemlore", "player", [("edit", arg("add <gray>Made by hand"))])
+    run("/itemlore add again (player)", REGION, "itemlore", "player", [("edit", arg("add Second"))])
+    run("/itemlore set 2 (player)", REGION, "itemlore", "player", [("edit", arg("set 2 Changed"))])
+    run("/itemlore set 5 (player)", REGION, "itemlore", "player", [("edit", arg("set 5 Nowhere"))])
+    unsafe { test_host_keep_messages(1) }
+    put_slot(39, item_stack("minecraft:carved_pumpkin", 1))
+    put_slot(12, item_stack("minecraft:bread", 5))
+    put_slot(40, item_stack("minecraft:shield", 1))
+    run("/invsee Alex (player)", GLOBAL, "invsee", "player", [("target", Tag.Long(i64.wrap(ALEX)))])
+    settle("/invsee Alex")
+    run_task("the inventory")
+    menu_event("look again", STEVE, 1, 53)
+    settle("look again")
+    run("/invsee Alex (console)", GLOBAL, "invsee", "console", [("target", Tag.Long(i64.wrap(ALEX)))])
+    settle("/invsee Alex (console)")
+    unsafe { test_host_no_screens(1) }
+    run("/invsee Alex (no menus on the server) (player)", GLOBAL, "invsee", "player", [("target", Tag.Long(i64.wrap(ALEX)))])
+    settle("/invsee Alex (no menus on the server)")
+    run_task("the inventory (no menus on the server)")
+    unsafe { test_host_no_screens(0) }
+    unsafe { test_host_keep_messages(0) }
+    run("/itemlore clear (player)", REGION, "itemlore", "player", [("edit", arg("clear"))])
+    run("/itemname without a name (player)", REGION, "itemname", "player", [])
+    run("/trash (player)", REGION, "trash", "player", [])
+    for (label, t) in [("/ptime day (player)", "day"), ("/ptime 18:30 (player)", "18:30"), ("/ptime 0:05 (player)", "0:05"), ("/ptime 13000 (player)", "13000"), ("/ptime 24000 (player)", "24000"), ("/ptime 7:60 (player)", "7:60"), ("/ptime soon (player)", "soon"), ("/ptime reset (player)", "reset")] {
+        run(label, REGION, "ptime", "player", [("time", arg(t))])
+    }
+    for (label, w) in [("/pweather sun (player)", "sun"), ("/pweather rain (player)", "rain"), ("/pweather thunder (player)", "thunder"), ("/pweather hail (player)", "hail"), ("/pweather reset (player)", "reset")] {
+        run(label, REGION, "pweather", "player", [("weather", arg(w))])
+    }
+}
+
+/// One second of a countdown, for a player who stood at `x`.
+fn second_left(label: str, x: f64, token: i64, left: i32) {
+    let count = Countdown { who: STEVE, token: token, x: x, y: 64.0, z: -20.5, left: left }
+    let bytes = to_bytes(count.to_nbt())
+    unsafe { test_host_input(bytes.as_ptr(), bytes.len()) }
+    println("== {label} -> {calcite_v1_on_call(REGION, CALL_KIND_TASK, u64(WarmupTick.callback()), u32.wrap(u64(bytes.len())))}")
+    print(notes())
+}
+
+/// A teleport delay counts down, and stops within a second when the player walks off.
+fn counting_down() {
+    unsafe { test_host_wipe() }
+    println("== load for the countdown -> {calcite_v1_on_load(LOAD)}")
+    _ = notes()
+    config_with([("teleport_delay_seconds = 0", "teleport_delay_seconds = 3")])
+    heartbeat_once()
+    run("/sethome (player)", REGION, "sethome", "player", [])
+    // The host keeps the last task, which is the teleport, so the seconds are run on their own.
+    run("/home (with a delay) (player)", REGION, "home", "player", [])
+    let at = Location { world: OVERWORLD, x: 10.5, y: 64.0, z: -20.5, yaw: 0.0f32, pitch: 0.0f32 }
+    let region = RegionCtx { token: REGION }
+    let steve = Player { raw: STEVE }
+    let live = match EssLive.of(region, steve) {
+        ok(l) => l,
+        err(_) => EssLive(),
+    }
+    let here = match region.player_location(steve) {
+        ok(l) => l,
+        err(_) => at,
+    }
+    second_left("2 seconds left", here.x, live.warmup, 2)
+    second_left("1 second left", here.x, live.warmup, 1)
+    second_left("a teleport that was replaced", here.x, 5, 1)
+    second_left("walked off", here.x + 3.0, live.warmup, 1)
+    second_left("a second after that", here.x, live.warmup, 1)
+    set_config(Config.config_default_text())
+    heartbeat_once()
+}
+
 fn main() {
     unsafe { test_host_bind() }
     println("load -> {calcite_v1_on_load(LOAD)}")
@@ -752,7 +1009,7 @@ fn main() {
     settle("/home Alex:base")
     run("/sethome Alex:base (player)", REGION, "sethome", "player", [("name", arg("Alex:Base"))])
     settle("/sethome Alex:base")
-    run("/renamehome Alex:base camp (player)", REGION, "renamehome", "player", [("name", arg("Alex:base")), ("new_name", arg("camp"))])
+    run("/renamehome Alex:base camp (player)", REGION, "renamehome", "player", [("names", arg("Alex:base camp"))])
     settle("/renamehome Alex:base camp")
     run("/homes Alex (player)", REGION, "homes", "player", [("player", arg("Alex"))])
     settle("/homes Alex")
@@ -783,7 +1040,7 @@ fn main() {
     settle("/back Alex")
     run("/setwarp hub (player)", REGION, "setwarp", "player", [("name", arg("Hub"))])
     run("/warp (player)", GLOBAL, "warp", "player", [])
-    run("/warp hub Alex (player)", GLOBAL, "warp", "player", [("name", arg("hub")), ("target", Tag.Long(i64.wrap(ALEX)))])
+    run("/warp hub Alex (player)", GLOBAL, "warp", "player", [("name", arg("hub Alex"))])
     settle("/warp hub Alex")
     run("/warpinfo hub (console)", GLOBAL, "warpinfo", "console", [("name", arg("hub"))])
     set_config(Config.config_default_text().replace("warp_permissions = false", "warp_permissions = true"))
@@ -882,19 +1139,19 @@ fn main() {
     run("/worth (empty hand)", REGION, "worth", "player", [])
     run("/worth hand (empty hand)", REGION, "worth", "player", [("item", arg("Hand"))])
     unsafe { test_host_select(-1) }
-    run("/setworth dirt 0.05 (console)", GLOBAL, "setworth", "console", [("item", arg("dirt")), ("price", arg("0.05"))])
-    run("/setworth nope 1 (console)", GLOBAL, "setworth", "console", [("item", arg("nope")), ("price", arg("1"))])
-    run("/setworth dirt cheap (console)", GLOBAL, "setworth", "console", [("item", arg("dirt")), ("price", arg("cheap"))])
+    run("/setworth dirt 0.05 (console)", GLOBAL, "setworth", "console", [("item", arg("dirt 0.05"))])
+    run("/setworth nope 1 (console)", GLOBAL, "setworth", "console", [("item", arg("nope 1"))])
+    run("/setworth dirt cheap (console)", GLOBAL, "setworth", "console", [("item", arg("dirt cheap"))])
     run("/sell hand (player)", REGION, "sell", "player", [("what", arg("hand"))])
     // /sell hand sells from the stack in hand only: 10 of the 64 dirt in slot 1.
     unsafe { test_host_select(1) }
-    run("/sell hand 10 (holding dirt)", REGION, "sell", "player", [("what", arg("hand")), ("amount", Tag.Int(10))])
+    run("/sell hand 10 (holding dirt)", REGION, "sell", "player", [("what", arg("hand 10"))])
     unsafe { test_host_select(3) }
     run("/sell hand (empty hand)", REGION, "sell", "player", [("what", arg("hand"))])
     unsafe { test_host_select(-1) }
     run("/sell stone (player)", REGION, "sell", "player", [("what", arg("stone"))])
     run("/sell emerald (player)", REGION, "sell", "player", [("what", arg("emerald"))])
-    run("/sell diamond 4 (player)", REGION, "sell", "player", [("what", arg("diamond")), ("amount", Tag.Int(4))])
+    run("/sell diamond 4 (player)", REGION, "sell", "player", [("what", arg("diamond 4"))])
     // No message got through so far. The task that looks again sends all of them as one total.
     unsafe { test_host_keep_messages(1) }
     run_task("sale_again")
@@ -924,8 +1181,8 @@ fn main() {
     // Kits made in game keep their items whole, so they don't need Calcite to make items.
     put_slot(9, named_stack("minecraft:diamond_sword", "Excalibur"))
     run("/createkit starter (player)", REGION, "createkit", "player", [("name", arg("starter"))])
-    run("/createkit tools soon (player)", REGION, "createkit", "player", [("name", arg("tools")), ("cooldown", arg("soon"))])
-    run("/createkit Tools 2h (player)", REGION, "createkit", "player", [("name", arg("Tools")), ("cooldown", arg("2h"))])
+    run("/createkit tools soon (player)", REGION, "createkit", "player", [("name", arg("tools soon"))])
+    run("/createkit Tools 2h (player)", REGION, "createkit", "player", [("name", arg("Tools 2h"))])
     run("/showkit tools (console)", GLOBAL, "showkit", "console", [("name", arg("tools"))])
     run("/kits with a made kit (console)", GLOBAL, "kits", "console", [])
     put_slot(7, List<u8>())
@@ -937,7 +1194,7 @@ fn main() {
     run("/kit tools again (player)", GLOBAL, "kit", "player", [("name", arg("tools"))])
     settle("/kit tools again")
     unsafe { test_host_keep_messages(0) }
-    run("/createkit tools -1 (player)", REGION, "createkit", "player", [("name", arg("tools")), ("cooldown", arg("-1"))])
+    run("/createkit tools -1 (player)", REGION, "createkit", "player", [("name", arg("tools -1"))])
     unsafe { test_host_keep_messages(1) }
     run("/kit tools once only, taken already (player)", GLOBAL, "kit", "player", [("name", arg("tools"))])
     settle("/kit tools once")
@@ -946,8 +1203,8 @@ fn main() {
     run("/delkit tools again (console)", GLOBAL, "delkit", "console", [("name", arg("tools"))])
     run("/delkit starter (console)", GLOBAL, "delkit", "console", [("name", arg("starter"))])
     run("/balance after selling (player)", GLOBAL, "balance", "player", [])
-    run("/setworth dirt reset (console)", GLOBAL, "setworth", "console", [("item", arg("dirt")), ("price", arg("reset"))])
-    run("/setworth dirt reset again (console)", GLOBAL, "setworth", "console", [("item", arg("dirt")), ("price", arg("reset"))])
+    run("/setworth dirt reset (console)", GLOBAL, "setworth", "console", [("item", arg("dirt reset"))])
+    run("/setworth dirt reset again (console)", GLOBAL, "setworth", "console", [("item", arg("dirt reset"))])
     // Mail, ignoring and messages.
     run("/mail send Alex (player)", GLOBAL, "mail", "player", [("action", Tag.String(String("send"))), ("rest", Tag.String(String("Alex see you at spawn")))])
     run("/mail (player)", GLOBAL, "mail", "player", [])
@@ -985,8 +1242,8 @@ fn main() {
     run("/jails with none (console)", GLOBAL, "jails", "console", [])
     run("/setjail Cell (player)", REGION, "setjail", "player", [("name", arg("Cell"))])
     run("/jails (console)", GLOBAL, "jails", "console", [])
-    run("/jail Steve nowhere (console)", GLOBAL, "jail", "console", [("target", arg("Steve")), ("name", arg("nowhere"))])
-    run("/jail Steve cell 10m swearing (console)", GLOBAL, "jail", "console", [("target", arg("Steve")), ("name", arg("cell")), ("time", arg("10m")), ("reason", arg("swearing"))])
+    run("/jail Steve nowhere (console)", GLOBAL, "jail", "console", [("target", arg("Steve")), ("sentence", arg("nowhere"))])
+    run("/jail Steve cell 10m swearing (console)", GLOBAL, "jail", "console", [("target", arg("Steve")), ("sentence", arg("cell 10m swearing"))])
     let cell = Place { world: String("minecraft:overworld"), x: 10.5, y: 64.0, z: -20.5, yaw: 135.0f32, pitch: 0.0f32 }
     delivered("JailSend to Steve (region)", match on_jail_send(RegionCtx { token: REGION }, JailSend { to: STEVE, cell: cell.copy(), note: String("<red>You've been jailed for 10m: swearing") }) {
         ok => none,
@@ -1014,7 +1271,7 @@ fn main() {
     set_config(Config.config_default_text().replace("respawn_at_spawn = false", "respawn_at_spawn = true"))
     fire("player_respawn (respawn_at_spawn)", EVENT_PLAYER_RESPAWN)
     set_config(Config.config_default_text())
-    run("/jail Alex cell 5m (console)", GLOBAL, "jail", "console", [("target", arg("Alex")), ("name", arg("cell")), ("time", arg("5m"))])
+    run("/jail Alex cell 5m (console)", GLOBAL, "jail", "console", [("target", arg("Alex")), ("sentence", arg("cell 5m"))])
     run("/deljail cell (player)", REGION, "deljail", "player", [("name", arg("cell"))])
     run("/deljail cell again (player)", REGION, "deljail", "player", [("name", arg("cell"))])
     // Teleport requests and AFK.
@@ -1244,4 +1501,8 @@ fn main() {
     looks_from_config()
     lost_messages()
     long_uuid()
+    menus()
+    completing()
+    things_in_hand()
+    counting_down()
 }

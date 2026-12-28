@@ -247,9 +247,63 @@ static const char* said(const uint8_t* t, size_t n) {
         struct nbt r = { t + 1, t + n, 0 };
         show_component(&r);
         if (r.bad || r.at != r.end) { shown_len = 0; show("BAD COMPONENT"); }
+    } else if (n >= 3 && t[0] == 8) {
+        struct nbt r = { t + 1, t + n, 0 };
+        show_text(nbt_string(&r));
+        if (r.bad || r.at != r.end) { shown_len = 0; show("BAD COMPONENT"); }
     } else {
         show("%.*s", (int)n, t);
     }
+    return shown;
+}
+
+/* Reads past one NBT value of kind `type`. */
+static void nbt_skip(struct nbt* r, uint32_t type) {
+    static const int sizes[] = { 0, 1, 2, 4, 8, 4, 8 };
+    if (type >= 1 && type <= 6) { nbt_int(r, sizes[type]); return; }
+    if (type == 8) { nbt_string(r); return; }
+    if (type == 9) {
+        uint32_t kind = nbt_int(r, 1), n = nbt_int(r, 4);
+        for (uint32_t i = 0; i < n && !r->bad; i++) { nbt_skip(r, kind); }
+        return;
+    }
+    if (type != 10) { r->bad = 1; return; }
+    for (;;) {
+        uint32_t t = nbt_int(r, 1);
+        if (r->bad || t == 0) { return; }
+        nbt_string(r);
+        nbt_skip(r, t);
+    }
+}
+/* What an item in a menu looks like: its ID, its name, the lines under it, and its other components. */
+static const char* said_item(const uint8_t* d, size_t n) {
+    struct nbt r = { d + 1, d + n, 0 };
+    shown_len = 0;
+    shown[0] = 0;
+    if (!n || d[0] != 10) { show("BAD ITEM"); return shown; }
+    for (;;) {
+        uint32_t type = nbt_int(&r, 1);
+        if (r.bad || type == 0) { break; }
+        struct span name = nbt_string(&r);
+        if (type == 8) { show_text(nbt_string(&r)); }
+        else if (type == 3) { show(" x%u", nbt_int(&r, 4)); }
+        else if (type == 10 && is(name, "components")) {
+            for (;;) {
+                uint32_t t = nbt_int(&r, 1);
+                if (r.bad || t == 0) { break; }
+                struct span part = nbt_string(&r);
+                if (t == 10 && is(part, "minecraft:custom_name")) { show(" \""); show_component(&r); show("\""); }
+                else if (t == 9 && is(part, "minecraft:lore")) {
+                    uint32_t kind = nbt_int(&r, 1), lines = nbt_int(&r, 4);
+                    if (kind != 10) { r.bad = 1; }
+                    for (uint32_t i = 0; i < lines && !r.bad; i++) { show(i ? " / " : " lore "); show_component(&r); }
+                }
+                else { if (!is(part, "minecraft:tooltip_display")) { show(" +%.*s", (int)part.n, part.p); } nbt_skip(&r, t); }
+            }
+        }
+        else { nbt_skip(&r, type); }
+    }
+    if (r.bad || r.at != r.end) { show(" BAD ITEM"); }
     return shown;
 }
 
@@ -437,7 +491,8 @@ static int32_t h_server_players(void* h, uint64_t ctx, uint8_t* out, size_t cap)
 /* Everyone has every node but calcentials.jail.exempt, calcentials.teleport.bypass and
    calcentials.afk.kickexempt, so the test can jail players, apply teleport cooldowns and kick AFK
    players, and Alex has no `.others` node, so he can only use commands on himself, nor
-   calcentials.chat.bypass, so /mutechat and the chat cooldown stop him. */
+   calcentials.chat.bypass, so /mutechat and the chat cooldown stop him, nor any that lets him set
+   more homes but calcentials.sethome.multiple.vip. */
 static int32_t h_permission_check(void* h, uint64_t ctx, uint64_t p, const uint8_t* n, size_t len) {
     note("check %.*s", (int)len, n);
     static const char bypass[] = "calcentials.teleport.bypass";
@@ -445,6 +500,8 @@ static int32_t h_permission_check(void* h, uint64_t ctx, uint64_t p, const uint8
     static const char kickexempt[] = "calcentials.afk.kickexempt";
     if (len == sizeof kickexempt - 1 && memcmp(n, kickexempt, len) == 0) { return 0; }
     if ((p & 0xffull) == 2 && len > 7 && memcmp(n + len - 7, ".others", 7) == 0) { return 0; }
+    static const char unlimited[] = "calcentials.sethome.unlimited", staff[] = "calcentials.sethome.multiple.staff";
+    if ((p & 0xffull) == 2 && ((len == sizeof unlimited - 1 && memcmp(n, unlimited, len) == 0) || (len == sizeof staff - 1 && memcmp(n, staff, len) == 0))) { return 0; }
     static const char chatbypass[] = "calcentials.chat.bypass";
     if ((p & 0xffull) == 2 && len == sizeof chatbypass - 1 && memcmp(n, chatbypass, len) == 0) { return 0; }
     return !(len == 23 && memcmp(n, "calcentials.jail.exempt", 23) == 0);
@@ -705,8 +762,38 @@ static int32_t h_id_resolve(void* h, uint64_t ctx, uint32_t r, const uint8_t* n,
 }
 /* Steve's inventory: 41 slots of item stacks as NBT, which the runner fills. */
 #define SLOTS 41
-static uint8_t slot_data[SLOTS][256];
+static uint8_t slot_data[SLOTS][2048];
 static size_t slot_len[SLOTS];
+/* The screen a plugin opened for Steve, whose slots are only noted, unless the runner turns menus
+   off, as on a host without `virtual`. Its handle differs from the inventory's. */
+#define SCREEN 0x0500000100000002ull
+static int no_screens = 0;
+static int64_t next_view = 1;
+int64_t test_host_view(void) { return next_view - 1; }
+static int32_t h_inventory_open_virtual(void* h, uint64_t ctx, uint64_t p, uint64_t menu, const uint8_t* title, size_t n, uint64_t* out) {
+    if (no_screens) { return CALCITE_V1_STATUS_UNSUPPORTED; }
+    note("screen %s", said(title, n));
+    *out = SCREEN;
+    return 0;
+}
+static int32_t h_inventory_track_virtual(void* h, uint64_t ctx, uint64_t inv, int64_t key, int64_t* out) {
+    if (inv != SCREEN) { return CALCITE_V1_STATUS_DENIED; }
+    note("track %lld as view %lld", (long long)key, (long long)next_view);
+    *out = next_view++;
+    return 0;
+}
+static int32_t h_inventory_set_virtual_interactive(void* h, uint64_t ctx, uint64_t inv, uint64_t put, uint64_t take) {
+    note("interactive %llx %llx", (unsigned long long)put, (unsigned long long)take);
+    return 0;
+}
+static int32_t h_inventory_close_virtual(void* h, uint64_t ctx, uint64_t p, int64_t view) { note("close view %lld", (long long)view); return 0; }
+/* Every item stacks to 16, so the runner can see that /more asks. */
+static int32_t h_item_component(void* h, uint64_t ctx, const uint8_t* stack, size_t n, uint64_t component, uint8_t* out, size_t cap) {
+    static const uint8_t sixteen[5] = {3, 0, 0, 0, 16};
+    return give(sixteen, sizeof sixteen, out, cap);
+}
+static int32_t h_player_set_time(void* h, uint64_t ctx, uint64_t p, int32_t mode, int32_t ticks) { note("time %d %d", mode, ticks); return 0; }
+static int32_t h_player_set_weather(void* h, uint64_t ctx, uint64_t p, int32_t weather) { note("weather %d", weather); return 0; }
 static int32_t h_player_inventory(void* h, uint64_t ctx, uint64_t p, uint64_t* out) { *out = 0x0500000100000001ull; return 0; }
 static int32_t h_inventory_size(void* h, uint64_t ctx, uint64_t inv) { return SLOTS; }
 static int32_t h_inventory_get(void* h, uint64_t ctx, uint64_t inv, uint32_t slot, uint8_t* out, size_t cap) {
@@ -714,6 +801,13 @@ static int32_t h_inventory_get(void* h, uint64_t ctx, uint64_t inv, uint32_t slo
     return give(slot_data[slot], slot_len[slot], out, cap);
 }
 static int32_t h_inventory_set(void* h, uint64_t ctx, uint64_t inv, uint32_t slot, const uint8_t* d, size_t n) {
+    if (inv == SCREEN) {
+        const char* item = said_item(d, n);
+        if (strstr(item, "minecraft:nope") || strstr(item, "BAD")) { note("shows %u NOT %s", slot, item); return CALCITE_V1_STATUS_BAD_ARGUMENT; }
+        /* The frame is only decoration. */
+        if (!strstr(item, "glass_pane")) { note("shows %u %s", slot, item); }
+        return 0;
+    }
     if (slot >= SLOTS || n > sizeof(slot_data[0])) { return -4; }
     memcpy(slot_data[slot], d, n);
     slot_len[slot] = n;
@@ -952,6 +1046,13 @@ void test_host_bind(void) {
     table.inventory_size = h_inventory_size;
     table.inventory_get = h_inventory_get;
     table.inventory_set = h_inventory_set;
+    table.inventory_open_virtual = h_inventory_open_virtual;
+    table.inventory_track_virtual = h_inventory_track_virtual;
+    table.inventory_set_virtual_interactive = h_inventory_set_virtual_interactive;
+    table.inventory_close_virtual = h_inventory_close_virtual;
+    table.item_component = h_item_component;
+    table.player_set_time = h_player_set_time;
+    table.player_set_weather = h_player_set_weather;
     calcite_v1_bind(&table);
 }
 
@@ -968,6 +1069,7 @@ void test_host_no_prefix(int32_t off) { no_prefix = off; }
 void test_host_no_console(int32_t off) { no_console = off; }
 void test_host_no_food(int32_t off) { no_food = off; }
 void test_host_no_layer(int32_t off) { no_layer = off; }
+void test_host_no_screens(int32_t off) { no_screens = off; }
 void test_host_select(int32_t slot) { selected = slot; }
 void test_host_terrain(int32_t mode, int32_t full) { terrain = mode; terrain_full = full; }
 void test_host_bans(int32_t on) { bans = on; ban_set = 0; }

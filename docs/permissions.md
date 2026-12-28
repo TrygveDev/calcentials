@@ -12,10 +12,11 @@ Calcite checks a node in this order. First it asks the permission provider, if a
 | `calcentials.sethome.others` | Op 2 | `/sethome player:name`, `/renamehome player:name` |
 | `calcentials.delhome.others` | Op 2 | `/delhome player:name` |
 | `calcentials.sethome.unlimited` | Op 2 | No limit on homes for `/sethome` |
+| `calcentials.sethome.multiple.<name>` | Nobody | The number of homes [`home_limits`](configuration.md#more-homes-for-some-players) gives `<name>` |
 | `calcentials.warp` | Everyone | `/warp`, `/warps` |
 | `calcentials.warp.others` | Op 2 | `/warp <name> <player>` |
 | `calcentials.warpinfo` | Op 2 | `/warpinfo` |
-| `calcentials.setwarp` | Op 2 | `/setwarp`, `/delwarp` |
+| `calcentials.setwarp` | Op 2 | `/setwarp`, `/delwarp`, `/warpicon` |
 | `calcentials.spawn` | Everyone | `/spawn` |
 | `calcentials.spawn.others` | Op 2 | `/spawn <player>` |
 | `calcentials.setspawn` | Op 2 | `/setspawn`, `/delspawn` |
@@ -61,6 +62,14 @@ Calcite checks a node in this order. First it asks the permission provider, if a
 | `calcentials.speed.others` | Op 2 | `/speed`, `/flyspeed` and `/walkspeed` with a player |
 | `calcentials.speed.bypass` | Op 2 | Speeds up to the game's fastest, past `max_fly_speed` and `max_walk_speed` |
 | `calcentials.repair` | Op 2 | `/repair` |
+| `calcentials.hat` | Everyone | `/hat` |
+| `calcentials.trash` | Everyone | `/trash` |
+| `calcentials.more` | Op 2 | `/more` |
+| `calcentials.itemname` | Op 2 | `/itemname` |
+| `calcentials.itemlore` | Op 2 | `/itemlore` |
+| `calcentials.invsee` | Op 2 | `/invsee` |
+| `calcentials.ptime` | Op 2 | `/ptime` |
+| `calcentials.pweather` | Op 2 | `/pweather` |
 | `calcentials.motd` | Everyone | `/motd` |
 | `calcentials.rules` | Everyone | `/rules` |
 | `calcentials.kit` | Everyone | `/kit`, `/kits`, `/showkit` |
@@ -103,7 +112,7 @@ Calcite checks a node in this order. First it asks the permission provider, if a
 ## Notes
 
 - `calcentials.kit` covers every kit. With `kit_permissions = true` in the [config](configuration.md), each kit also needs `calcentials.kits.<name>`, such as `calcentials.kits.starter`. These nodes aren't registered, so without a permission plugin only operators of level 4 have them.
-- There is one home limit, `max_homes` in the [config](configuration.md). `calcentials.sethome.unlimited` removes it.
+- `max_homes` in the [config](configuration.md) is the home limit for everyone. `home_limits` raises it for players with `calcentials.sethome.multiple.<name>`, and `calcentials.sethome.unlimited` removes it.
 - With `warp_permissions = true`, each warp also needs `calcentials.warps.<name>`, such as `calcentials.warps.hub`. Like the kit nodes, these aren't registered.
 - The console can use every command that names a player, without the `.others` nodes.
 

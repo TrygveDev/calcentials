@@ -32,6 +32,7 @@ const sleep = (ms) => new Promise((done) => setTimeout(done, ms));
 async function open(n) {
   const profile = join(work, `profile-${n}`), port = join(profile, "DevToolsActivePort");
   const chrome = spawn(browser, ["--headless", "--disable-gpu", "--no-first-run", "--hide-scrollbars", "--disable-lcd-text", "--remote-debugging-port=0", `--user-data-dir=${profile}`, "about:blank"], { stdio: "ignore" });
+  const gone = new Promise((done) => chrome.on("exit", done));
   for (let i = 0; i < 100 && !existsSync(port); i++) await sleep(100);
   await sleep(200);
   const [number, path] = readFileSync(port, "utf8").trim().split("\n");
@@ -50,7 +51,12 @@ async function open(n) {
   return {
     run,
     shot: async () => Buffer.from((await send("Page.captureScreenshot", { format: "png", optimizeForSpeed: true }, sessionId)).data, "base64"),
-    close: async () => { await Promise.race([send("Browser.close"), sleep(2000)]); chrome.kill(); },
+    close: async () => {
+      // On Windows, `kill` leaves the browser's child processes, which hold its profile.
+      if (process.platform === "win32") spawnSync("taskkill", ["/pid", String(chrome.pid), "/t", "/f"]);
+      else { await Promise.race([send("Browser.close"), sleep(2000)]); chrome.kill(); }
+      await Promise.race([gone, sleep(5000)]);
+    },
   };
 }
 
@@ -76,6 +82,9 @@ try {
   if (joined.status !== 0) throw new Error("ffmpeg couldn't join the parts");
   console.log("assets/directory/trailer.webm");
 } finally {
-  rmSync(work, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
+  // Windows can take a few seconds to let go of the browsers' files.
+  for (let tries = 1; existsSync(work); tries++) {
+    try { rmSync(work, { recursive: true, force: true }); } catch (e) { if (tries === 40) throw e; await sleep(250); }
+  }
 }
 process.exit(0);

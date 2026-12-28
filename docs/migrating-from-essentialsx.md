@@ -14,6 +14,7 @@ Calcentials is a port of the most-used parts of EssentialsX for Calcite. It is n
 - **Data files.** Homes, warps and balances import with `/calcentials import essentials` (see [below](#importing-homes-warps-and-balances)). The rest of EssentialsX's data files does not carry over.
 - **Permission nodes.** Calcentials has its own `calcentials.*` nodes. Grant them in place of the EssentialsX ones. The table below maps them.
 - **Config.** EssentialsX's `config.yml` and Calcentials's `config.toml` have different formats. [Configuration](configuration.md) lists Calcentials's options.
+- **Looking in inventories.** `/invsee` shows what a player carries and wears, but you can't take or change anything in it.
 - **Kits.** `kits.yml` doesn't import. Make each kit again in game: put its items in your inventory and run `/createkit <name> <delay>`, as in EssentialsX. These kits keep enchantments and names. Simple kits can also be lines in `config.toml`.
 - **Prices.** In Calcentials, prices are lines in `config.toml`, not `worth.yml`. `/setworth` works as in EssentialsX.
 - **Speed types.** EssentialsX's `/speed fly 5` is `/flyspeed 5`, and `/speed walk 5` is `/walkspeed 5`. Plain `/speed 5` works as in EssentialsX.
@@ -51,6 +52,7 @@ Only homes, warps and balances import. Kits, kit cooldowns and the rest of Essen
 | `essentials.sethome.others`, `essentials.renamehome.others` | `calcentials.sethome.others` |
 | `essentials.delhome.others` | `calcentials.delhome.others` |
 | `essentials.sethome.multiple.unlimited` | `calcentials.sethome.unlimited` |
+| `essentials.sethome.multiple.<name>` | `calcentials.sethome.multiple.<name>`, with [`home_limits`](configuration.md#more-homes-for-some-players) |
 | `essentials.warp`, `essentials.warp.list` | `calcentials.warp` |
 | `essentials.warps.<name>` | `calcentials.warps.<name>`, with `warp_permissions = true` |
 | `essentials.warp.otherplayers` | `calcentials.warp.others` |
@@ -79,6 +81,14 @@ Only homes, warps and balances import. Kits, kit cooldowns and the rest of Essen
 | `essentials.speed.others` | `calcentials.speed.others` |
 | `essentials.speed.bypass` | `calcentials.speed.bypass` |
 | `essentials.repair`, `essentials.repair.all` | `calcentials.repair` |
+| `essentials.hat` | `calcentials.hat` |
+| `essentials.more` | `calcentials.more` |
+| `essentials.itemname` | `calcentials.itemname` |
+| `essentials.itemlore` | `calcentials.itemlore` |
+| `essentials.disposal` | `calcentials.trash` |
+| `essentials.invsee` | `calcentials.invsee` |
+| `essentials.ptime` | `calcentials.ptime` |
+| `essentials.pweather` | `calcentials.pweather` |
 | `essentials.motd` | `calcentials.motd` |
 | `essentials.kit`, `essentials.kits` | `calcentials.kit` |
 | `essentials.kits.<name>` | `calcentials.kits.<name>`, with `kit_permissions = true` |
@@ -146,12 +156,11 @@ Calcite and vanilla Minecraft already have many EssentialsX commands. Calcential
 
 ## Not ported yet
 
-These EssentialsX features are not in Calcentials yet. Each needs something Calcite's plugin API doesn't have yet.
+These EssentialsX features are not in Calcentials yet. Most need something Calcite's plugin API doesn't have yet.
 
 - `/nick` and `/realname`: Calcite keeps signed chat as the player sent it ([D45](https://github.com/ellipog/calcite/blob/main/docs/decisions.md)), and has no call to change the name a player shows with. Chat formatting works: with `chat_format` set, Calcentials cancels each message and sends the formatted line itself, with the prefix another plugin gave the player.
-- `/hat`, `/more`, `/itemname`, `/itemlore`, `/powertool`, `/condense`, `/skull`, `/book`: not written yet. Calcite tells plugins which item a player holds from the 2026-12-18 nightly on, and `/sell hand`, `/worth` and `/repair hand` use it.
-- `/workbench`, `/anvil`, `/enderchest`, `/invsee`, `/disposal`: virtual menus are plugin-run containers, without vanilla's crafting or a live view of another inventory.
-- `/vanish`, `/ptime`, `/pweather`: these need per-player visibility, time and weather.
+- `/vanish`, `/powertool`, `/condense`, `/skull`, `/book`: not written yet.
+- `/workbench`, `/anvil`, `/enderchest`: virtual menus are plugin-run containers, without vanilla's crafting or a live view of another inventory.
 - `/sudo`: there's no call to run a command as a player.
 - `/burn` and `/ext`: Calcite can't change an entity's data for plugins yet, which setting a player's fire needs.
 - Spawns for each permission group (`/setspawn <group>`): plugins can check a player's permissions, but can't read which group they're in.
