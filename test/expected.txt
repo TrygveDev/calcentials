@@ -1076,6 +1076,22 @@ write 1 1 0 EssData 470
 teleport 1 10.50 64.00 -20.50
 text <red>You've been jailed for 10m: swearing
 send 1 <red>You've been jailed for 10m: swearing
+== moderation jailed Steve (region) -> 0
+output 34
+answer ok=1 jailed=1 until=1605000
+== moderation jailed Steve (global) -> 0
+output 34
+answer ok=1 jailed=1 until=1605000
+== moderation jailed Alex (region) -> 0
+output 18
+answer ok=1 jailed=0
+== moderation bad player -> 0
+output 28
+answer ok=0 error=bad_player
+== moderation unknown op -> 0
+output 28
+answer ok=0 error=unknown_op
+== moderation function 1 -> -9
 == /spawn while jailed -> 0
 cancel 1
 text <#ff7b7b>✖ You can't use /spawn in jail.
@@ -1116,6 +1132,9 @@ send 1 <#7bd88f>✔ <#c9d1e6>You're out of jail.
 by_name Steve
 text <#ff7b7b>✖ Steve isn't jailed.
 reply 1 <#ff7b7b>✖ Steve isn't jailed.
+== moderation jailed Steve after /unjail -> 0
+output 18
+answer ok=1 jailed=0
 == /spawn after jail -> 0
 == /top (before dying) (player) -> 0
 top 10 -21

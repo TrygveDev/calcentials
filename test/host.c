@@ -366,7 +366,7 @@ static int32_t h_message(void* h, uint64_t ctx, uint32_t target, uint64_t key, u
     }
     return 0;
 }
-static int32_t h_service(void* h, uint64_t ctx, const uint8_t* n, size_t nl, const uint8_t* v, size_t vl, uint64_t* out) { note("service %.*s %.*s", (int)nl, n, (int)vl, v); *out = nl == 12 ? 99 : 100; return 0; }
+static int32_t h_service(void* h, uint64_t ctx, const uint8_t* n, size_t nl, const uint8_t* v, size_t vl, uint64_t* out) { note("service %.*s %.*s", (int)nl, n, (int)vl, v); *out = nl == 12 ? 99 : nl == 22 ? 101 : 100; return 0; }
 static int32_t h_registry(void* h, uint64_t ctx, uint32_t r, const uint8_t* n, size_t nl, const uint8_t* d, size_t dl, uint64_t* out) { note("registry %u %.*s", r, (int)nl, n); *out = next_handle++; return 0; }
 static int32_t h_provider(void* h, uint64_t ctx, uint32_t p, const uint8_t* t, size_t tl, uint32_t mode, int32_t prio, uint64_t* out) { note("provider %u %.*s %u", p, (int)tl, t, mode); *out = tl == 16 ? 0x0f00000100000007ull : 0x0f00000100000008ull; return 0; }
 static int32_t h_take(void* h, uint64_t ctx, uint8_t* out, size_t cap) {

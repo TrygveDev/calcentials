@@ -193,6 +193,8 @@ A jailed player goes to the jail when they're jailed, when they join and when th
 
 Players with `calcentials.jail.exempt` can't be jailed while they're online.
 
+Other plugins, such as trades and shops, can ask whether a player is jailed. [Moderation service](moderation-service.md) is the guide for plugin authors.
+
 ## Admin
 
 | Command | Permission | What it does |

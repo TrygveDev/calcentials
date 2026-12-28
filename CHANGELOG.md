@@ -4,6 +4,10 @@ All notable changes to Calcentials are listed here. The format follows [Keep a C
 
 ## [Unreleased]
 
+### Added
+
+- Other plugins can ask whether a player is jailed, through the service `calcentials.moderation`. A trade or shop plugin can then refuse jailed players. [Moderation service](docs/moderation-service.md) is the guide for plugin authors.
+
 ## [0.4.0] - 2026-12-21
 
 Back up the `plugins-data` folder, beside the world's, before you update. Calcentials moves its data to a new format the first time it loads, and an older version doesn't see data that has moved.
