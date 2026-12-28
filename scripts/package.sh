@@ -22,6 +22,8 @@ if [ "${1:-}" != "--pack-only" ]; then
         aarch64 | arm64) arch=arm64 ;;
         *) echo "package.sh: unsupported CPU $(uname -m)" >&2; exit 1 ;;
     esac
+    # Git Bash runs translated on Windows for Arm64: its CPU is x86_64, and only its system says ARM64.
+    case "$(uname -s)" in *-ARM64*) arch=arm64 ;; esac
     mkdir -p out/native
     calx build --plugin --release calcentials.calx -o "out/native/$os-$arch.$ext"
     echo "built out/native/$os-$arch.$ext"

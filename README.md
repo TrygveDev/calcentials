@@ -13,16 +13,16 @@ The name is Calcite and Essentials put together. It is one native [Calx](https:/
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
 > [!IMPORTANT]
-> Calcentials targets the Calcite plugin API `calcite_v1` and is built for Calcite main from 2026-12-20. The 2026-12-18 nightly runs console commands for plugins, tells them which item a player holds, sets hunger, and sends them vanilla teleports and commands. So `/feed`, `/heal`, the kicks, `/tempban`, `/sell hand`, `/back` after vanilla `/tp` and mutes for `/msg` work there, along with homes, warps, the spawns, teleport requests, `/tpr` on loaded local terrain, jails, kits, the economy and chat formatting. From the 2026-12-20 nightly on, `/tempban` uses Calcite's own ban list, and from the next one `/tpr` loads places without moving the player. On an older nightly, from 2026-12-16 on, the rest works, and a command that needs something newer says so. See [Status](docs/status.md).
+> Calcentials 0.5.0 needs Calcite 1.0 or later. On an older Calcite, stay on 0.4.0. [Status](docs/status.md) has the details.
 
 ## Features
 
 | | Commands |
 | --- | --- |
-| **Homes** | `/sethome`, `/home`, `/delhome`, `/renamehome`, `/homes`, with a per-player limit, and `player:home` for other players' homes |
-| **Warps** | `/setwarp`, `/warp`, `/delwarp`, `/warps`, `/warpinfo`, with optional per-warp permissions |
+| **Homes** | `/sethome`, `/home`, `/delhome`, `/renamehome`, `/homes`, with a menu to click in, a limit for everyone and [higher ones for ranks](docs/configuration.md#more-homes-for-some-players), and `player:home` for other players' homes |
+| **Warps** | `/setwarp`, `/warp`, `/delwarp`, `/warps`, `/warpinfo`, `/warpicon`, with a menu and optional per-warp permissions |
 | **Spawn** | `/setspawn`, `/spawn`, `/delspawn`, a spawn for each world if you want one, first-join spawn, and respawning at spawn |
-| **Teleporting** | `/back`, `/tpself` (zero-distance teleport), `/tpr` (random teleport) with `/settpr`, `/tpoffline`, `/top`, `/bottom`, `/jump`, and teleport delays and cooldowns |
+| **Teleporting** | `/back`, `/tpself` (zero-distance teleport), `/tpr` (random teleport) with `/settpr`, `/tpoffline`, `/top`, `/bottom`, `/jump`, and teleport delays with a countdown, and cooldowns |
 | **Teleport requests** | Buttons to accept or decline, `/tpa`, `/tpahere`, `/tpaccept`, `/tpdeny`, `/tpacancel`, `/tptoggle`, `/tpauto`, `/tpaall` |
 | **Messages** | `/r` for vanilla `/msg`, `/mail` to offline players, `/ignore`, `/msgtoggle`, `/helpop`, `/socialspy` |
 | **Chat** | A chat format with the player's prefix, name and world, `@name` mentions, `/staffchat`, `/clearchat`, `/mutechat`, a wait between messages, and chat hidden from players who `/ignore` the sender |
@@ -32,9 +32,11 @@ The name is Calcite and Essentials put together. It is one native [Calx](https:/
 | **Moderation** | `/mute`, `/unmute`, `/tempban`, `/kickall` |
 | **Jails** | `/setjail`, `/deljail`, `/jails`, `/jail`, `/unjail`, with times and allowed commands |
 | **Information** | `/seen`, `/playtime`, `/whois`, `/near`, `/getpos`, `/compass`, `/depth`, `/ping`, `/rules`, `/motd` |
-| **Kits** | `/kit`, `/kits`, `/showkit`, `/createkit`, `/delkit`, with cooldowns, per-kit permissions and a first-join kit. Kits made in game keep enchantments and names. |
+| **Kits** | `/kit`, `/kits`, `/showkit`, `/createkit`, `/delkit`, with a menu that shows what's in each kit, cooldowns, per-kit permissions and a first-join kit. Kits made in game keep enchantments and names. |
+| **Items** | `/hat`, `/more`, `/itemname`, `/itemlore`, `/repair`, `/trash`, and `/invsee` to look in another player's inventory |
+| **Your own sky** | `/ptime` and `/pweather`, for you alone |
 | **AFK** | `/afk [message]`, auto-AFK when a player stands still, an optional AFK kick, and an optional `[AFK]` tag in the tab list |
-| **Admin** | `/heal`, `/feed`, `/broadcast`, `/broadcastworld`, `/god`, `/fly`, `/speed`, `/flyspeed`, `/walkspeed`, `/repair`, `/kitreset`, `/lightning`, `/suicide` |
+| **Admin** | `/heal`, `/feed`, `/broadcast`, `/broadcastworld`, `/god`, `/fly`, `/speed`, `/fspeed`, `/walkspeed`, `/kitreset`, `/lightning`, `/suicide` |
 | **Import** | `/calcentials import essentials` brings warps over from EssentialsX, and each player's homes and balance when they're next online |
 | **Join and quit** | Custom join and quit messages, a first-join welcome and the message of the day |
 | **Languages** | English, Simplified Chinese, Japanese, Spanish and Brazilian Portuguese. Set the [fallback language](docs/configuration.md#language) in `config.toml`. |
@@ -47,7 +49,7 @@ Every permission node has the form `calcentials.<command>`. [Permissions](docs/p
 
 | | |
 | --- | --- |
-| ![Homes: a farm, a house and a mine, with /home farm, /home and /home mine](assets/directory/gallery-homes.png) | ![A map with /spawn, /warp market, /tpa Alex, /tpr and /back](assets/directory/gallery-travel.png) |
+| ![The /homes menu: a chest with a coloured bed for each home](assets/directory/gallery-menus.png) | ![A map with /spawn, /warp market, /tpa Alex, /tpr and /back](assets/directory/gallery-travel.png) |
 | ![An economy: /baltop's three richest players and a stall for /sell](assets/directory/gallery-money.png) | ![Mutes, bans and jails that end when the time is up](assets/directory/gallery-staff.png) |
 
 ## Why one file?
@@ -63,15 +65,19 @@ All of this fits in [`calcentials.calx`](calcentials.calx). [Architecture](docs/
 
 ## Install
 
+In the server console, run this and restart the server:
+
+```
+plugin install calcentials
+```
+
+Or do it by hand:
+
 1. Download `calcentials.calcite` from the [latest release](https://github.com/TrygveDev/calcentials/releases/latest).
 2. Stop the server. Put `calcentials.calcite` in its `plugins/` folder. Do not unpack the file.
-3. Add `calcentials` to `trusted-plugins` in `calcite.properties`. Calcite from 2026-12-19 on loads it without this, but only a trusted plugin gets the `console` and `moderation` capabilities. `/heal`'s effects, `/suicide`, `/lightning`, `/kickall` and the AFK kick need `console`, and `/tempban` needs `moderation` or `console`. You can grant them in `plugins/capabilities.toml` instead.
+3. Start the server. Calcentials writes its config to `plugins/calcentials/config.toml`.
 
-   ```properties
-   trusted-plugins=calcentials
-   ```
-
-4. Start the server. Calcentials writes its config to `plugins/calcentials/config.toml`.
+If `calcite.properties` has `require-trusted-plugins=true`, add `calcentials` to `trusted-plugins` there too.
 
 You can also build Calcentials from source. See [Building](#building).
 

@@ -1,6 +1,6 @@
 # Brand
 
-Calcentials looks like a sibling of [Calcite](https://calcitemc.com): one blue, a heavy lowercase wordmark and dithered pixel art. It does not use Calcite's own logo or images.
+Calcentials is a village at golden hour: warm orange, a heavy lowercase wordmark and dithered pixel art. The type and the pixels make it a sibling of [Calcite](https://calcitemc.com), and the colours make it stand out among plugins in Calcite's blue. It does not use Calcite's own logo or images.
 
 <p>
   <img src="../assets/logo.svg" alt="The Calcentials logo: a pixel house with a chimney, a window and a door" width="96">
@@ -12,11 +12,13 @@ Calcentials looks like a sibling of [Calcite](https://calcitemc.com): one blue, 
 
 | Name | Hex | Use |
 | --- | --- | --- |
-| Paper | `#f8f8f5` | Backgrounds. Text on ink. |
-| Ink | `#1838d0` | The logo, the wordmark, headings and pixel art. Backgrounds of dusk images. |
-| Deep | `#1a2766` | Body text on paper, such as the tagline. |
-| Sky | `#8ea2ff` | Hills, light and small details in pixel art. `color_primary` in the plugin's messages. |
-| Night | `#0f1540` | Backgrounds of night images, chat and command labels. |
+| Paper | `#fff3d6` | Backgrounds. Text on ink. |
+| Ink | `#ee4b1a` | The logo, the wordmark, headings and pixel art. Backgrounds of dusk images. |
+| Deep | `#5a1a3a` | Body text on paper, and outlines. |
+| Sky | `#ffc043` | Skies, hills, light and small details in pixel art. |
+| Night | `#2a0f35` | Backgrounds of night images, chat and command labels. |
+| Blue | `#1838d0` | An accent: portals, doors, awnings and clothes. |
+| Light blue | `#8ea2ff` | The same, where it needs to be lighter. `color_primary` in the plugin's messages. |
 
 An image has one of three backgrounds: day (paper), dusk (ink) or night. Use a mix of them in a row of images. Chat in an image has the colours the plugin's own messages have, and nothing else does. Do not use gradients or shadows: dither from one colour to the next.
 
@@ -50,7 +52,7 @@ The logo is a house on a 16 × 16 pixel grid: a solid roof with a chimney, a row
 | `assets/wordmark-light.png`, `assets/wordmark-dark.png` | 680 × 132 | The logo and name, on a transparent background |
 | `assets/directory/icon.png` | 1024 × 1024 | The icon in the Calcite plugin directory |
 | `assets/directory/gallery-*.png` | 1920 × 1080 | The gallery in the directory. Each shows one part of the plugin. |
-| `assets/directory/trailer.webm` | 1920 × 1080, 31 seconds | The trailer in the directory, without sound |
+| `assets/directory/trailer.webm` | 1920 × 1080, 33 seconds | The trailer in the directory, without sound |
 
 What the images say is what the plugin does: commands, prices, replies and settings are copied from the plugin and its default config. If one of those changes, change the image too. The numbers in `gallery-fast.png` come from `BENCH=scale sh test/run.sh`.
 

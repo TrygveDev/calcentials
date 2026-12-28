@@ -1,46 +1,46 @@
 id = "calcentials"
 name = "Calcentials"
-version = "0.4.0"
-api_version = "1.5"
+version = "0.5.0"
+api_version = "1.25"
 main = "calcentials.calx"
 # commands and events for what players run and do, persistence for homes, warps and kit cooldowns,
-# world_write to teleport, heal and feed players, fill kits and load /tpr's places, console for
-# /heal's effects, /suicide, /lightning, /tempban, /kickall and the AFK kick, files to read
-# EssentialsX's userdata and warps for /calcentials import essentials, messaging to share the
-# economy with other plugins as the service calcentials.economy, virtual to show afk_prefix, and
-# moderation for /tempban to use Calcite's own ban list.
-capabilities = ["commands", "events", "persistence", "world_write", "console", "files", "messaging", "virtual", "moderation"]
+# world_write to teleport, heal and feed players, fill kits and load /tpr's places, player_admin for
+# /fly, /god and /speed, console for /heal's effects, /suicide, /lightning, /tempban, /kickall and
+# the AFK kick, files to read EssentialsX's userdata and warps for /calcentials import essentials,
+# messaging to share the economy with other plugins as the service calcentials.economy, virtual for
+# menus and to show afk_prefix, and moderation for /tempban to use Calcite's own ban list.
+capabilities = ["commands", "events", "persistence", "world_write", "player_admin", "console", "files", "messaging", "virtual", "moderation"]
 
 # The listing in the Calcite plugin directory. The loader ignores this table. See
 # https://calcitemc.com/docs/packaging for the rules of each field.
 [directory]
-summary = "Essential commands for Calcite servers: homes, warps, spawn, /back, teleport requests, mail, an economy, kits, jails, mutes and AFK, in one native Calx file."
+summary = "94 essential commands: /sethome, warps, spawn, /back, kits, /tpa, random teleport (/rtp), money, /sell, mail, AFK, staff chat, moderation, mute, tempban, jail, /fly, /god, announcements and MOTD, with menus to click. For admins coming from EssentialsX."
 category = "utility"
-tags = ["essentials", "homes", "teleport", "economy", "kits"]
+tags = ["essentials", "homes", "teleport", "economy", "survival"]
 homepage = "https://github.com/TrygveDev/calcentials"
 source = "https://github.com/TrygveDev/calcentials"
 issues = "https://github.com/TrygveDev/calcentials/issues"
 license = "MIT"
-notes = "Every message has a new look, with parts you can click and colours you can change. New: /staffchat, /clearchat, /mutechat, @name mentions, timed announcements, a wait between chat messages, sounds, and /baltop pages. Joins, chat, commands and payments cost the same however many players have joined. Fixed: on a slow tick, /sell could take the items and not pay, and joins and quits could be missing from /seen and /playtime. Back up the plugins-data folder before you update: Calcentials moves its data to a new format on the first load, and an older version doesn't see it."
+notes = "New: /homes, /warps and /kits open as menus to click in, and you can look inside a kit first (turn them off with menus = false). Also new: /hat, /more, /itemname, /itemlore, /trash, /invsee, /ptime, /pweather and /warpicon, more homes for the ranks you choose with home_limits, a countdown during a teleport delay, tab completion for homes, warps, kits, jails and items, a build for Windows on Arm64, and a service that tells other plugins whether a player is jailed. Fixed: /fly, /god, /speed, /fspeed and /walkspeed didn't work on Calcite 1.0, and names with letters outside a to z were refused. 0.5.0 needs Calcite 1.0 or later, and a restart to update. Your data stays as it is."
 description_file = "assets/description.md"
 # Made by scripts/translations.py.
 translations_file = "assets/translations.json"
 commands = [
     "/sethome [name]",
-    "/home [[player:]name]",
+    "/homes [player]",
     "/warp [name] [player]",
     "/spawn [player]",
     "/back [player]",
     "/tpa <player>",
-    "/tpaccept [player]",
     "/tpr",
-    "/mail send <player> <message>",
+    "/kit [name] [player]",
     "/balance [player]",
     "/pay <player> <amount>",
     "/sell <hand|all|item> [amount]",
-    "/kit [name] [player]",
-    "/afk [player] [message]",
-    "/mute <player> [time] [reason]",
+    "/mail send <player> <message>",
+    "/invsee <player>",
+    "/fly [player] [on|off]",
+    "/tempban <player> <time> [reason]",
     "/jail <player> <jail> [time] [reason]",
 ]
 

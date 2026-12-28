@@ -15,12 +15,12 @@ Times, such as for `/mute`, `/jail` and `/tempban`, are written like `30s`, `10m
 | Command | Permission | What it does |
 | --- | --- | --- |
 | `/sethome [[player:]name]` | `calcentials.sethome` | Sets a home where you stand. The default name is `home`. If you are at your limit, you can only replace an existing home. |
-| `/home [[player:]name]` | `calcentials.home` | Teleports you to a home. Without a name, it goes to your only home or to `home`, and otherwise lists your homes. If you have no home with that name, it lists your homes. |
+| `/home [[player:]name]` | `calcentials.home` | Teleports you to a home. Without a name, it goes to your only home or to `home`, and otherwise opens the menu. If you have no home with that name, it lists your homes. |
 | `/delhome <[player:]name>` | `calcentials.sethome` | Deletes a home. |
 | `/renamehome <[player:]name> <new name>` | `calcentials.sethome` | Renames a home. |
-| `/homes [player]` | `calcentials.home` | Lists your homes, or another player's. |
+| `/homes [player]` | `calcentials.home` | Opens [a menu](#menus) with your homes, or lists another player's. |
 
-`max_homes` in the [config](configuration.md) sets how many homes a player can have. Players with `calcentials.sethome.unlimited` have no limit.
+`max_homes` in the [config](configuration.md) sets how many homes a player can have, and [`home_limits`](configuration.md#more-homes-for-some-players) gives some players more. Players with `calcentials.sethome.unlimited` have no limit.
 
 `player:name` is another player's home, as in EssentialsX: `/home Alex:base` teleports you to Alex's home `base`. Using someone else's homes needs `calcentials.home.others` (`/home`, `/homes`), `calcentials.sethome.others` (`/sethome`, `/renamehome`) or `calcentials.delhome.others` (`/delhome`). The other player has to be online, because Calcite keeps a player's records only while they are.
 
@@ -29,10 +29,11 @@ Times, such as for `/mute`, `/jail` and `/tempban`, are written like `30s`, `10m
 | Command | Permission | What it does |
 | --- | --- | --- |
 | `/setwarp <name>` | `calcentials.setwarp` | Sets a warp where you stand, or moves an existing one. |
-| `/warp [name] [player]` | `calcentials.warp` | Teleports you to a warp, or another player with `calcentials.warp.others`. Without a name, it lists the warps. **console** |
+| `/warp [name] [player]` | `calcentials.warp` | Teleports you to a warp, or another player with `calcentials.warp.others`. Without a name, it opens the menu. **console** |
 | `/delwarp <name>` | `calcentials.setwarp` | Deletes a warp. |
-| `/warps` | `calcentials.warp` | Lists the warps. **console** |
+| `/warps` | `calcentials.warp` | Opens [a menu](#menus) with the warps. The console gets a list. **console** |
 | `/warpinfo <name>` | `calcentials.warpinfo` | Shows where a warp is. **console** |
+| `/warpicon <name> [item\|reset]` | `calcentials.setwarp` | Sets the item a warp has in the menu. Without an item, it's the one in your hand. `reset` goes back to the usual one. |
 
 With `warp_permissions` on, each warp also needs its own node, `calcentials.warps.<name>`, to use it and to see it in the list.
 
@@ -62,11 +63,11 @@ Loading a new chunk requires [Calcite's terrain API](https://github.com/ellipog/
 
 When staff or the console send another player somewhere, that player goes at once, without a delay or cooldown.
 
-`/back` remembers teleports from Calcentials, vanilla `/tp` and other plugins. Calcentials records them in the `player_teleport` event, which Calcite sends from the 2026-12-18 nightly on. Its own teleports record themselves too, so they set `/back` on older servers. A death becomes `/back` when the player respawns.
+`/back` remembers teleports from Calcentials, vanilla `/tp` and other plugins. Calcentials records them in Calcite's `player_teleport` event. A death becomes `/back` when the player respawns.
 
 ## Teleport delays and cooldowns
 
-`teleport_delay_seconds` makes `/home`, `/warp`, `/spawn`, `/back`, `/tpself`, `/tpr`, `/jump` and accepted teleport requests wait before they teleport. If the player moves in that time, the teleport is cancelled. `teleport_cooldown_seconds` sets the time between a player's teleports. Both are off by default. Players with `calcentials.teleport.bypass` skip both.
+`teleport_delay_seconds` makes `/home`, `/warp`, `/spawn`, `/back`, `/tpself`, `/tpr`, `/jump` and accepted teleport requests wait before they teleport. The seconds count down over the hotbar. If the player moves in that time, the teleport is cancelled within a second. `teleport_cooldown_seconds` sets the time between a player's teleports. Both are off by default. Players with `calcentials.teleport.bypass` skip both.
 
 ## Teleport requests
 
@@ -130,8 +131,6 @@ Other plugins, such as shops, jobs and vote rewards, can read and change balance
 
 Items are written like `diamond` or `minecraft:diamond`. Prices come from `worth` in the [config](configuration.md), and from `/setworth`. An item with no price can't be sold. `/sell` doesn't take armour you wear or the item in your off hand.
 
-`/sell hand`, `/worth` for the item in your hand and `/repair hand` need Calcite to tell plugins which item a player holds, which it does from the 2026-12-18 nightly on. On an older server, `/worth` shows your whole inventory, and the others say they can't tell.
-
 ## Information
 
 | Command | Permission | What it does |
@@ -151,9 +150,9 @@ Items are written like `diamond` or `minecraft:diamond`. Prices come from `worth
 
 | Command | Permission | What it does |
 | --- | --- | --- |
-| `/kit [name] [player]` | `calcentials.kit` | Gives you a kit if you have enough free slots and the kit is not on cooldown. Another player needs `calcentials.kit.others`, and gets it without a cooldown. Without a name, it lists the kits. **console** |
-| `/kits` | `calcentials.kit` | Lists the kits. **console** |
-| `/showkit <name>` (`/kitpreview`) | `calcentials.kit` | Lists what's in a kit. **console** |
+| `/kit [name] [player]` | `calcentials.kit` | Gives you a kit if you have enough free slots and the kit is not on cooldown. Another player needs `calcentials.kit.others`, and gets it without a cooldown. Without a name, it opens the menu. **console** |
+| `/kits` | `calcentials.kit` | Opens [a menu](#menus) with the kits and when you can take each one. The console gets a list. **console** |
+| `/showkit <name>` (`/kitpreview`) | `calcentials.kit` | Shows what's in a kit, with the items as you'd get them. The console gets a list. **console** |
 | `/kitreset <name> [player]` | `calcentials.kitreset` | Ends a kit's cooldown, so the player can take it again at once. Another player needs `calcentials.kitreset.others`. **console** |
 | `/createkit <name> [cooldown]` (`/kitcreate`) | `calcentials.createkit` | Saves everything you carry and wear as a kit, as it is, with enchantments, names and the rest. The cooldown is in seconds, as in EssentialsX, or a time such as `1h`. `-1` or `once` lets each player take it once. Without a cooldown, the kit uses `kit_cooldown_seconds`. Making a kit again with the same name replaces it. |
 | `/delkit <name>` (`/remkit`, `/kitdelete`, `/deletekit`) | `calcentials.delkit` | Deletes a kit made with `/createkit`. **console** |
@@ -161,6 +160,27 @@ Items are written like `diamond` or `minecraft:diamond`. Prices come from `worth
 There are two kinds of kit. Kits in `config.toml` are lists of plain items. Kits made with `/createkit` keep each item exactly as it was, and can't share a name with a kit in the config. Both work the same with `/kit`, `/kits`, `/showkit` and `/kitreset`.
 
 With `kit_permissions` on, each kit also needs its own node, `calcentials.kits.<name>`. New players get `first_join_kit` when they first join, which can be either kind of kit.
+
+## Items
+
+| Command | Permission | What it does |
+| --- | --- | --- |
+| `/hat` | `calcentials.hat` | Puts one of the item in your hand on your head. With an empty hand, takes your hat off. A helmet with Curse of Binding stays on. |
+| `/more` | `calcentials.more` | Fills the stack in your hand. |
+| `/itemname [name]` (`/itemrename`) | `calcentials.itemname` | Names the item in your hand. You can use markup, such as `<gold>`. Without a name, the item gets its own name back. |
+| `/itemlore <add <text>\|set <line> <text>\|clear>` (`/lore`) | `calcentials.itemlore` | Adds, changes or removes the lines under the name of the item in your hand. You can use markup. |
+| `/repair [hand\|all]` (`/fix`) | `calcentials.repair` | Repairs the item in your hand, or everything you carry and wear. Plain `/repair` repairs everything. |
+| `/trash` (`/disposal`) | `calcentials.trash` | Opens an empty chest. What's in it when you close it is gone. |
+| `/invsee <player>` | `calcentials.invsee` | Shows what an online player carries and wears. It's how it was when you opened it: click the spyglass to look again. You can't take anything. The console gets a list. **console** |
+
+## Your own time and weather
+
+| Command | Permission | What it does |
+| --- | --- | --- |
+| `/ptime <time\|reset>` (`/playertime`) | `calcentials.ptime` | Holds the time of day for you alone, such as `noon`, `night`, `18:30` or ticks from `0` to `23999`. |
+| `/pweather <clear\|rain\|thunder\|reset>` (`/playerweather`) | `calcentials.pweather` | Changes the weather for you alone. |
+
+Both last until `reset` or until you leave. The world itself doesn't change.
 
 ## AFK
 
@@ -208,14 +228,15 @@ Other plugins, such as trades and shops, can ask whether a player is jailed. [Mo
 | `/speed <0-10> [player]` | `calcentials.speed` | Sets flying speed while the player flies, or walking speed otherwise. Another player needs `calcentials.speed.others`. **console** |
 | `/flyspeed <0-10> [player]` (`/fspeed`) | `calcentials.speed` | Sets flying speed. **console** |
 | `/walkspeed <0-10> [player]` (`/wspeed`) | `calcentials.speed` | Sets walking speed. **console** |
-| `/repair [hand\|all]` (`/fix`) | `calcentials.repair` | Repairs the item in your hand, or everything you carry and wear. Plain `/repair` repairs everything. |
 | `/lightning <player>` (`/smite`, `/strike`, `/thor`) | `calcentials.lightning` | Strikes a player with lightning. **console** |
 | `/suicide` | `calcentials.suicide` | Kills you. |
 | `/calcentials import essentials` | `calcentials.import` | Imports homes, warps and balances from EssentialsX ([how](migrating-from-essentialsx.md#importing-homes-warps-and-balances)). **console** |
 
+Calcite 1.0 has a `/flyspeed` of its own, which answers first. Use `/fspeed` there.
+
 Speeds work as in EssentialsX: 1 is vanilla's speed, below 1 is slower, and 10 is `max_fly_speed` or `max_walk_speed`. Players with `calcentials.speed.bypass` go up to the fastest the game allows. EssentialsX's `/speed fly 5` is `/flyspeed 5` here.
 
-`/heal` and `/feed` fill health and hunger in the player's region, with Calcite's `player_heal` and `player_set_food`. `/suicide`, `/lightning`, `/tempban`, `/kickall`, the auto-AFK kick and `/heal`'s effects run vanilla commands as the console, so Calcentials must be in `trusted-plugins`. Calcite runs console commands for plugins from the 2026-12-17 nightly on ([Status](status.md)).
+`/heal` and `/feed` fill health and hunger in the player's region, with Calcite's `player_heal` and `player_set_food`. `/suicide`, `/lightning`, `/tempban`, `/kickall`, the auto-AFK kick and `/heal`'s effects run vanilla commands as the console, so they need the `console` capability. Calcite gives it unless the server has `require-trusted-plugins=true` ([Status](status.md)).
 
 ## Chat
 
@@ -230,6 +251,18 @@ Write `@` and an online player's name to call them, such as `@Alex`. They get a 
 `chat_cooldown_seconds` makes players wait between messages. `calcentials.chat.bypass` skips it.
 
 Set `chat_format` in the [config](configuration.md#chat-format) to format chat, such as `%prefix%<value>%player% <muted>» <text>%message%`. Calcite never changes a signed chat message, so Calcentials cancels each message and sends the formatted line to every player instead. Players who `/ignore` the sender don't see it. Without `chat_format`, chat stays signed, and Calcite leaves out the players who ignore the sender. On a Calcite that can't do that, the message goes to everyone else as vanilla shows chat, `<name> message`. Muted players still can't chat.
+
+## Menus
+
+`/homes`, `/warps`, `/kits` and `/showkit` open a chest you click in:
+
+- **Homes:** a bed for each home in the overworld, in a colour that comes from its name, a respawn anchor in the Nether and an end crystal in the End. It shows where the home is and how far away. A click goes there.
+- **Warps:** the item from `/warpicon`, or a block of the world the warp is in. A click goes there.
+- **Kits:** the kit's first item, and when you can take it. A click takes it, and a right-click shows what's in it.
+
+A menu has 28 places. More homes, warps or kits go on the next page. A click does the same as the command, with the same permissions, delays and cooldowns.
+
+With `menus = false` in the [config](configuration.md), and on a Calcite that can't show menus, the lists come in chat, where you can click the names.
 
 ## Clickable messages
 

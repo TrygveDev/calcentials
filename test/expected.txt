@@ -1,7 +1,7 @@
 load -> 0
-commands registered: 116
-permissions registered: 93
-event subscriptions: 6
+commands registered: 130
+permissions registered: 101
+event subscriptions: 7
 --- default config.toml ---
 # Language for the console and players without a supported client locale: en, zh, ja, es or pt.
 language = "en"
@@ -20,8 +20,13 @@ color_error = "#ff7b7b"
 color_muted = "#8a91a8"
 # Play a sound with a teleport request, new mail or a mention.
 sounds = true
+# Open /homes, /warps, /kits and /showkit as a menu to click. Off, they answer in chat.
+menus = true
 # How many homes a player may set, unless they have calcentials.sethome.unlimited.
 max_homes = 3
+# More homes for some players, one `name=count` per line, such as `vip=10`: a player with
+# calcentials.sethome.multiple.<name> may set that many. The highest they have counts.
+home_limits = []
 # Each warp also needs its own node, calcentials.warps.<name>, to use it and see it in /warps.
 warp_permissions = false
 # Seconds a player stands still before /home, /warp, /spawn, /back, /tpself, /tpa, /jump or
@@ -141,8 +146,8 @@ import_worlds = [
 --- manifest ---
 id = "calcentials"
 name = "Calcentials"
-version = "0.4.0"
-api_version = "1.5"
+version = "0.5.0"
+api_version = "1.25"
 == /homes (player) -> 0
 text <#8a91a8>No homes yet. Set one with /sethome.
 reply 0 <#8a91a8>No homes yet. Set one with /sethome.
@@ -282,7 +287,7 @@ message 0 1810739809 38 0
 == /afk Alex brb: message 1810739809 -> 0
 write 0 0 1 Idle 199
 == /kit (player) -> 0
-reply 0 <#8ea2ff>Kits <#8a91a8>(1)<#8ea2ff>: <white>[starter](run_command /kit starter | <white>Click to take it/<#8a91a8>/kit starter)
+task 1 1 0 1649165614
 == /kit starter (player) -> 0
 message 1 1704780639 52 0
 == /kit starter: message 1704780639 -> 0
@@ -438,7 +443,7 @@ reply 1 <#ff7b7b>✖ Nobody has to be online for that.
 text <#ff7b7b>✖ No spawn is set. <#8a91a8>An admin can set one with /setspawn.
 reply 1 <#ff7b7b>✖ No spawn is set. <#8a91a8>An admin can set one with /setspawn.
 == /setspawn (player) -> 0
-write 0 0 0 ServerData 189
+write 0 0 0 ServerData 203
 text <#7bd88f>✔ <#c9d1e6>Spawn set.
 reply 0 <#7bd88f>✔ <#c9d1e6>Spawn set.
 == /spawn Alex (console) -> 0
@@ -457,7 +462,7 @@ write 1 1 1 EssLive 227
 text <#7bd88f>✔ <#c9d1e6>Teleporting to spawn.
 send 1 <#7bd88f>✔ <#c9d1e6>Teleporting to spawn.
 == /setspawn world (Alex) -> 0
-write 0 0 0 ServerData 300
+write 0 0 0 ServerData 314
 text <#7bd88f>✔ <#c9d1e6>Spawn for <white>minecraft:overworld<#c9d1e6> set. /spawn in this world comes here.
 reply 0 <#7bd88f>✔ <#c9d1e6>Spawn for <white>minecraft:overworld<#c9d1e6> set. /spawn in this world comes here.
 == /setspawn bogus (player) -> 0
@@ -477,7 +482,7 @@ reply 1 <#ff7b7b>✖ minecraft:the_nether has no spawn of its own. <#8a91a8>Worl
 text <#ff7b7b>✖ Name a world when you run this from the console.
 reply 1 <#ff7b7b>✖ Name a world when you run this from the console.
 == /delspawn (player) -> 0
-write 0 0 0 ServerData 189
+write 0 0 0 ServerData 203
 text <#7bd88f>✔ <#c9d1e6>Removed <white>minecraft:overworld<#c9d1e6>'s own spawn. /spawn there goes to the server's spawn.
 reply 0 <#7bd88f>✔ <#c9d1e6>Removed <white>minecraft:overworld<#c9d1e6>'s own spawn. /spawn there goes to the server's spawn.
 == /delspawn again (player) -> 0
@@ -502,12 +507,13 @@ message 1 1073477479 87 0
 text <#7bd88f>✔ <#c9d1e6>Sent <white>Alex<#c9d1e6> to where they were.
 send 1 <#7bd88f>✔ <#c9d1e6>Sent <white>Alex<#c9d1e6> to where they were.
 == /setwarp hub (player) -> 0
-write 0 0 0 ServerData 284
+write 0 0 0 ServerData 298
 text <#7bd88f>✔ <#c9d1e6>Warp <white>hub<#c9d1e6> set.
 reply 0 <#7bd88f>✔ <#c9d1e6>Warp <white>hub<#c9d1e6> set.
 == /warp (player) -> 0
-reply 0 <#8ea2ff>Warps <#8a91a8>(1)<#8ea2ff>: <white>[hub](run_command /warp hub | <white>Click to teleport/<#8a91a8>/warp hub)
+task 1 1 0 1649165614
 == /warp hub Alex (player) -> 0
+by_name Alex
 check calcentials.warp.others
 message 1 1713307614 198 0
 == /warp hub Alex: message 1713307614 -> 0
@@ -524,7 +530,7 @@ reply 0 <#c9d1e6>Warp <white>[hub](run_command /warp hub | <white>Click to telep
 check calcentials.warps.hub
 message 1 1713307614 198 0
 == /delwarp hub (player) -> 0
-write 0 0 0 ServerData 189
+write 0 0 0 ServerData 203
 text <#7bd88f>✔ <#c9d1e6>Warp <white>hub<#c9d1e6> deleted.
 reply 0 <#7bd88f>✔ <#c9d1e6>Warp <white>hub<#c9d1e6> deleted.
 == /tptoggle Alex off (console) -> 0
@@ -631,11 +637,11 @@ reply 0 <#7bd88f>✔ <#c9d1e6>Down you go.
 text <#ff7b7b>✖ No player called Alex has been here.
 reply 1 <#ff7b7b>✖ No player called Alex has been here.
 == /settpr center (player) -> 0
-write 0 0 0 ServerData 256
+write 0 0 0 ServerData 270
 text <#7bd88f>✔ <#c9d1e6>/tpr now sends players around <white>10, -21<#c9d1e6>.
 reply 0 <#7bd88f>✔ <#c9d1e6>/tpr now sends players around <white>10, -21<#c9d1e6>.
 == /settpr maxrange 100 (player) -> 0
-write 0 0 0 ServerData 256
+write 0 0 0 ServerData 270
 text <#7bd88f>✔ <#c9d1e6>/tpr now sends players at most <white>100<#c9d1e6> blocks away.
 reply 0 <#7bd88f>✔ <#c9d1e6>/tpr now sends players at most <white>100<#c9d1e6> blocks away.
 == /settpr minrange (player) -> 0
@@ -1050,7 +1056,7 @@ reply 0 <#7bd88f>✔ <#c9d1e6>Kicked <white>1<#c9d1e6> player.
 text <#8a91a8>No jails yet. Set one with /setjail.
 reply 0 <#8a91a8>No jails yet. Set one with /setjail.
 == /setjail Cell (player) -> 0
-write 0 0 0 ServerData 352
+write 0 0 0 ServerData 366
 text <#7bd88f>✔ <#c9d1e6>Jail <white>cell<#c9d1e6> set.
 reply 0 <#7bd88f>✔ <#c9d1e6>Jail <white>cell<#c9d1e6> set.
 == /jails (console) -> 0
@@ -1156,7 +1162,7 @@ message 1 992135692 156 0
 text <#7bd88f>✔ <#c9d1e6>Jailed <white>Alex<#c9d1e6> in <white>cell<#c9d1e6> for 5m.
 reply 0 <#7bd88f>✔ <#c9d1e6>Jailed <white>Alex<#c9d1e6> in <white>cell<#c9d1e6> for 5m.
 == /deljail cell (player) -> 0
-write 0 0 0 ServerData 256
+write 0 0 0 ServerData 270
 text <#7bd88f>✔ <#c9d1e6>Jail <white>cell<#c9d1e6> deleted.
 reply 0 <#7bd88f>✔ <#c9d1e6>Jail <white>cell<#c9d1e6> deleted.
 == /deljail cell again (player) -> 0
@@ -1237,6 +1243,7 @@ message 1 645371006 15 0
 message 1 645371006 15 0
 == /tpself (reload after cached defaults) -> 0
 check calcentials.teleport.bypass
+task 1 20 0 1231724990
 task 1 60 0 1799242267
 write 1 1 1 EssLive 227
 text <#c9d1e6>Teleporting in <white>3s<#c9d1e6>. Don't move.
@@ -1249,8 +1256,8 @@ reply 0 <#7bd88f>✔ <#c9d1e6>You have arrived at your point of departure.
 == warmup_done (superseded) -> 0
 == heartbeat -> 0
 remove 0 1 Palette
-write 0 0 1 ParsedConfig 1749
-write 0 0 1 QuickSettings 494
+write 0 0 1 ParsedConfig 1777
+write 0 0 1 QuickSettings 503
 message 1 645371006 15 0
 message 1 645371006 15 0
 check calcentials.afk.kickexempt
@@ -1276,13 +1283,13 @@ async_file 4 essentials/warps
 write 0 0 1 EssImport 128
 == import: file result -> 0
 async_result 2
-write 0 0 0 ServerData 256
+write 0 0 0 ServerData 270
 log 2 EssentialsX import started. Player files: 2. Warp files: 2. Each player gets their homes when they're next online.
 async_file 0 essentials/warps/spawn_hub.yml
 write 0 0 1 EssImport 267
 == import: file result -> 0
 async_result 3
-write 0 0 0 ServerData 355
+write 0 0 0 ServerData 369
 async_file 0 essentials/warps/broken.yml
 write 0 0 1 EssImport 246
 == import: file result -> 0
@@ -1322,7 +1329,13 @@ inventory_set 6 42
 inventory_set 7 44
 inventory_set 8 36
 == /homes after the import (player) -> 0
-reply 0 <#8ea2ff>Homes <#8a91a8>(3)<#8ea2ff>: <white>[farm](run_command /home farm | <white>Click to teleport/<#8a91a8>/home farm)<#8a91a8>, <white>[home](run_command /home home | <white>Click to teleport/<#8a91a8>/home home)<#8a91a8>, <white>[mine](run_command /home mine | <white>Click to teleport/<#8a91a8>/home mine)
+check calcentials.sethome.unlimited
+screen Homes (3)
+track 1 as view 1
+shows 12 minecraft:light_gray_bed x1 "<white><bold>farm" lore <#c9d1e6>Overworld <#8a91a8>· <white>10, 64, -21 /  / <#8ea2ff>» Click to teleport
+shows 13 minecraft:cyan_bed x1 "<white><bold>home" lore <#c9d1e6>Overworld <#8a91a8>· <white>10, 64, -21 /  / <#8ea2ff>» Click to teleport
+shows 14 minecraft:respawn_anchor x1 "<white><bold>mine" lore <#c9d1e6>The Nether <#8a91a8>· <white>1, 2, 3 /  / <#8ea2ff>» Click to teleport
+write 1 1 1 OpenMenu 144
 == /home farm after the import (player) -> 0
 teleport 1 10.50 64.00 -20.25
 write 1 1 1 EssLive 227
@@ -1789,6 +1802,7 @@ terrain_block 5 -60 19 state 1
 terrain_block 5 -59 19 state 0
 terrain_block 5 -58 19 state 0
 check calcentials.teleport.bypass
+task 1 20 0 1231724990
 task 1 60 0 1799242267
 write 1 1 0 EssData 562
 write 1 1 1 EssLive 227
@@ -1808,6 +1822,7 @@ terrain_block 5 -60 -21 state 1
 terrain_block 5 -59 -21 state 0
 terrain_block 5 -58 -21 state 0
 check calcentials.teleport.bypass
+task 1 20 0 1231724990
 task 1 60 0 1799242267
 write 1 1 0 EssData 562
 write 1 1 1 EssLive 227
@@ -1860,6 +1875,7 @@ write 0 0 1 Idle 199
 == player_move_block (not AFK) -> 0
 == /home home (with a delay) (player) -> 0
 check calcentials.teleport.bypass
+task 1 20 0 1231724990
 task 1 60 0 1799242267
 write 1 1 1 EssLive 227
 text <#c9d1e6>Teleporting in <white>3s<#c9d1e6>. Don't move.
@@ -2004,8 +2020,8 @@ write 0 0 0 Sanctions 97
 write 0 0 0 Spies 44
 remove 0 0 Moderation
 remove 0 1 Palette
-write 0 0 1 ParsedConfig 1749
-write 0 0 1 QuickSettings 494
+write 0 0 1 ParsedConfig 1777
+write 0 0 1 QuickSettings 503
 == load again -> 0
 == /baltop after the upgrade (console) -> 0
 text <#8ea2ff><bold>Richest players</bold>
@@ -2516,8 +2532,8 @@ check calcentials.chat.bypass
 write 1 2 1 EssLive 232
 == heartbeat -> 0
 remove 0 1 Palette
-write 0 0 1 ParsedConfig 1821
-write 0 0 1 QuickSettings 494
+write 0 0 1 ParsedConfig 1849
+write 0 0 1 QuickSettings 503
 write 0 0 1 Present 63
 write 0 0 1 Idle 199
 write 0 0 1 Announcer 50
@@ -2534,8 +2550,8 @@ write 0 0 1 Announcer 50
 broadcast <#8ea2ff>Vote with <white>[/vote](run_command /vote)
 == heartbeat -> 0
 write 0 0 1 Palette 126
-write 0 0 1 ParsedConfig 1766
-write 0 0 1 QuickSettings 494
+write 0 0 1 ParsedConfig 1794
+write 0 0 1 QuickSettings 503
 == /motd (other colours) (player) -> 0
 reply 0 <gold>Welcome, <#ffaa00>Steve<gold>!
 <#8a91a8>Try <#ffaa00>[/spawn](run_command /spawn | <#ffaa00>Click to run it/<#8a91a8>/spawn)<#8a91a8>, <#ffaa00>[/sethome](suggest_command /sethome | <#ffaa00>Click to type it/<#8a91a8>/sethome)<#8a91a8> and <#ffaa00>[/tpa](suggest_command /tpa  | <#ffaa00>Click to type it/<#8a91a8>/tpa)<#8a91a8>.
@@ -2569,8 +2585,8 @@ send 1 <gold>» <#c9d1e6>You have <#ffaa00>1<#c9d1e6> letter. Read it with <#ffa
 sound 1
 == heartbeat -> 0
 remove 0 1 Palette
-write 0 0 1 ParsedConfig 1803
-write 0 0 1 QuickSettings 494
+write 0 0 1 ParsedConfig 1831
+write 0 0 1 QuickSettings 503
 message 1 1588466250 41 0
 write 0 0 1 Idle 199
 write 0 0 1 Announcer 50
@@ -2644,8 +2660,8 @@ text <white>Steve<#c9d1e6> is online now.
 reply 0 <white>Steve<#c9d1e6> is online now.
 == heartbeat -> 0
 remove 0 1 Palette
-write 0 0 1 ParsedConfig 1749
-write 0 0 1 QuickSettings 494
+write 0 0 1 ParsedConfig 1777
+write 0 0 1 QuickSettings 503
 message 1 645371006 15 0
 message 1 645371006 15 0
 write 0 0 1 Idle 199
@@ -2732,3 +2748,534 @@ message 1 4909875 30 0
 text <#8ea2ff>Balance: <white>$301.00
 reply 0 <#8ea2ff>Balance: <white>$301.00
 a stored UUID as text: fc55e503-efd6-3331-a6df-f7f5e1ebbd4b
+== load for menus -> 0
+== heartbeat -> 0
+remove 0 1 Palette
+write 0 0 1 ParsedConfig 1823
+write 0 0 1 QuickSettings 503
+message 1 645371006 15 0
+message 1 645371006 15 0
+write 0 0 1 Idle 199
+== /homes with none (player) -> 0
+text <#8a91a8>No homes yet. Set one with /sethome.
+reply 0 <#8a91a8>No homes yet. Set one with /sethome.
+== /warps with none (player) -> 0
+task 1 1 0 1649165614
+== the warps menu with none -> 0
+text <#8a91a8>No warps yet.
+send 1 <#8a91a8>No warps yet.
+== /sethome one (Alex) -> 0
+write 1 2 0 EssData 256
+text <#7bd88f>✔ <#c9d1e6>Home <white>one<#c9d1e6> set.
+reply 0 <#7bd88f>✔ <#c9d1e6>Home <white>one<#c9d1e6> set.
+== /sethome two (Alex) -> 0
+write 1 2 0 EssData 351
+text <#7bd88f>✔ <#c9d1e6>Home <white>two<#c9d1e6> set.
+reply 0 <#7bd88f>✔ <#c9d1e6>Home <white>two<#c9d1e6> set.
+== /sethome three (Alex) -> 0
+check calcentials.sethome.unlimited
+check calcentials.sethome.multiple.vip
+check calcentials.sethome.multiple.staff
+write 1 2 0 EssData 448
+text <#7bd88f>✔ <#c9d1e6>Home <white>three<#c9d1e6> set.
+reply 0 <#7bd88f>✔ <#c9d1e6>Home <white>three<#c9d1e6> set.
+== /sethome four (Alex) -> 0
+check calcentials.sethome.unlimited
+check calcentials.sethome.multiple.vip
+check calcentials.sethome.multiple.staff
+write 1 2 0 EssData 544
+text <#7bd88f>✔ <#c9d1e6>Home <white>four<#c9d1e6> set.
+reply 0 <#7bd88f>✔ <#c9d1e6>Home <white>four<#c9d1e6> set.
+== /sethome 五 (Alex) -> 0
+check calcentials.sethome.unlimited
+check calcentials.sethome.multiple.vip
+check calcentials.sethome.multiple.staff
+write 1 2 0 EssData 639
+text <#7bd88f>✔ <#c9d1e6>Home <white>五<#c9d1e6> set.
+reply 0 <#7bd88f>✔ <#c9d1e6>Home <white>五<#c9d1e6> set.
+== /sethome six (Alex) -> 0
+check calcentials.sethome.unlimited
+check calcentials.sethome.multiple.vip
+check calcentials.sethome.multiple.staff
+text <#ff7b7b>✖ You can only have 5 homes. <#8a91a8>Delete one with /delhome.
+reply 1 <#ff7b7b>✖ You can only have 5 homes. <#8a91a8>Delete one with /delhome.
+== /homes (Alex) -> 0
+check calcentials.sethome.unlimited
+check calcentials.sethome.multiple.vip
+check calcentials.sethome.multiple.staff
+screen Homes (5/5)
+track 1 as view 2
+shows 11 minecraft:light_gray_bed x1 "<white><bold>four" lore <#c9d1e6>Overworld <#8a91a8>· <white>30, 64, -21 /  / <#8ea2ff>» Click to teleport
+shows 12 minecraft:gray_bed x1 "<white><bold>one" lore <#c9d1e6>Overworld <#8a91a8>· <white>30, 64, -21 /  / <#8ea2ff>» Click to teleport
+shows 13 minecraft:pink_bed x1 "<white><bold>three" lore <#c9d1e6>Overworld <#8a91a8>· <white>30, 64, -21 /  / <#8ea2ff>» Click to teleport
+shows 14 minecraft:orange_bed x1 "<white><bold>two" lore <#c9d1e6>Overworld <#8a91a8>· <white>30, 64, -21 /  / <#8ea2ff>» Click to teleport
+shows 15 minecraft:pink_bed x1 "<white><bold>五" lore <#c9d1e6>Overworld <#8a91a8>· <white>30, 64, -21 /  / <#8ea2ff>» Click to teleport
+write 1 2 1 OpenMenu 160
+== click on the frame -> 0
+== click on nothing, outside -> 0
+== a hotbar key on a home -> 0
+== click on an older menu -> 0
+== click on a home -> 0
+close view 2
+message 1 1713307614 182 0
+== click on a home: message 1713307614 -> 0
+teleport 2 30.50 64.00 -20.50
+write 1 2 0 EssData 735
+write 1 2 1 EssLive 227
+text <#7bd88f>✔ <#c9d1e6>Teleporting to <white>four<#c9d1e6>.
+send 2 <#7bd88f>✔ <#c9d1e6>Teleporting to <white>four<#c9d1e6>.
+== the menu closed -> 0
+remove 2 1 OpenMenu
+== a late click -> 0
+== /home, with more than one (Alex) -> 0
+check calcentials.sethome.unlimited
+check calcentials.sethome.multiple.vip
+check calcentials.sethome.multiple.staff
+screen Homes (5/5)
+track 1 as view 3
+shows 11 minecraft:light_gray_bed x1 "<white><bold>four" lore <#c9d1e6>Overworld <#8a91a8>· <white>30, 64, -21 /  / <#8ea2ff>» Click to teleport
+shows 12 minecraft:gray_bed x1 "<white><bold>one" lore <#c9d1e6>Overworld <#8a91a8>· <white>30, 64, -21 /  / <#8ea2ff>» Click to teleport
+shows 13 minecraft:pink_bed x1 "<white><bold>three" lore <#c9d1e6>Overworld <#8a91a8>· <white>30, 64, -21 /  / <#8ea2ff>» Click to teleport
+shows 14 minecraft:orange_bed x1 "<white><bold>two" lore <#c9d1e6>Overworld <#8a91a8>· <white>30, 64, -21 /  / <#8ea2ff>» Click to teleport
+shows 15 minecraft:pink_bed x1 "<white><bold>五" lore <#c9d1e6>Overworld <#8a91a8>· <white>30, 64, -21 /  / <#8ea2ff>» Click to teleport
+write 1 2 1 OpenMenu 160
+== /setwarp hub (player) -> 0
+write 0 0 0 ServerData 201
+text <#7bd88f>✔ <#c9d1e6>Warp <white>hub<#c9d1e6> set.
+reply 0 <#7bd88f>✔ <#c9d1e6>Warp <white>hub<#c9d1e6> set.
+== /setwarp 主城 (player) -> 0
+write 0 0 0 ServerData 299
+text <#7bd88f>✔ <#c9d1e6>Warp <white>主城<#c9d1e6> set.
+reply 0 <#7bd88f>✔ <#c9d1e6>Warp <white>主城<#c9d1e6> set.
+== /setwarp two words (player) -> 0
+text <#ff7b7b>✖ Pick a name without spaces.
+reply 1 <#ff7b7b>✖ Pick a name without spaces.
+== /warpicon hub nope (player) -> 0
+text <#ff7b7b>✖ There's no item called nope.
+reply 1 <#ff7b7b>✖ There's no item called nope.
+== /warpicon hub beacon (player) -> 0
+write 0 0 0 ServerData 323
+text <#7bd88f>✔ <#c9d1e6>Warp <white>hub<#c9d1e6> now has <white>beacon<#c9d1e6> as its icon in /warps.
+reply 0 <#7bd88f>✔ <#c9d1e6>Warp <white>hub<#c9d1e6> now has <white>beacon<#c9d1e6> as its icon in /warps.
+== /warpicon elsewhere (player) -> 0
+text <#ff7b7b>✖ No warp called elsewhere. <#8a91a8>Try /warps.
+reply 1 <#ff7b7b>✖ No warp called elsewhere. <#8a91a8>Try /warps.
+== /warp (player) -> 0
+task 1 1 0 1649165614
+== the warps menu -> 0
+screen Warps (2)
+track 2 as view 4
+shows 12 minecraft:beacon x1 "<white><bold>hub" lore <#c9d1e6>Overworld /  / <#8ea2ff>» Click to teleport
+shows 13 minecraft:grass_block x1 "<white><bold>主城" lore <#c9d1e6>Overworld /  / <#8ea2ff>» Click to teleport
+write 1 1 1 OpenMenu 136
+== click on a warp -> 0
+close view 4
+message 1 1713307614 180 0
+== click on a warp: message 1713307614 -> 0
+teleport 1 10.50 64.00 -20.50
+write 1 1 0 EssData 257
+write 1 1 1 EssLive 227
+text <#7bd88f>✔ <#c9d1e6>Warping to <white>主城<#c9d1e6>.
+send 1 <#7bd88f>✔ <#c9d1e6>Warping to <white>主城<#c9d1e6>.
+== /warpicon hub reset (player) -> 0
+write 0 0 0 ServerData 299
+text <#7bd88f>✔ <#c9d1e6>Warp <white>hub<#c9d1e6> has its usual icon again.
+reply 0 <#7bd88f>✔ <#c9d1e6>Warp <white>hub<#c9d1e6> has its usual icon again.
+== /kits (player) -> 0
+task 1 1 0 1649165614
+== the kits menu -> 0
+screen Kits (2)
+track 3 as view 5
+shows 12 minecraft:stone_sword x1 "<white><bold>starter" lore <#c9d1e6>3 items <#8a91a8>· every 1d / <#7bd88f>✔ Ready to take /  / <#8ea2ff>» Click to take it / <#8ea2ff>» Right-click to look inside
+shows 13 NOT minecraft:nope x1 "<white><bold>odd" lore <#c9d1e6>1 item <#8a91a8>· every 1d / <#7bd88f>✔ Ready to take /  / <#8ea2ff>» Click to take it / <#8ea2ff>» Right-click to look inside
+shows 13 minecraft:chest x1 "<white><bold>odd" lore <#c9d1e6>1 item <#8a91a8>· every 1d / <#7bd88f>✔ Ready to take /  / <#8ea2ff>» Click to take it / <#8ea2ff>» Right-click to look inside
+write 1 1 1 OpenMenu 135
+== right-click on a kit -> 0
+screen Kit: odd
+track 4 as view 6
+shows 0 NOT minecraft:nope x1
+shows 9 minecraft:arrow x1 "<white>« All kits"
+shows 13 minecraft:chest x1 "<white><bold>Take this kit" lore <#c9d1e6>1 item <#8a91a8>· every 1d / <#7bd88f>✔ Ready to take
+write 1 1 1 OpenMenu 112
+== back to all kits -> 0
+screen Kits (2)
+track 3 as view 7
+shows 12 minecraft:stone_sword x1 "<white><bold>starter" lore <#c9d1e6>3 items <#8a91a8>· every 1d / <#7bd88f>✔ Ready to take /  / <#8ea2ff>» Click to take it / <#8ea2ff>» Right-click to look inside
+shows 13 NOT minecraft:nope x1 "<white><bold>odd" lore <#c9d1e6>1 item <#8a91a8>· every 1d / <#7bd88f>✔ Ready to take /  / <#8ea2ff>» Click to take it / <#8ea2ff>» Right-click to look inside
+shows 13 minecraft:chest x1 "<white><bold>odd" lore <#c9d1e6>1 item <#8a91a8>· every 1d / <#7bd88f>✔ Ready to take /  / <#8ea2ff>» Click to take it / <#8ea2ff>» Right-click to look inside
+write 1 1 1 OpenMenu 135
+== click on a kit -> 0
+close view 7
+message 1 1704780639 48 0
+== click on a kit: message 1704780639 -> 0
+text <#ff7b7b>✖ Calcite doesn't know the kit's minecraft:nope (not_found).
+send 1 <#ff7b7b>✖ Calcite doesn't know the kit's minecraft:nope (not_found).
+== /showkit starter (player) -> 0
+task 1 1 0 1649165614
+== the kit menu -> 0
+screen Kit: starter
+track 4 as view 8
+shows 0 minecraft:stone_sword x1
+shows 1 minecraft:stone_pickaxe x1
+shows 2 minecraft:bread x16
+shows 9 minecraft:arrow x1 "<white>« All kits"
+shows 13 minecraft:chest x1 "<white><bold>Take this kit" lore <#c9d1e6>3 items <#8a91a8>· every 1d / <#7bd88f>✔ Ready to take
+write 1 1 1 OpenMenu 116
+== /homes, two pages (player) -> 0
+check calcentials.sethome.unlimited
+screen Homes (30)
+track 1 as view 9
+shows 10 minecraft:lime_bed x1 "<white><bold>h01" lore <#c9d1e6>Overworld <#8a91a8>· <white>10, 64, -21 /  / <#8ea2ff>» Click to teleport
+shows 11 minecraft:yellow_bed x1 "<white><bold>h02" lore <#c9d1e6>Overworld <#8a91a8>· <white>10, 64, -21 /  / <#8ea2ff>» Click to teleport
+shows 12 minecraft:purple_bed x1 "<white><bold>h03" lore <#c9d1e6>Overworld <#8a91a8>· <white>10, 64, -21 /  / <#8ea2ff>» Click to teleport
+shows 13 minecraft:orange_bed x1 "<white><bold>h04" lore <#c9d1e6>Overworld <#8a91a8>· <white>10, 64, -21 /  / <#8ea2ff>» Click to teleport
+shows 14 minecraft:cyan_bed x1 "<white><bold>h05" lore <#c9d1e6>Overworld <#8a91a8>· <white>10, 64, -21 /  / <#8ea2ff>» Click to teleport
+shows 15 minecraft:pink_bed x1 "<white><bold>h06" lore <#c9d1e6>Overworld <#8a91a8>· <white>10, 64, -21 /  / <#8ea2ff>» Click to teleport
+shows 16 minecraft:blue_bed x1 "<white><bold>h07" lore <#c9d1e6>Overworld <#8a91a8>· <white>10, 64, -21 /  / <#8ea2ff>» Click to teleport
+shows 19 minecraft:green_bed x1 "<white><bold>h08" lore <#c9d1e6>Overworld <#8a91a8>· <white>10, 64, -21 /  / <#8ea2ff>» Click to teleport
+shows 20 minecraft:magenta_bed x1 "<white><bold>h09" lore <#c9d1e6>Overworld <#8a91a8>· <white>10, 64, -21 /  / <#8ea2ff>» Click to teleport
+shows 21 minecraft:light_blue_bed x1 "<white><bold>h10" lore <#c9d1e6>Overworld <#8a91a8>· <white>10, 64, -21 /  / <#8ea2ff>» Click to teleport
+shows 22 minecraft:red_bed x1 "<white><bold>h11" lore <#c9d1e6>Overworld <#8a91a8>· <white>10, 64, -21 /  / <#8ea2ff>» Click to teleport
+shows 23 minecraft:lime_bed x1 "<white><bold>h12" lore <#c9d1e6>Overworld <#8a91a8>· <white>10, 64, -21 /  / <#8ea2ff>» Click to teleport
+shows 24 minecraft:yellow_bed x1 "<white><bold>h13" lore <#c9d1e6>Overworld <#8a91a8>· <white>10, 64, -21 /  / <#8ea2ff>» Click to teleport
+shows 25 minecraft:purple_bed x1 "<white><bold>h14" lore <#c9d1e6>Overworld <#8a91a8>· <white>10, 64, -21 /  / <#8ea2ff>» Click to teleport
+shows 28 minecraft:orange_bed x1 "<white><bold>h15" lore <#c9d1e6>Overworld <#8a91a8>· <white>10, 64, -21 /  / <#8ea2ff>» Click to teleport
+shows 29 minecraft:cyan_bed x1 "<white><bold>h16" lore <#c9d1e6>Overworld <#8a91a8>· <white>10, 64, -21 /  / <#8ea2ff>» Click to teleport
+shows 30 minecraft:pink_bed x1 "<white><bold>h17" lore <#c9d1e6>Overworld <#8a91a8>· <white>10, 64, -21 /  / <#8ea2ff>» Click to teleport
+shows 31 minecraft:blue_bed x1 "<white><bold>h18" lore <#c9d1e6>Overworld <#8a91a8>· <white>10, 64, -21 /  / <#8ea2ff>» Click to teleport
+shows 32 minecraft:green_bed x1 "<white><bold>h19" lore <#c9d1e6>Overworld <#8a91a8>· <white>10, 64, -21 /  / <#8ea2ff>» Click to teleport
+shows 33 minecraft:gray_bed x1 "<white><bold>h20" lore <#c9d1e6>Overworld <#8a91a8>· <white>10, 64, -21 /  / <#8ea2ff>» Click to teleport
+shows 34 minecraft:light_blue_bed x1 "<white><bold>h21" lore <#c9d1e6>Overworld <#8a91a8>· <white>10, 64, -21 /  / <#8ea2ff>» Click to teleport
+shows 37 minecraft:red_bed x1 "<white><bold>h22" lore <#c9d1e6>Overworld <#8a91a8>· <white>10, 64, -21 /  / <#8ea2ff>» Click to teleport
+shows 38 minecraft:lime_bed x1 "<white><bold>h23" lore <#c9d1e6>Overworld <#8a91a8>· <white>10, 64, -21 /  / <#8ea2ff>» Click to teleport
+shows 39 minecraft:yellow_bed x1 "<white><bold>h24" lore <#c9d1e6>Overworld <#8a91a8>· <white>10, 64, -21 /  / <#8ea2ff>» Click to teleport
+shows 40 minecraft:purple_bed x1 "<white><bold>h25" lore <#c9d1e6>Overworld <#8a91a8>· <white>10, 64, -21 /  / <#8ea2ff>» Click to teleport
+shows 41 minecraft:orange_bed x1 "<white><bold>h26" lore <#c9d1e6>Overworld <#8a91a8>· <white>10, 64, -21 /  / <#8ea2ff>» Click to teleport
+shows 42 minecraft:cyan_bed x1 "<white><bold>h27" lore <#c9d1e6>Overworld <#8a91a8>· <white>10, 64, -21 /  / <#8ea2ff>» Click to teleport
+shows 43 minecraft:pink_bed x1 "<white><bold>h28" lore <#c9d1e6>Overworld <#8a91a8>· <white>10, 64, -21 /  / <#8ea2ff>» Click to teleport
+shows 50 minecraft:arrow x1 "<white>Next page »" lore <#8a91a8>1/2
+write 1 1 1 OpenMenu 401
+== the next page -> 0
+check calcentials.sethome.unlimited
+screen Homes (30)
+track 1 as view 10
+shows 12 minecraft:blue_bed x1 "<white><bold>h29" lore <#c9d1e6>Overworld <#8a91a8>· <white>10, 64, -21 /  / <#8ea2ff>» Click to teleport
+shows 13 minecraft:black_bed x1 "<white><bold>h30" lore <#c9d1e6>Overworld <#8a91a8>· <white>10, 64, -21 /  / <#8ea2ff>» Click to teleport
+shows 48 minecraft:arrow x1 "<white>« Previous page" lore <#8a91a8>2/2
+write 1 1 1 OpenMenu 193
+== the page before -> 0
+check calcentials.sethome.unlimited
+screen Homes (30)
+track 1 as view 11
+shows 10 minecraft:lime_bed x1 "<white><bold>h01" lore <#c9d1e6>Overworld <#8a91a8>· <white>10, 64, -21 /  / <#8ea2ff>» Click to teleport
+shows 11 minecraft:yellow_bed x1 "<white><bold>h02" lore <#c9d1e6>Overworld <#8a91a8>· <white>10, 64, -21 /  / <#8ea2ff>» Click to teleport
+shows 12 minecraft:purple_bed x1 "<white><bold>h03" lore <#c9d1e6>Overworld <#8a91a8>· <white>10, 64, -21 /  / <#8ea2ff>» Click to teleport
+shows 13 minecraft:orange_bed x1 "<white><bold>h04" lore <#c9d1e6>Overworld <#8a91a8>· <white>10, 64, -21 /  / <#8ea2ff>» Click to teleport
+shows 14 minecraft:cyan_bed x1 "<white><bold>h05" lore <#c9d1e6>Overworld <#8a91a8>· <white>10, 64, -21 /  / <#8ea2ff>» Click to teleport
+shows 15 minecraft:pink_bed x1 "<white><bold>h06" lore <#c9d1e6>Overworld <#8a91a8>· <white>10, 64, -21 /  / <#8ea2ff>» Click to teleport
+shows 16 minecraft:blue_bed x1 "<white><bold>h07" lore <#c9d1e6>Overworld <#8a91a8>· <white>10, 64, -21 /  / <#8ea2ff>» Click to teleport
+shows 19 minecraft:green_bed x1 "<white><bold>h08" lore <#c9d1e6>Overworld <#8a91a8>· <white>10, 64, -21 /  / <#8ea2ff>» Click to teleport
+shows 20 minecraft:magenta_bed x1 "<white><bold>h09" lore <#c9d1e6>Overworld <#8a91a8>· <white>10, 64, -21 /  / <#8ea2ff>» Click to teleport
+shows 21 minecraft:light_blue_bed x1 "<white><bold>h10" lore <#c9d1e6>Overworld <#8a91a8>· <white>10, 64, -21 /  / <#8ea2ff>» Click to teleport
+shows 22 minecraft:red_bed x1 "<white><bold>h11" lore <#c9d1e6>Overworld <#8a91a8>· <white>10, 64, -21 /  / <#8ea2ff>» Click to teleport
+shows 23 minecraft:lime_bed x1 "<white><bold>h12" lore <#c9d1e6>Overworld <#8a91a8>· <white>10, 64, -21 /  / <#8ea2ff>» Click to teleport
+shows 24 minecraft:yellow_bed x1 "<white><bold>h13" lore <#c9d1e6>Overworld <#8a91a8>· <white>10, 64, -21 /  / <#8ea2ff>» Click to teleport
+shows 25 minecraft:purple_bed x1 "<white><bold>h14" lore <#c9d1e6>Overworld <#8a91a8>· <white>10, 64, -21 /  / <#8ea2ff>» Click to teleport
+shows 28 minecraft:orange_bed x1 "<white><bold>h15" lore <#c9d1e6>Overworld <#8a91a8>· <white>10, 64, -21 /  / <#8ea2ff>» Click to teleport
+shows 29 minecraft:cyan_bed x1 "<white><bold>h16" lore <#c9d1e6>Overworld <#8a91a8>· <white>10, 64, -21 /  / <#8ea2ff>» Click to teleport
+shows 30 minecraft:pink_bed x1 "<white><bold>h17" lore <#c9d1e6>Overworld <#8a91a8>· <white>10, 64, -21 /  / <#8ea2ff>» Click to teleport
+shows 31 minecraft:blue_bed x1 "<white><bold>h18" lore <#c9d1e6>Overworld <#8a91a8>· <white>10, 64, -21 /  / <#8ea2ff>» Click to teleport
+shows 32 minecraft:green_bed x1 "<white><bold>h19" lore <#c9d1e6>Overworld <#8a91a8>· <white>10, 64, -21 /  / <#8ea2ff>» Click to teleport
+shows 33 minecraft:gray_bed x1 "<white><bold>h20" lore <#c9d1e6>Overworld <#8a91a8>· <white>10, 64, -21 /  / <#8ea2ff>» Click to teleport
+shows 34 minecraft:light_blue_bed x1 "<white><bold>h21" lore <#c9d1e6>Overworld <#8a91a8>· <white>10, 64, -21 /  / <#8ea2ff>» Click to teleport
+shows 37 minecraft:red_bed x1 "<white><bold>h22" lore <#c9d1e6>Overworld <#8a91a8>· <white>10, 64, -21 /  / <#8ea2ff>» Click to teleport
+shows 38 minecraft:lime_bed x1 "<white><bold>h23" lore <#c9d1e6>Overworld <#8a91a8>· <white>10, 64, -21 /  / <#8ea2ff>» Click to teleport
+shows 39 minecraft:yellow_bed x1 "<white><bold>h24" lore <#c9d1e6>Overworld <#8a91a8>· <white>10, 64, -21 /  / <#8ea2ff>» Click to teleport
+shows 40 minecraft:purple_bed x1 "<white><bold>h25" lore <#c9d1e6>Overworld <#8a91a8>· <white>10, 64, -21 /  / <#8ea2ff>» Click to teleport
+shows 41 minecraft:orange_bed x1 "<white><bold>h26" lore <#c9d1e6>Overworld <#8a91a8>· <white>10, 64, -21 /  / <#8ea2ff>» Click to teleport
+shows 42 minecraft:cyan_bed x1 "<white><bold>h27" lore <#c9d1e6>Overworld <#8a91a8>· <white>10, 64, -21 /  / <#8ea2ff>» Click to teleport
+shows 43 minecraft:pink_bed x1 "<white><bold>h28" lore <#c9d1e6>Overworld <#8a91a8>· <white>10, 64, -21 /  / <#8ea2ff>» Click to teleport
+shows 50 minecraft:arrow x1 "<white>Next page »" lore <#8a91a8>1/2
+write 1 1 1 OpenMenu 401
+== /setjail cell (player) -> 0
+write 0 0 0 ServerData 395
+text <#7bd88f>✔ <#c9d1e6>Jail <white>cell<#c9d1e6> set.
+reply 0 <#7bd88f>✔ <#c9d1e6>Jail <white>cell<#c9d1e6> set.
+== /homes (Alex, before jail) -> 0
+check calcentials.sethome.unlimited
+check calcentials.sethome.multiple.vip
+check calcentials.sethome.multiple.staff
+screen Homes (5/5)
+track 1 as view 12
+shows 11 minecraft:light_gray_bed x1 "<white><bold>four" lore <#c9d1e6>Overworld <#8a91a8>· <white>30, 64, -21 /  / <#8ea2ff>» Click to teleport
+shows 12 minecraft:gray_bed x1 "<white><bold>one" lore <#c9d1e6>Overworld <#8a91a8>· <white>30, 64, -21 /  / <#8ea2ff>» Click to teleport
+shows 13 minecraft:pink_bed x1 "<white><bold>three" lore <#c9d1e6>Overworld <#8a91a8>· <white>30, 64, -21 /  / <#8ea2ff>» Click to teleport
+shows 14 minecraft:orange_bed x1 "<white><bold>two" lore <#c9d1e6>Overworld <#8a91a8>· <white>30, 64, -21 /  / <#8ea2ff>» Click to teleport
+shows 15 minecraft:pink_bed x1 "<white><bold>五" lore <#c9d1e6>Overworld <#8a91a8>· <white>30, 64, -21 /  / <#8ea2ff>» Click to teleport
+write 1 2 1 OpenMenu 160
+== /jail Alex cell (player) -> 0
+by_name Alex
+check calcentials.jail.exempt
+write 0 0 0 Standing/2-2 200
+write 0 0 0 Sanctions 65
+message 1 992135692 164 0
+text <#7bd88f>✔ <#c9d1e6>Jailed <white>Alex<#c9d1e6> in <white>cell<#c9d1e6> until unjailed.
+reply 0 <#7bd88f>✔ <#c9d1e6>Jailed <white>Alex<#c9d1e6> in <white>cell<#c9d1e6> until unjailed.
+== /jail Alex cell: message 992135692 -> 0
+write 1 2 0 EssData 836
+teleport 2 10.50 64.00 -20.50
+text <#ff7b7b>✖ You've been jailed until unjailed
+send 2 <#ff7b7b>✖ You've been jailed until unjailed
+== click on a home in jail -> 0
+close view 12
+== /unjail Alex (player) -> 0
+by_name Alex
+remove 0 0 Standing/2-2
+write 0 0 0 Sanctions 51
+message 1 1784846100 15 0
+text <#7bd88f>✔ <#c9d1e6>Released <white>Alex<#c9d1e6>.
+reply 0 <#7bd88f>✔ <#c9d1e6>Released <white>Alex<#c9d1e6>.
+== /unjail Alex: message 1784846100 -> 0
+write 1 2 0 EssData 735
+teleport 2 30.50 64.00 -20.50
+text <#7bd88f>✔ <#c9d1e6>You're out of jail.
+send 2 <#7bd88f>✔ <#c9d1e6>You're out of jail.
+== /homes (no menus on the server) (Alex) -> 0
+check calcentials.sethome.unlimited
+check calcentials.sethome.multiple.vip
+check calcentials.sethome.multiple.staff
+reply 0 <#8ea2ff>Homes <#8a91a8>(5)<#8ea2ff>: <white>[four](run_command /home four | <white>Click to teleport/<#8a91a8>/home four)<#8a91a8>, <white>[one](run_command /home one | <white>Click to teleport/<#8a91a8>/home one)<#8a91a8>, <white>[three](run_command /home three | <white>Click to teleport/<#8a91a8>/home three)<#8a91a8>, <white>[two](run_command /home two | <white>Click to teleport/<#8a91a8>/home two)<#8a91a8>, <white>[五](run_command /home 五 | <white>Click to teleport/<#8a91a8>/home 五)
+== /kits (no menus on the server) (player) -> 0
+task 1 1 0 1649165614
+== the kits menu (no menus on the server) -> 0
+send 1 <#8ea2ff>Kits <#8a91a8>(2)<#8ea2ff>: <white>[starter](run_command /kit starter | <white>Click to take it/<#8a91a8>/kit starter)<#8a91a8>, <white>[odd](run_command /kit odd | <white>Click to take it/<#8a91a8>/kit odd)
+== /showkit starter (no menus on the server) (player) -> 0
+task 1 1 0 1649165614
+== the kit menu (no menus on the server) -> 0
+text <#8ea2ff>Kit starter: <white>1 × stone_sword<#8a91a8>, <white>1 × stone_pickaxe<#8a91a8>, <white>16 × bread
+send 1 <#8ea2ff>Kit starter: <white>1 × stone_sword<#8a91a8>, <white>1 × stone_pickaxe<#8a91a8>, <white>16 × bread
+== /trash (no menus on the server) (player) -> 0
+text <#ff7b7b>✖ This server can't show that screen. <#8a91a8>It needs a newer Calcite.
+reply 1 <#ff7b7b>✖ This server can't show that screen. <#8a91a8>It needs a newer Calcite.
+== heartbeat -> 0
+remove 0 1 Palette
+write 0 0 1 ParsedConfig 1777
+write 0 0 1 QuickSettings 503
+message 1 645371006 15 0
+message 1 645371006 15 0
+== /homes (menus off) (Alex) -> 0
+reply 0 <#8ea2ff>Homes <#8a91a8>(5)<#8ea2ff>: <white>[four](run_command /home four | <white>Click to teleport/<#8a91a8>/home four)<#8a91a8>, <white>[one](run_command /home one | <white>Click to teleport/<#8a91a8>/home one)<#8a91a8>, <white>[three](run_command /home three | <white>Click to teleport/<#8a91a8>/home three)<#8a91a8>, <white>[two](run_command /home two | <white>Click to teleport/<#8a91a8>/home two)<#8a91a8>, <white>[五](run_command /home 五 | <white>Click to teleport/<#8a91a8>/home 五)
+== /home (menus off) (Alex) -> 0
+reply 0 <#8ea2ff>Homes <#8a91a8>(5)<#8ea2ff>: <white>[four](run_command /home four | <white>Click to teleport/<#8a91a8>/home four)<#8a91a8>, <white>[one](run_command /home one | <white>Click to teleport/<#8a91a8>/home one)<#8a91a8>, <white>[three](run_command /home three | <white>Click to teleport/<#8a91a8>/home three)<#8a91a8>, <white>[two](run_command /home two | <white>Click to teleport/<#8a91a8>/home two)<#8a91a8>, <white>[五](run_command /home 五 | <white>Click to teleport/<#8a91a8>/home 五)
+== /warps (menus off) (player) -> 0
+reply 0 <#8ea2ff>Warps <#8a91a8>(2)<#8ea2ff>: <white>[hub](run_command /warp hub | <white>Click to teleport/<#8a91a8>/warp hub)<#8a91a8>, <white>[主城](run_command /warp 主城 | <white>Click to teleport/<#8a91a8>/warp 主城)
+== /kits (menus off) (player) -> 0
+reply 0 <#8ea2ff>Kits <#8a91a8>(1)<#8ea2ff>: <white>[starter](run_command /kit starter | <white>Click to take it/<#8a91a8>/kit starter)
+== /showkit starter (menus off) (player) -> 0
+text <#8ea2ff>Kit starter: <white>1 × stone_sword<#8a91a8>, <white>1 × stone_pickaxe<#8a91a8>, <white>16 × bread
+reply 0 <#8ea2ff>Kit starter: <white>1 × stone_sword<#8a91a8>, <white>1 × stone_pickaxe<#8a91a8>, <white>16 × bread
+== heartbeat -> 0
+remove 0 1 Palette
+write 0 0 1 ParsedConfig 1777
+write 0 0 1 QuickSettings 503
+message 1 645371006 15 0
+message 1 645371006 15 0
+tab /home o -> 0 from 0: one
+tab /home 五 -> 0 from 0: 五
+tab /sethome (none of his start so) -> 0 from 0: 
+tab /warp  -> 0 from 0: hub, 主城
+tab /warp 主城 A -> 0 from 3: Alex
+tab /warp hub A (without .others) -> 0 from 4: 
+tab /kit s -> 0 from 0: starter
+tab /kit starter st -> 0 from 8: Steve
+tab /sell d -> 0 from 0: diamond
+tab /jail Alex c -> 0 from 0: cell
+tab /jail Alex cell 1 -> 0 from 5: 10m, 1h, 1d
+tab /seen A -> 0 from 0: Alex
+tab /ptime n -> 0 from 0: noon, night
+tab /pweather  -> 0 from 0: clear, rain, thunder, reset
+tab /itemlore  -> 0 from 0: add, set, clear
+== load for items -> 0
+== /hat (unknown hand) (player) -> 0
+text <#ff7b7b>✖ Calcite can't tell which item you're holding yet.
+reply 1 <#ff7b7b>✖ Calcite can't tell which item you're holding yet.
+== /hat (nothing) (player) -> 0
+text <#ff7b7b>✖ You aren't holding anything.
+reply 1 <#ff7b7b>✖ You aren't holding anything.
+== /more (nothing) (player) -> 0
+text <#ff7b7b>✖ You aren't holding anything.
+reply 1 <#ff7b7b>✖ You aren't holding anything.
+== /hat (player) -> 0
+inventory_set 39 45
+inventory_set 2 0
+text <#7bd88f>✔ <#c9d1e6>Enjoy your new hat.
+reply 0 <#7bd88f>✔ <#c9d1e6>Enjoy your new hat.
+== /hat (off again) (player) -> 0
+inventory_set 39 0
+inventory_set 2 45
+text <#7bd88f>✔ <#c9d1e6>Hat off.
+reply 0 <#7bd88f>✔ <#c9d1e6>Hat off.
+== /hat (cursed) (player) -> 0
+text <#ff7b7b>✖ Your helmet is cursed and won't come off.
+reply 1 <#ff7b7b>✖ Your helmet is cursed and won't come off.
+== /more (player) -> 0
+inventory_set 2 45
+text <#7bd88f>✔ <#c9d1e6>You now have <white>16 carved_pumpkin<#c9d1e6>.
+reply 0 <#7bd88f>✔ <#c9d1e6>You now have <white>16 carved_pumpkin<#c9d1e6>.
+== /more (full) (player) -> 0
+text <#8a91a8>That stack is full already.
+reply 0 <#8a91a8>That stack is full already.
+== /itemname (player) -> 0
+inventory_set 2 216
+text <#7bd88f>✔ <#c9d1e6>Your item is now called <white><gold>Edge <hover:show_text:x>y</white>
+reply 0 <#7bd88f>✔ <#c9d1e6>Your item is now called <white><gold>Edge <hover:show_text:x>y</white>
+== /itemlore (player) -> 0
+text <#ff7b7b>✖ Use /itemlore add \<text>, /itemlore set <line> \<text> or /itemlore clear.
+reply 1 <#ff7b7b>✖ Use /itemlore add \<text>, /itemlore set <line> \<text> or /itemlore clear.
+== /itemlore add (player) -> 0
+inventory_set 2 307
+text <#7bd88f>✔ <#c9d1e6>Line 1 is now: <white><gray>Made by hand
+reply 0 <#7bd88f>✔ <#c9d1e6>Line 1 is now: <white><gray>Made by hand
+== /itemlore add again (player) -> 0
+inventory_set 2 356
+text <#7bd88f>✔ <#c9d1e6>Line 2 is now: <white>Second
+reply 0 <#7bd88f>✔ <#c9d1e6>Line 2 is now: <white>Second
+== /itemlore set 2 (player) -> 0
+inventory_set 2 357
+text <#7bd88f>✔ <#c9d1e6>Line 2 is now: <white>Changed
+reply 0 <#7bd88f>✔ <#c9d1e6>Line 2 is now: <white>Changed
+== /itemlore set 5 (player) -> 0
+text <#ff7b7b>✖ The item has 2 lines. <#8a91a8>Add one with /itemlore add.
+reply 1 <#ff7b7b>✖ The item has 2 lines. <#8a91a8>Add one with /itemlore add.
+== /invsee Alex (player) -> 0
+message 1 1935093582 29 0
+== /invsee Alex: message 1935093582 -> 0
+message 1 747623504 563 0
+== /invsee Alex: message 747623504 -> 0
+write 1 1 1 InvView 564
+task 1 1 0 1615327362
+== the inventory -> 0
+remove 1 1 InvView
+screen Alex's inventory
+track 5 as view 13
+shows 29 minecraft:diamond_sword x1 "<gold>Edge <hover:show_text:x>y" +minecraft:enchantments lore <gray>Made by hand / Changed
+shows 3 minecraft:bread x5
+shows 45 minecraft:carved_pumpkin x1
+shows 50 minecraft:shield x1
+shows 53 minecraft:spyglass x1 "<white>Look again" lore <#8a91a8>This is how it was when you opened it.
+write 1 1 1 OpenMenu 193
+== look again -> 0
+message 1 1935093582 29 0
+== look again: message 1935093582 -> 0
+message 1 747623504 563 0
+== look again: message 747623504 -> 0
+write 1 1 1 InvView 564
+task 1 1 0 1615327362
+== /invsee Alex (console) -> 0
+message 1 1935093582 29 0
+== /invsee Alex (console): message 1935093582 -> 0
+log 2 Alex's inventory (4): 1 × diamond_sword, 5 × bread, 1 × carved_pumpkin, 1 × shield
+== /invsee Alex (no menus on the server) (player) -> 0
+message 1 1935093582 29 0
+== /invsee Alex (no menus on the server): message 1935093582 -> 0
+message 1 747623504 563 0
+== /invsee Alex (no menus on the server): message 747623504 -> 0
+write 1 1 1 InvView 564
+task 1 1 0 1615327362
+== the inventory (no menus on the server) -> 0
+remove 1 1 InvView
+text <#8ea2ff>Alex's inventory <#8a91a8>(4)<#8ea2ff>: <white>1 × diamond_sword<#8a91a8>, <white>5 × bread<#8a91a8>, <white>1 × carved_pumpkin<#8a91a8>, <white>1 × shield
+send 1 <#8ea2ff>Alex's inventory <#8a91a8>(4)<#8ea2ff>: <white>1 × diamond_sword<#8a91a8>, <white>5 × bread<#8a91a8>, <white>1 × carved_pumpkin<#8a91a8>, <white>1 × shield
+== /itemlore clear (player) -> 0
+inventory_set 2 216
+text <#7bd88f>✔ <#c9d1e6>Removed the item's lore.
+reply 0 <#7bd88f>✔ <#c9d1e6>Removed the item's lore.
+== /itemname without a name (player) -> 0
+inventory_set 2 110
+text <#7bd88f>✔ <#c9d1e6>The item has its own name again.
+reply 0 <#7bd88f>✔ <#c9d1e6>The item has its own name again.
+== /trash (player) -> 0
+screen Trash: closing it empties it
+track 6 as view 14
+interactive fffffffff fffffffff
+== /ptime day (player) -> 0
+time 1 1000
+reply 0 <#7bd88f>✔ <#c9d1e6>It stays <white>7:00<#c9d1e6> for you. Undo it with <white>[/ptime reset](run_command /ptime reset | <white>Click to run it/<#8a91a8>/ptime reset)<#c9d1e6>.
+== /ptime 18:30 (player) -> 0
+time 1 12500
+reply 0 <#7bd88f>✔ <#c9d1e6>It stays <white>18:30<#c9d1e6> for you. Undo it with <white>[/ptime reset](run_command /ptime reset | <white>Click to run it/<#8a91a8>/ptime reset)<#c9d1e6>.
+== /ptime 0:05 (player) -> 0
+time 1 18083
+reply 0 <#7bd88f>✔ <#c9d1e6>It stays <white>0:05<#c9d1e6> for you. Undo it with <white>[/ptime reset](run_command /ptime reset | <white>Click to run it/<#8a91a8>/ptime reset)<#c9d1e6>.
+== /ptime 13000 (player) -> 0
+time 1 13000
+reply 0 <#7bd88f>✔ <#c9d1e6>It stays <white>19:00<#c9d1e6> for you. Undo it with <white>[/ptime reset](run_command /ptime reset | <white>Click to run it/<#8a91a8>/ptime reset)<#c9d1e6>.
+== /ptime 24000 (player) -> 0
+text <#ff7b7b>✖ Use a time such as day, noon, night or 18:30, or reset.
+reply 1 <#ff7b7b>✖ Use a time such as day, noon, night or 18:30, or reset.
+== /ptime 7:60 (player) -> 0
+text <#ff7b7b>✖ Use a time such as day, noon, night or 18:30, or reset.
+reply 1 <#ff7b7b>✖ Use a time such as day, noon, night or 18:30, or reset.
+== /ptime soon (player) -> 0
+text <#ff7b7b>✖ Use a time such as day, noon, night or 18:30, or reset.
+reply 1 <#ff7b7b>✖ Use a time such as day, noon, night or 18:30, or reset.
+== /ptime reset (player) -> 0
+time 0 0
+text <#7bd88f>✔ <#c9d1e6>You see the world's time again.
+reply 0 <#7bd88f>✔ <#c9d1e6>You see the world's time again.
+== /pweather sun (player) -> 0
+weather 0
+reply 0 <#7bd88f>✔ <#c9d1e6>Your weather is now <white>clear<#c9d1e6>. Undo it with <white>[/pweather reset](run_command /pweather reset | <white>Click to run it/<#8a91a8>/pweather reset)<#c9d1e6>.
+== /pweather rain (player) -> 0
+weather 1
+reply 0 <#7bd88f>✔ <#c9d1e6>Your weather is now <white>rain<#c9d1e6>. Undo it with <white>[/pweather reset](run_command /pweather reset | <white>Click to run it/<#8a91a8>/pweather reset)<#c9d1e6>.
+== /pweather thunder (player) -> 0
+weather 2
+reply 0 <#7bd88f>✔ <#c9d1e6>Your weather is now <white>thunder<#c9d1e6>. Undo it with <white>[/pweather reset](run_command /pweather reset | <white>Click to run it/<#8a91a8>/pweather reset)<#c9d1e6>.
+== /pweather hail (player) -> 0
+text <#ff7b7b>✖ Use clear, rain, thunder or reset.
+reply 1 <#ff7b7b>✖ Use clear, rain, thunder or reset.
+== /pweather reset (player) -> 0
+weather -1
+text <#7bd88f>✔ <#c9d1e6>You see the world's weather again.
+reply 0 <#7bd88f>✔ <#c9d1e6>You see the world's weather again.
+== load for the countdown -> 0
+== heartbeat -> 0
+remove 0 1 Palette
+write 0 0 1 ParsedConfig 1777
+write 0 0 1 QuickSettings 503
+message 1 645371006 15 0
+message 1 645371006 15 0
+write 0 0 1 Idle 199
+== /sethome (player) -> 0
+write 1 1 0 EssData 257
+text <#7bd88f>✔ <#c9d1e6>Home <white>home<#c9d1e6> set.
+reply 0 <#7bd88f>✔ <#c9d1e6>Home <white>home<#c9d1e6> set.
+== /home (with a delay) (player) -> 0
+check calcentials.teleport.bypass
+task 1 20 0 1231724990
+task 1 60 0 1799242267
+write 1 1 1 EssLive 227
+text <#c9d1e6>Teleporting in <white>3s<#c9d1e6>. Don't move.
+reply 0 <#c9d1e6>Teleporting in <white>3s<#c9d1e6>. Don't move.
+== 2 seconds left -> 0
+text <#c9d1e6>Teleporting in <white>2<#c9d1e6>…
+hotbar 1 <#c9d1e6>Teleporting in <white>2<#c9d1e6>…
+task 1 20 0 1231724990
+== 1 second left -> 0
+text <#c9d1e6>Teleporting in <white>1<#c9d1e6>…
+hotbar 1 <#c9d1e6>Teleporting in <white>1<#c9d1e6>…
+== a teleport that was replaced -> 0
+== walked off -> 0
+write 1 1 1 EssLive 227
+text <#ff7b7b>✖
+hotbar 1 <#ff7b7b>✖
+text <#ff7b7b>✖ Teleport cancelled because you moved.
+send 1 <#ff7b7b>✖ Teleport cancelled because you moved.
+== a second after that -> 0
+== heartbeat -> 0
+remove 0 1 Palette
+write 0 0 1 ParsedConfig 1777
+write 0 0 1 QuickSettings 503
+message 1 645371006 15 0
+message 1 645371006 15 0

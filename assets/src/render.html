@@ -10,13 +10,14 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,800&family=DM+Mono:wght@400;500&family=Jersey+20&family=DotGothic16&family=Noto+Sans+SC:wght@700&family=Noto+Sans+JP:wght@700&display=block" rel="stylesheet">
 <style>
-  :root { --paper: #f8f8f5; --ink: #1838d0; --deep: #1a2766; --sky: #8ea2ff; --night: #0f1540; }
+  /* Golden hour: five parts, with blue as the accent. */
+  :root { --paper: #fff3d6; --ink: #ee4b1a; --deep: #5a1a3a; --sky: #ffc043; --night: #2a0f35; }
   * { box-sizing: border-box; margin: 0; padding: 0; }
   html, body { width: 100%; height: 100%; overflow: hidden; }
   body { background: var(--bg); color: var(--fg); font-family: "Bricolage Grotesque", system-ui, sans-serif; }
   body.day { --bg: var(--paper); --fg: var(--ink); --soft: var(--deep); }
   body.dusk { --bg: var(--ink); --fg: var(--paper); --soft: var(--paper); }
-  body.night { --bg: var(--night); --fg: var(--paper); --soft: #c9d1e6; --panel: #060a26; }
+  body.night { --bg: var(--night); --fg: var(--paper); --soft: #f3d9c4; --panel: #16061d; }
   body.clear { background: transparent; }
   canvas { position: absolute; image-rendering: pixelated; }
   .abs { position: absolute; }
@@ -46,25 +47,28 @@
   .tag { position: absolute; display: flex; justify-content: center; align-items: center; white-space: pre; background: var(--tag); color: #fff; font-family: "Jersey 20"; font-size: 46px; line-height: 1; padding: 4px 16px 8px;
     clip-path: polygon(8px 0, calc(100% - 8px) 0, calc(100% - 8px) 8px, 100% 8px, 100% calc(100% - 8px), calc(100% - 8px) calc(100% - 8px), calc(100% - 8px) 100%, 8px 100%, 8px calc(100% - 8px), 0 calc(100% - 8px), 0 8px, 8px 8px); }
   .post { position: absolute; width: 8px; background: var(--tag); }
-  body.day { --tag: var(--night); } body.dusk { --tag: var(--night); } body.night { --tag: var(--ink); }
+  body.day { --tag: var(--night); } body.dusk { --tag: var(--night); } body.night { --tag: #1838d0; }
   .px { position: absolute; font-family: "Jersey 20"; font-synthesis: none; white-space: pre; line-height: 1; }
-  .index { position: absolute; display: grid; grid-template-columns: repeat(8, auto); justify-content: space-between; font: 39px/40px "Jersey 20"; color: var(--fg); }
-  .index b { display: flex; align-items: center; gap: 12px; font-weight: 400; color: var(--sky); margin-bottom: 4px; } .index * + b { margin-top: 28px; }
-  .index b img { height: 30px; image-rendering: pixelated; } .index span { display: block; }
-  .code em { font-style: normal; color: #7a83ad; }
+  .index { position: absolute; display: grid; grid-template-columns: repeat(9, auto); justify-content: space-between; font: 36px/38px "Jersey 20"; color: var(--fg); }
+  .index b { display: flex; align-items: center; gap: 9px; font-weight: 400; color: var(--sky); margin-bottom: 4px; } .index * + b { margin-top: 24px; }
+  .index b img { height: 26px; image-rendering: pixelated; } .index span { display: block; }
+  .code em { font-style: normal; color: #a07a78; }
 </style>
 </head>
 <body>
 <script>
 // --- colours -------------------------------------------------------------------------------------
-const PAPER = "#f8f8f5", INK = "#1838d0", DEEP = "#1a2766", SKY = "#8ea2ff", NIGHT = "#0f1540";
+const which = location.hash.slice(1) || "gallery-hero";
+const [PAPER, INK, DEEP, SKY, NIGHT] = ["#fff3d6", "#ee4b1a", "#5a1a3a", "#ffc043", "#2a0f35"];
+// The accent at golden hour, for people, portals and awnings.
+const BLUE = "#1838d0", LILAC = "#8ea2ff", SKIN = "#f5c39a", BROWN = "#8a4a22";
 // Calcentials' six chat colours, as config.toml has them.
 const ROLES = { primary: "#8ea2ff", text: "#c9d1e6", value: "#ffffff", success: "#7bd88f", error: "#ff7b7b", muted: "#8a91a8" };
 // What each part of a landscape is drawn in: the far hills, the near ground, and light in windows.
 const LOOKS = {
   day: { bg: PAPER, far: SKY, near: INK, body: INK, cut: PAPER, glow: SKY },
-  dusk: { bg: INK, far: SKY, near: PAPER, body: PAPER, cut: INK, glow: SKY },
-  night: { bg: NIGHT, far: INK, near: SKY, body: PAPER, cut: NIGHT, glow: SKY },
+  dusk: { bg: INK, far: DEEP, near: PAPER, body: PAPER, cut: INK, glow: SKY },
+  night: { bg: NIGHT, far: DEEP, near: INK, body: PAPER, cut: NIGHT, glow: SKY },
 };
 
 // --- pixels --------------------------------------------------------------------------------------
@@ -191,6 +195,8 @@ function world(g, look, o) {
     const y = Math.round(sum / (to - from));
     for (let x = from - 26; x < to + 26; x++) if (x >= 0 && x < w) { const t = Math.max(0, from - x, x - to + 1) / 27; near[x] = Math.round(y + (near[x] - y) * t * t * (3 - 2 * t)); }
   }
+  // A sky that dissolves upwards from row `o.sky[2]`, where it's solid, to row `o.sky[1]`.
+  if (o.sky) { const [col, top, foot] = o.sky; for (let y = top; y < h; y++) for (let x = 0; x < w; x++) if ((y - top) / (foot - top) > BAYER[y % 8][x % 8]) g.put(x, y, col); }
   if (o.sun) {
     const [sx, sy, sr, col] = o.sun;
     for (let y = -sr; y <= sr; y++) for (let x = -sr; x <= sr; x++) {
@@ -364,10 +370,11 @@ function bolt(g, x, y0, y1, col, edge) {
 // What `draw` draws around (0, ground), at `k` times the size, with its ground at row `y`.
 function zoom(g, k, x, y, w, h, draw) { const s = new Grid(w, h); draw(s, h); const edge = s.at.map((c, i) => !c && i < w * (h - 1) && [-1, 1, -w, w].some(d => s.at[i + d])); s.at.forEach((c, i) => { if (edge[i]) c = NIGHT; if (c) g.box(x + (i % w) * k, y - (h - Math.floor(i / w)) * k, k, k, c); }); }
 // One of the small players, with a clear edge.
-function small(g, name, x, ground, edge, [a, b, c]) { const rows = SPRITES[name + "2"]; for (const [dx, dy] of [[-1, 0], [1, 0], [0, -1]]) g.sprite(rows, x + dx, ground + dy, 1, edge, edge, edge); g.sprite(rows, x, ground, 1, a, b, c); }
+function small(g, name, x, ground, edge, [a, b, c]) { [a, b, c] = name === "alex" ? [SKIN, LILAC, DEEP] : [SKIN, NIGHT, BLUE]; const rows = SPRITES[name + "2"]; for (const [dx, dy] of [[-1, 0], [1, 0], [0, -1]]) g.sprite(rows, x + dx, ground + dy, 1, edge, edge, edge); g.sprite(rows, x, ground, 1, a, b, c); }
 // The point `t` of the way along the bend that dots() draws.
 const along = ([x0, y0], [x1, y1], bend, t) => { const mx = (x0 + x1) / 2, my = (y0 + y1) / 2 - bend; return [(1 - t) ** 2 * x0 + 2 * t * (1 - t) * mx + t * t * x1, (1 - t) ** 2 * y0 + 2 * t * (1 - t) * my + t * t * y1].map(Math.round); };
-const STEVE = { skin: PAPER, hair: NIGHT, eye: NIGHT, shirt: "#5b78f0", shirt2: "#4159cf", shirt3: "#7690ff", legs: "#2947dc", legs2: "#12279a", shoe: NIGHT };
+const DAYSKIN = SKIN;
+const STEVE = { skin: SKIN, hair: NIGHT, eye: NIGHT, shirt: "#5b78f0", shirt2: "#4159cf", shirt3: "#7690ff", legs: "#2947dc", legs2: "#12279a", shoe: NIGHT };
 // A fire on two logs. `t` moves the flame.
 function fire(g, x, y, log, flame, core, t = 0) {
   for (let j = 0; j < 16; j++) for (let i = -8; i <= 8; i++) {
@@ -426,16 +433,76 @@ worth = [
 
 // Every command, by what it's for, in the order of docs/commands.md.
 const COMMANDS = [
-  [["Homes", "house", "sethome home homes delhome renamehome"], ["Warps", "flag", "setwarp warp warps warpinfo delwarp"]],
+  [["Homes", "house", "sethome home homes delhome renamehome"], ["Warps", "flag", "setwarp warp warps warpinfo warpicon delwarp"]],
   [["Spawn", "oak", "setspawn spawn delspawn"], ["Teleport", "arrow", "back tpr settpr tpself tpoffline top bottom jump"]],
-  [["Requests", "letter", "tpa tpahere tpaall tpaccept tpdeny tpacancel tpauto tptoggle"], ["Chat", "bubble", "staffchat clearchat mutechat"]],
-  [["Messages", "mail", "r mail ignore msgtoggle helpop socialspy"], ["Money", "coin", "balance pay paytoggle baltop eco"]],
-  [["Selling", "diamond", "sell worth setworth"], ["Kits", "chest", "kit kits showkit createkit delkit kitreset"], ["Away", "moon", "afk"]],
-  [["Moderation", "cross", "mute unmute tempban kickall"], ["Jails", "bars", "setjail jail unjail jails deljail"], ["Import", "book", "calcentials"]],
+  [["Requests", "letter", "tpa tpahere tpaall tpaccept tpdeny tpacancel tpauto tptoggle"], ["Away", "z", "afk"], ["Import", "book", "calcentials"]],
+  [["Messages", "mail", "r mail ignore msgtoggle helpop socialspy"], ["Chat", "bubble", "staffchat clearchat mutechat"]],
+  [["Money", "coin", "balance pay paytoggle baltop eco sell worth setworth"], ["Your sky", "moon", "ptime pweather"]],
+  [["Items", "sword", "hat more itemname itemlore repair trash invsee"], ["Moderation", "cross", "mute unmute tempban kickall"]],
+  [["Kits", "chest", "kit kits showkit createkit delkit kitreset"], ["Jails", "bars", "setjail jail unjail jails deljail"]],
   [["Info", "sign", "seen playtime whois near getpos compass depth ping rules motd"]],
-  [["Admin", "gear", "heal feed god fly speed flyspeed walkspeed repair lightning broadcast broadcastworld suicide"]],
+  [["Admin", "gear", "heal feed god fly speed flyspeed walkspeed lightning broadcast broadcastworld suicide"]],
 ];
 const icon = (name, body, light) => { const rows = name === "house" ? LOGO.slice(2, 15) : SPRITES[name]; return `<img src="${uri(svg(rows, { "#": body, o: light, "+": light }))}">`; };
+
+// A house with a dark roof and a lit window, `k` cells to a pixel.
+function cottage(g, x, y, k) {
+  const top = y - 13 * k, rows = LOGO.slice(2, 15);
+  g.box(x + 4 * k, y - 4 * k, 8 * k, 4 * k, SKY);
+  rows.forEach((row, j) => [...row].forEach((ch, i) => { if (ch === "#") g.box(x + i * k, top + j * k, k, k, j < 7 ? NIGHT : PAPER); }));
+  for (let i = 3 * k; i < 13 * k; i++) for (let j = 0; j < k; j++) g.put(x + i, y - 6 * k + j, (i + j) % 2 ? DEEP : PAPER);
+  g.box(x + 10 * k - k, y - 4 * k, 2 * k, 4 * k, BLUE); g.box(x + 9 * k, y - 2 * k, 1, 2, SKY);
+  g.box(x + 4 * k, y - 3 * k, 2 * k, 1, PAPER); g.box(x + 5 * k, y - 4 * k, 1, 2 * k, PAPER);
+}
+// A stall with a striped awning and something to sell.
+function booth(g, x, y) {
+  g.box(x + 2, y - 34, 3, 34, NIGHT); g.box(x + 44, y - 34, 3, 34, NIGHT);
+  for (let i = 0; i < 49; i++) { const s = Math.floor(i / 7) % 2, c = s ? PAPER : BLUE; g.box(x + i, y - 44, 1, 12, c); if (i % 7 > 0 && i % 7 < 6) g.box(x + i, y - 32, 1, 2, c); }
+  g.box(x, y - 46, 49, 2, NIGHT); g.box(x, y - 15, 49, 15, PAPER); g.box(x - 1, y - 17, 51, 3, NIGHT);
+  for (let i = 2; i < 46; i += 8) g.box(x + i, y - 11, 5, 1, SKY); for (let i = 5; i < 42; i += 8) g.box(x + i, y - 6, 5, 1, SKY);
+  outlined(g, SPRITES.diamond, x + 9, y - 17, 1, LILAC, PAPER); outlined(g, SPRITES.gold, x + 26, y - 17, 1, SKY, PAPER);
+}
+
+// The card's village: a portal, a house, a chest and a stall, with the sun behind them.
+const GOLDEN = { seed: 11, near: [0.135, 0.004, 0.9, 0.6], far: [0.3, 0.05, 1.1, 2.2], sky: [SKY, 60, 112], sun: [128, 88, 27, PAPER], flat: [[0, 240]] };
+function street(g, y) {
+  portal(g, 8, y, 38, 46, NIGHT, BLUE, LILAC, 4); cottage(g, 57, y, 4); booth(g, 185, y);
+  g.box(150, y - 16, 8, 6, NIGHT); g.sprite(SPRITES.chest, 134, y, 2, NIGHT, SKY); g.box(134, y - 16, 40, 1, DEEP);
+}
+
+// --- a chest screen, as Minecraft shows one ------------------------------------------------------
+const DYES = { light_blue: "#3ab3da", red: "#b02e26", lime: "#80c71f", yellow: "#fed83d", purple: "#8932b8", orange: "#f9801d", cyan: "#169c9c", pink: "#f38baa", blue: "#3c44aa", green: "#5e7c16", magenta: "#c74ebd", white: "#f0f0f0", brown: "#835432", light_gray: "#9d9d97", black: "#2d2d33", gray: "#474f52" };
+const shade = (c, k) => "#" + [1, 3, 5].map(i => Math.max(0, Math.min(255, Math.round(parseInt(c.slice(i, i + 2), 16) * k))).toString(16).padStart(2, "0")).join("");
+const pix = (rows, colors) => `<img src="${uri(svg(rows, colors))}" style="image-rendering:pixelated;width:${Math.max(...rows.map(r => r.length)) * 4.5}px">`;
+// The bed a home gets: its colour comes from its name, as in the plugin.
+function bed(name) {
+  let h = 7; for (const b of new TextEncoder().encode(name)) h = (Math.imul(h, 31) + b) >>> 0;
+  const c = Object.values(DYES)[h % 16];
+  return pix(["................", "................", "................", "b...............", "bwww............", "bwwwwooooooooo..", "bwwwwwooooooooo.", "bvwwwwo#########", "bvvvvv##########", "b++++++++++++++b", "bbbbbbbbbbbbbbbb", "bccccccccccccccb", "bb............bb", "bb............bb", "................"], { "#": c, o: shade(c, 1.18), "+": shade(c, 0.7), w: "#ffffff", v: "#cfd3dc", b: "#6b4423", c: "#8a5a30" });
+}
+const ITEMS = {
+  anchor: pix(["....########....", "..##oooooooo##..", "##oo++++++++oo##", "#oo+wwwwwwww+oo#", "#oo+wwwwwwww+oo#", "##oo++++++++oo##", "#c##oooooooo##d#", "#ccc########ddd#", "#cc#ccc##ddd#dd#", "#ccccc#cc#ddddd#", "#c#cccccc#d#ddd#", "#cccc#ccc#ddd#d#", "##ccccccc#dddd##", "..##ccccc#dd##..", "....####c###....", "......####......"], { "#": "#1c1030", o: "#3b2a63", "+": "#6d3bd1", w: "#c79bff", c: "#33234f", d: "#271a3e" }),
+  crystal: pix(["......####......", "....##oooo##....", "...#oo####oo#...", "..#oo#++++#oo#..", "..#o#++ww++#o#..", ".#o#++wwww++#o#.", ".#o#++wwww++#o#.", "..#o#++ww++#o#..", "..#oo#++++#oo#..", "...#oo####oo#...", "....##oooo##....", "......####......", "...##########...", "..#bbbbbbbbbb#..", "..#bdbbdbbdbb#..", "...##########..."], { "#": "#5b5f78", o: "#c7d3e6", "+": "#d45fb8", w: "#ffd3f3", b: "#4b4b52", d: "#2e2e35" }),
+  pane: pix(["###############", "#ooooooooooooo#", "#oo+ooooooooo+#", "#o+oooooooooo+#", "#+ooooooooooo+#", "#oooooooooooo+#", "#ooooooooooooo#", "#ooooooooooooo#", "#ooooooooooooo#", "#ooooooooooooo#", "#+oooooooooooo#", "#+ooooooooooo+#", "#+oooooooooo+o#", "#ooooooooooooo#", "###############"], { "#": "#2a3496", o: "#4a56c4", "+": "#8b95ee" }),
+};
+const HOMES = [["base"], ["end", ITEMS.crystal], ["farm"], ["fort", ITEMS.anchor], ["island"], ["mine"]].map(([name, icon], i) => [10 + i, icon ?? bed(name)]);
+const MINE = `<b>mine</b>\n<i>Overworld <u>·</u> <b>-212, 71, 340</b></i>\n<i>148 blocks away</i>\n\n<em>» Click to teleport</em>`;
+// A screen of `rows` rows over the player's own inventory, and where a slot's middle is. Slots at the
+// edge are glass, as in the plugin. The slot `lit` has the pointer on it.
+function menu(name, rows, items, x, y, size = 100, lit = 15) {
+  const slot = (n, inside) => `<div style="width:${size}px;height:${size}px;background:${n != null && n === lit ? "#c5c5c5" : "#8b8b8b"};border:6px solid;border-color:#373737 #fff #fff #373737;display:grid;place-items:center;position:relative">${inside ?? ""}</div>`;
+  const has = Object.fromEntries(items), cells = Array.from({ length: rows * 9 }, (_, n) => slot(n, has[n] ?? (n < 9 || n >= rows * 9 - 9 || n % 9 === 0 || n % 9 === 8 ? ITEMS.pane : ""))).join("");
+  const mine = { 27: pix(SPRITES.sword, { "#": "#5fe0d8" }), 28: pix(SPRITES.pickaxe, { "#": "#d8d8d8" }), 29: pix(SPRITES.bread, { "#": "#a8742a", o: "#e0a94e" }) + `<span style="position:absolute;right:4px;bottom:-4px;font:46px/1 'Jersey 20';color:#fff;text-shadow:4px 4px 0 #3f3f3f">16</span>` };
+  const own = Array.from({ length: 36 }, (_, n) => slot(null, mine[n])), grid = `display:grid;grid-template-columns:repeat(9,${size}px)`;
+  const html = `<div class="abs" style="left:${x}px;top:${y}px;background:#c6c6c6;padding:16px 26px 26px;border:8px solid;border-color:#fff #555 #555 #fff;outline:8px solid #000;font:52px/1.2 'Jersey 20';color:#3f3f3f"><div style="height:62px">${name}</div><div style="${grid}">${cells}</div><div style="height:62px;padding-top:6px">Inventory</div><div style="${grid}">${own.slice(0, 27).join("")}</div><div style="${grid};margin-top:18px">${own.slice(27).join("")}</div></div>`;
+  return [el(html), (n) => [x + 34 + size * (n % 9 + 0.5), y + 86 + size * (Math.floor(n / 9) + 0.5)]];
+}
+// The pointer at `x`, `y`, and the tooltip of the item under it.
+function point(x, y, tip) {
+  const style = { b: "font-weight:400;color:#fff", i: "font-style:normal;color:#c9d1e6", u: "text-decoration:none;color:#8a91a8", em: "font-style:normal;color:#8ea2ff" };
+  const box = tip ? el(`<div class="abs" style="left:${x + 56}px;top:${y - 58}px;background:#160a20;border:6px solid #3b1c78;outline:6px solid #160a20;font:52px/1.1 'Jersey 20';color:#fff;padding:12px 20px 16px;white-space:pre;z-index:2">${tip.replace(/<(b|i|u|em)>/g, (_, t) => `<${t} style="${style[t]}">`)}</div>`) : "";
+  return [box, el(`<img class="abs" src="${uri(svg(SPRITES.cursor, { "#": "#000000", o: "#ffffff" }))}" style="left:${x}px;top:${y}px;width:55px;height:75px;image-rendering:pixelated;z-index:3">`)];
+}
 
 // The village: every building is something Calcentials does. `x` places them, from left to right.
 function village(g, look, near, x, c) {
@@ -451,20 +518,23 @@ function village(g, look, near, x, c) {
 
 const IMAGES = {
   "gallery-hero"() {
-    const x = { warp: 5, kit: 39, mail: 113, sell: 145, jail: 193 };
-    const { near } = scene("dusk", 8, { seed: 11, near: [0.125, 0.01, 0.9, 0.6], far: [0.29, 0.05, 1.1, 2.2], sun: [190, 63, 16], stars: 90, flat: [[4, 236]],
-      on: [["house", 0.2375, 3, { as: "home" }]],
-      more(g, look, { top, near }) { smoke(g, top.home, 3, PAPER); village(g, look, near, x, { skin: PAPER }); const y = near[100]; small(g, "alex", 29, y, INK, [PAPER, NIGHT, SKY]); small(g, "steve", 104, y, INK, [PAPER, NIGHT, SKY]); } });
-    add(mark(318, "position:absolute;left:88px;top:92px;"));
-    add(el(`<p class="lede" style="left:104px;top:368px;width:1300px;font-size:62px;text-wrap:nowrap">Essential commands for Calcite servers.</p>`));
-    const y = near[100], t = (s, cx, h, up = 4) => tag(s, cx, y - h - up, y - h);
-    t("/warp", 16, 28); t("/kit", 49, 13); t("/home", 77, 39, 7); t("/mail", 124, 24); t("/sell", 167, 28); t("/jail", 215, 32, 8);
+    const { near } = scene("dusk", 8, { ...GOLDEN, more(g, look, { near }) { street(g, near[100]); zoom(g, 1, 38, near[100], 40, 35, (s, b) => walker(s, 12, b, 0.13, STEVE)); } });
+    add(mark(330, "position:absolute;left:66px;top:62px;"));
+    add(el(`<p class="lede" style="left:88px;top:334px;width:1800px;font-size:112px;font-weight:800;letter-spacing:-.04em;color:${NIGHT};text-wrap:nowrap">94 commands. One plugin.</p>`));
+    const y = near[100]; [["/warp", 27], ["/home", 89], ["/kit", 154], ["/sell", 210]].forEach(([s, cx]) => tag(s, cx, y + 14, 0, { css: "font-size:88px;padding:0 22px 8px" }));
+  },
+  // The menu /homes opens, slot for slot as the plugin lays it out.
+  "gallery-menus"() {
+    scene("dusk", 8, { seed: 14, near: [0.1, 0.012, 1, 1], far: [0.24, 0.05, 1.1, 3.4], sky: [SKY, 84, 132] });
+    title("Click,<br>don't type", "/homes, /warps and /kits open as menus. Pick a place and you're there.", { size: 128, lw: 520 });
+    const [screen, at] = menu("Homes (6)", 3, HOMES, 690, 128, 86);
+    add(screen, ...point(...at(15), MINE));
   },
   "gallery-commands"() {
     scene("dusk", 8, { seed: 23, near: [0.055, 0.008, 1.2, 1], far: [0.12, 0.025, 1.7, 2],
       on: [["spruce", 0.02], ["house", 0.08], ["oak", 0.16], ["spruce", 0.36], ["oak", 0.44], ["house", 0.6], ["oak", 0.69], ["spruce", 0.9], ["house", 0.93]] });
     add(mark(58, "position:absolute;left:94px;top:70px;"));
-    add(el(`<h1 style="left:90px;top:160px;font-size:138px;width:1740px">85 commands, one file</h1>`));
+    add(el(`<h1 style="left:90px;top:160px;font-size:138px;width:1740px">94 commands, one plugin</h1>`));
     const box = add(el(`<div class="index" style="left:96px;top:334px;width:1728px"></div>`));
     COMMANDS.forEach(col => { const c = el("<div></div>"); col.forEach(([name, pic, list]) => { c.append(el(`<b>${icon(pic, SKY, INK)}${name}</b>`)); list.split(" ").forEach(n => c.append(el(`<span>/${n}</span>`))); }); box.append(c); });
   },
@@ -483,7 +553,7 @@ const IMAGES = {
         for (let i = 0; i < 46; i += 4) g.box(182 + i, y, 2, 2, PAPER); g.box(180, y - 1, 50, 1, PAPER);
         g.sprite(["###", "#o#", "###"], 213, y - 21, 1, SKY, PAPER); g.box(214, y - 26, 1, 3, SKY);
         g.sprite(SPRITES.diamond, 206, y - 4, 1, SKY, PAPER);
-        walker(g, 162, y, 0.13, { ...STEVE, skin: "#dfe4ff" });
+        walker(g, 162, y, 0.13, { ...STEVE, skin: DAYSKIN });
       } });
     title("Set a home.<br>Go back anytime.", "Players name their own homes, up to the limit you set.", { size: 132, w: 1200, lw: 1100, gap: 26 });
     const y = near[60];
@@ -523,7 +593,7 @@ const IMAGES = {
       more(g, look, { near }) {
         const y = near[100];
         market(g, 126, y, INK, PAPER, SKY);
-        [[40, 18, "alex", SKY, INK, "#5b78f0"], [12, 11, "steve", "#dfe4ff", DEEP, SKY], [68, 7, "steve", "#dfe4ff", INK, DEEP]].forEach(([x, h, n, a, b, c]) => { g.box(x, y - h, 28, h, INK); g.box(x, y - h, 28, 1, INK); g.box(x + 1, y - h + 1, 26, 1, SKY); g.sprite(SPRITES[n], x + 6, y - h, 1, a, b, c); });
+        [[40, 18, "alex", SKIN, LILAC, DEEP], [12, 11, "steve", SKIN, NIGHT, BLUE], [68, 7, "steve", SKIN, DEEP, LILAC]].forEach(([x, h, n, a, b, c]) => { g.box(x, y - h, 28, h, INK); g.box(x, y - h, 28, 1, INK); g.box(x + 1, y - h + 1, 26, 1, SKY); g.sprite(SPRITES[n], x + 6, y - h, 1, a, b, c); });
       } });
     add(mark(58, "position:absolute;left:94px;top:70px;"));
     add(el(`<h1 style="left:90px;top:160px;font-size:138px;width:1740px">An economy, built in</h1>`));
@@ -545,7 +615,7 @@ const IMAGES = {
       } });
     title("Kits, ready<br>when they join", "A sword, a pickaxe and bread to start with. Or fill your own bag and save it with /createkit.", { lw: 800, size: 132 });
     const bar = add(el(`<div class="abs" style="left:96px;top:740px;display:flex;border:8px solid ${NIGHT};background:${NIGHT};gap:8px"></div>`));
-    for (let i = 0; i < 9; i++) bar.append(el(`<div style="position:relative;width:88px;height:88px;background:#2a49de;display:grid;place-items:center;font:44px/1 'Jersey 20';color:#fff">${["sword", "pickaxe", "bread"][i] ? `<img style="width:${i === 2 ? 65 : 55}px;image-rendering:pixelated" src="${uri(svg(SPRITES[["sword", "pickaxe", "bread"][i]], { "#": PAPER, o: SKY }))}">` : ""}${i === 2 ? `<span style="position:absolute;right:6px;bottom:0;text-shadow:4px 4px 0 ${NIGHT}">16</span>` : ""}</div>`));
+    for (let i = 0; i < 9; i++) bar.append(el(`<div style="position:relative;width:88px;height:88px;background:${"#c93a10"};display:grid;place-items:center;font:44px/1 'Jersey 20';color:#fff">${["sword", "pickaxe", "bread"][i] ? `<img style="width:${i === 2 ? 65 : 55}px;image-rendering:pixelated" src="${uri(svg(SPRITES[["sword", "pickaxe", "bread"][i]], { "#": PAPER, o: SKY }))}">` : ""}${i === 2 ? `<span style="position:absolute;right:6px;bottom:0;text-shadow:4px 4px 0 ${NIGHT}">16</span>` : ""}</div>`));
     bar.firstChild.style.outline = `8px solid ${PAPER}`; bar.firstChild.style.zIndex = 1;
     tag("/kit starter", 174, near[170] + 12, 0);
   },
@@ -553,8 +623,8 @@ const IMAGES = {
     const { near } = scene("night", 8, { seed: 30, near: [0.11, 0.012, 0.8, 0], far: [0.24, 0.05, 1.3, 1.4], stars: 170, sun: [120, 30, 13, PAPER], flat: [[110, 236]],
       on: [["spruce", 0.4, 1], ["oak", 0.02, 1], ["lamp", 0.9, 3, { light: SKY }]],
       more(g, look, { near }) {
-        const y = near[160], x = 142; prison(g, x, y, 3, PAPER, NIGHT, "#c9d1e6", INK, "#5b78f0");
-        walker(g, 124, y, 0.1, { ...STEVE, hair: INK, legs: INK, legs2: "#12279a", shoe: PAPER }, { left: true });
+        const y = near[160], x = 142; prison(g, x, y, 3, PAPER, NIGHT, SKIN, INK, BROWN);
+        walker(g, 124, y, 0.1, { ...STEVE, hair: BROWN, legs: LILAC, legs2: "#5b78f0", shoe: PAPER }, { left: true });
       } });
     title("Keep the<br>peace", "Mutes, bans and jails that end when the time is up.", { lw: 720 });
     add(el(`<div class="px" style="left:98px;top:640px;font-size:56px;line-height:66px;color:${SKY}">/mute Griefer 10m spam\n/jail Griefer cell 1h\n/tempban Griefer 7d</div>`));
@@ -570,7 +640,7 @@ const IMAGES = {
         cloud(112, 72, 34); cloud(194, 31, 36); cloud(150, 84, 22);
         // Steve in the air, and lightning on somebody else.
         for (const [dx, dy, w] of [[-16, 5, 10], [-24, 8, 14], [-13, 11, 9]]) g.box(140 + dx, 44 + dy, w, 1, PAPER);
-        flyer(g, 140, 44, { ...STEVE, legs: SKY, legs2: "#7690ff", shirt: "#dfe4ff", shirt3: "#b4c1ff" });
+        flyer(g, 140, 44, { ...STEVE, legs: LILAC, legs2: "#7690ff", shirt: "#dfe4ff", shirt3: "#b4c1ff" });
         const x = bolt(g, 212, 32, y - 16, PAPER, INK); small(g, "alex", x - 3, y, INK, [PAPER, NIGHT, SKY]);
         for (let i = 0; i < 10; i++) { outlined(g, SPRITES.heart, 12 + i * 10, 121, 1, INK, PAPER); outlined(g, SPRITES.meat, 128 + i * 10, 121, 1, INK, PAPER); }
       } });
@@ -585,7 +655,7 @@ const IMAGES = {
       more(g, look, { near }) {
         const y = near[170];
         for (let i = -48; i <= 48; i++) for (let j = 0; j < 14; j++) if (1 - Math.hypot(i / 48, j / 14) > BAYER[(y + j) % 8][(i + 800) % 8]) g.put(186 + i, y + j, PAPER);
-        zoom(g, 2, 118, y, 60, 30, (s, b) => { sitter(s, 4, b, { ...STEVE, hair: INK, shirt: SKY, shirt3: "#b4c1ff", legs: "#5b78f0", shoe: PAPER }, 1); fire(s, 38, b, INK, SKY, PAPER); });
+        zoom(g, 2, 118, y, 60, 30, (s, b) => { sitter(s, 4, b, { ...STEVE, hair: BROWN, shirt: LILAC, shirt3: "#b4c1ff", legs: "#5b78f0", shoe: PAPER }, 1); fire(s, 38, b, INK, SKY, PAPER); });
         [[146, 52, 1], [154, 62, 1], [164, 76, 2]].forEach(([x, up, k]) => g.sprite(SPRITES.z, x, y - up + 8, k, PAPER));
       } });
     title("Gone for<br>a minute?", "Stand still for five minutes and you're away. Add a tag or a kick if you like.", { lw: 760 });
@@ -596,7 +666,7 @@ const IMAGES = {
       on: [["oak", 0.02, 2], ["spruce", 0.13, 1], ["house", 0.775, 3, { as: "home", light: DEEP }], ["oak", 0.68, 1], ["spruce", 0.72, 1]],
       more(g, look, { near }) {
         const y = near[130]; g.sprite(SPRITES.mail, 88, y, 3, INK, PAPER, SKY);
-        walker(g, 68, y, 0.08, { ...STEVE, skin: "#dfe4ff" }, { reach: true });
+        walker(g, 68, y, 0.08, { ...STEVE, skin: DAYSKIN }, { reach: true });
         const from = [127, y - 41], to = [208, y - 40]; dots(g, from, to, 52, SKY, null);
         [0.16, 0.42, 0.7].forEach(t => { const [x, b] = along(from, to, 52, t); outlined(g, SPRITES.letter, x - 7, b + 5, 1, INK, PAPER); });
       } });
@@ -652,19 +722,19 @@ const IMAGES = {
     // One square is a microsecond, and the field is one 50 ms tick: 50,000 of them.
     const cols = 250, rows = 200, px = 4, left = 824, top = 190, cv = document.createElement("canvas"); cv.width = cols * px; cv.height = rows * px;
     const x = cv.getContext("2d"), dot = (c, r, col) => { x.clearRect(c * px, r * px, px, px); x.fillStyle = col; x.fillRect(c * px, r * px, px - 1, px - 1); };
-    for (let i = 0; i < cols; i++) for (let j = 0; j < rows; j++) dot(i, j, "#2a3da6");
-    const c0 = 10, r0 = 10; for (let n = 0; n < 50; n++) dot(c0 + n % 10, r0 + Math.floor(n / 10), "#ffffff");
+    for (let i = 0; i < cols; i++) for (let j = 0; j < rows; j++) dot(i, j, DEEP);
+    const c0 = 10, r0 = 10; for (let n = 0; n < 52; n++) dot(c0 + n % 10, r0 + Math.floor(n / 10), "#ffffff");
     x.strokeStyle = "#ffffff"; x.lineWidth = 3; x.strokeRect((c0 - 2) * px, (r0 - 2) * px, 14 * px, 9 * px);
     x.beginPath(); x.moveTo((c0 - 2) * px, (r0 + 7) * px); x.lineTo(100, 180); x.moveTo((c0 + 12) * px, (r0 + 7) * px); x.lineTo(900, 180); x.stroke();
     cv.style.cssText = `left:${left}px;top:${top}px;width:${cols * px}px;height:${rows * px}px`; add(cv);
     const tab = add(el(`<div class="who">One tick: 50,000 microseconds</div>`)); tab.style.left = left + "px"; tab.style.top = top - tab.offsetHeight + "px";
     const zoom = add(el(`<div class="abs" style="left:${left + 100}px;top:${top + 180}px;width:800px;height:540px;background:${NIGHT};border:3px solid #fff;padding:38px 44px;display:grid;grid-template-columns:230px 1fr;row-gap:30px;align-content:space-between;align-items:center;font:50px/1 'Jersey 20'"></div>`));
-    [["/home", 12], ["Join", 30], ["/tpa", 39], ["/pay", 50]].forEach(([name, us]) => {
+    [["/home", 14], ["Join", 29], ["/tpa", 37], ["/pay", 52]].forEach(([name, us]) => {
       const sq = Array.from({ length: us }, () => `<i style="width:16px;height:16px;background:${name === "/pay" ? "#fff" : SKY}"></i>`).join("");
       zoom.append(el(`<div style="white-space:pre">${name}  <span style="color:${SKY}">${us}</span></div>`), el(`<div style="display:grid;grid-template-columns:repeat(25,16px);gap:3px">${sq}</div>`));
     });
-    title("A payment is<br>0.1% of a tick", "Every square is a microsecond. With 4,000 saved players, /pay needs 50 of them.", { size: 118, y: 196, lw: 640 });
-    add(el(`<p class="lede" style="left:96px;top:876px;width:620px;font-size:28px;color:#8a91a8;text-wrap:wrap">Time in the plugin's own code, on the project's test host. A live server adds its own.</p>`));
+    title("A payment is<br>0.1% of a tick", "Every square is a microsecond. With 4,000 saved players, /pay needs about 50 of them.", { size: 118, y: 196, lw: 640 });
+    add(el(`<p class="lede" style="left:96px;top:876px;width:620px;font-size:28px;color:${"#b98f9c"};text-wrap:wrap">Time in the plugin's own code, on the project's test host. A live server adds its own.</p>`));
   },
   "banner-light"() { banner("day"); },
   "banner-dark"() { banner("dusk"); },
@@ -717,7 +787,7 @@ function logoAt(k) { const i = logoImg(css("--fg")); i.style.cssText = `position
 // render is the same.
 function trailer() {
   document.body.className = "dusk";
-  const layer = add(el(`<div class="abs" style="inset:0"></div>`)), H = 135, V = 240, PACE = 62;
+  const layer = add(el(`<div class="abs" style="inset:0"></div>`)), H = 135, V = 240, PACE = 76;
   const clamp = (v) => Math.max(0, Math.min(1, v)), ease = (v) => { v = clamp(v); return v * v * (3 - 2 * v); };
   const sheet = (w = V) => { const c = document.createElement("canvas"); c.width = w; c.height = H; return c; };
 
@@ -725,19 +795,20 @@ function trailer() {
   function road(theme, w, seed, on, more) {
     const look = LOOKS[theme], near = new Grid(w, H), far = new Grid(Math.round(V + (w - V) * 0.4), H), sky = new Grid(V, H), r = rng(seed + 100);
     for (let i = 0; i < { day: 0, dusk: 90, night: 170 }[theme]; i++) sky.put(Math.floor(r() * V), Math.floor(r() * 80), look.glow);
+    if (theme === "dusk") for (let y = 62; y < H; y++) for (let x = 0; x < V; x++) if ((y - 62) / 50 > BAYER[y % 8][x % 8]) sky.put(x, y, SKY);
     world(far, look, { seed, far: [0.27, 0.045, far.w / 210, 2.2] });
     const at = world(near, look, { seed, near: [0.125, 0.006, w / 260, 1], flat: [[0, w]], on: on.map(([n, x, ...o]) => [n, x / w, ...o]) });
     const y = at.near[40]; more(near, look, y, at.top);
     return { theme, look, w, y, near: near.draw(1), far: far.draw(1), sky: sky.draw(1) };
   }
-  const night = { ...STEVE, hair: INK, legs: "#4159cf", legs2: "#2947dc", shoe: PAPER };
+  const night = { ...STEVE, hair: BROWN, legs: "#4159cf", legs2: "#2947dc", shoe: PAPER };
   const roads = {
     dusk: road("dusk", 580, 11, [["spruce", 4, 2], ["oak", 34], ["house", 54, 1], ["spruce", 90], ["oak", 128, 2], ["spruce", 160], ["house", 190, 1], ["oak", 226], ["house", 262, 4, { as: "home" }], ["oak", 336, 2], ["spruce", 380, 1], ["oak", 402], ["spruce", 500, 2], ["oak", 536, 2]],
-      (g, look, y, top) => { smoke(g, top.home, 4, PAPER); portal(g, 440, y, 34, 44, PAPER, INK, SKY, 4); }),
+      (g, look, y, top) => { smoke(g, top.home, 4, PAPER); portal(g, 440, y, 34, 44, NIGHT, BLUE, LILAC, 4); }),
     day: road("day", 680, 5, [["oak", 4, 1], ["spruce", 86, 2], ["oak", 118, 1], ["oak", 276, 2], ["spruce", 306, 1], ["spruce", 408, 2], ["oak", 436, 1], ["house", 520, 2], ["oak", 560, 2], ["spruce", 590], ["oak", 620], ["spruce", 640, 2]],
-      (g, look, y) => { portal(g, 28, y, 34, 44, INK, PAPER, SKY, 4); market(g, 150, y, INK, PAPER, SKY); g.sprite(SPRITES.mail, 456, y, 3, INK, PAPER, SKY); }),
+      (g, look, y) => { portal(g, 28, y, 34, 44, NIGHT, BLUE, LILAC, 4); market(g, 150, y, INK, PAPER, SKY); g.sprite(SPRITES.mail, 456, y, 3, INK, PAPER, SKY); }),
     night: road("night", 640, 30, [["spruce", 4, 2], ["oak", 60, 2], ["lamp", 96, 3, { light: SKY }], ["spruce", 232, 2], ["oak", 262], ["spruce", 352, 2], ["oak", 384, 1], ["house", 430, 2], ["spruce", 490, 2], ["oak", 520], ["house", 560, 1], ["spruce", 600, 2]],
-      (g, look, y) => prison(g, 124, y, 4, PAPER, NIGHT, "#c9d1e6", INK, "#5b78f0")),
+      (g, look, y) => prison(g, 124, y, 4, PAPER, NIGHT, SKIN, INK, BROWN)),
   };
 
   // Where the camera is, and a grid that draws straight onto the frame from there.
@@ -749,23 +820,36 @@ function trailer() {
   const steve = (g, px, y, moving = true, c = STEVE, o) => zoom(g, 1, Math.round(px) - 16, y, 40, 35, (s, b) => walker(s, 12, b, moving ? px / 26 : null, c, o));
   const disc = (g, x, y, r, col, look) => { for (let j = -r; j <= r; j++) for (let i = -r; i <= r; i++) if (Math.hypot(i + 0.5, j + 0.5) <= r && 1.15 - 0.95 * ((j + r) / (2 * r)) > BAYER[(y + j + 800) % 8][(x + i + 800) % 8]) g.put(cam + x + i, y + j, col); };
   const name = (letters, line, x = 0) => {
-    const m = mark(318, `position:absolute;left:${88 - x * 8}px;top:92px;`); m.lastChild.textContent = "calcentials".slice(0, letters);
-    texts.push(m.outerHTML + `<p class="lede" style="left:${104 - x * 8}px;top:368px;width:1700px;font-size:62px;white-space:pre;text-wrap:nowrap">${line}</p>`);
+    const m = mark(330, `position:absolute;left:${66 - x * 8}px;top:62px;`); m.lastChild.textContent = "calcentials".slice(0, letters);
+    texts.push(m.outerHTML + `<p class="lede" style="left:${88 - x * 8}px;top:334px;width:1800px;font-size:112px;font-weight:800;letter-spacing:-.04em;color:${NIGHT};white-space:pre;text-wrap:nowrap">${line}</p>`);
   };
-  const TAG = "Essential commands for Calcite servers.";
+  const TAG = "94 commands. One plugin.";
 
   const scenes = [
     // Home, and into a portal.
-    [8.5, "dusk", (t) => {
-      const R = roads.dusk, px = Math.min(456, -14 + Math.max(0, t - 0.3) * PACE), [c, x] = start(R, px), g = live(x), inside = clamp((t - 7.85) / 0.35);
-      disc(g, 196 - Math.round(cam * 0.12), Math.round(130 - 66 * ease(t / 1.5)), 16, SKY); ground(x, R);
-      if (cam < 230) name(Math.floor(clamp((t - 0.2) / 0.7) * 11), TAG.slice(0, Math.floor(Math.max(0, t - 0.9) * 48)), cam);
+    [7.2, "dusk", (t) => {
+      const R = roads.dusk, px = Math.min(456, -14 + Math.max(0, t - 0.3) * PACE), [c, x] = start(R, px), g = live(x), inside = clamp((t - 0.3 - 470 / PACE) / 0.35);
+      disc(g, 196 - Math.round(cam * 0.12), Math.round(150 - 66 * ease(t / 1.5)), 22, PAPER); ground(x, R);
+      if (cam < 230) name(Math.floor(clamp((t - 0.2) / 0.7) * 11), TAG.slice(0, Math.floor(Math.max(0, t - 0.8) * 40)), cam);
       say(252, "Set a home", "/sethome  /home  /homes"); say(410, "Warp away", "/warp  /spawn  /back  /tpr");
       steve(g, px, R.y, px < 456); if (inside) beam(g, 444, R.y, 26, Math.round(inside * 70), PAPER);
       return c;
     }],
+    // The menu: the pointer finds a home, and a click goes there.
+    [4.8, "dusk", (t) => {
+      const c = sheet(), x = c.getContext("2d"), g = live(x); cam = 0; x.drawImage(home, 0, 0);
+      const over = ease((t - 0.95) / 0.75), on = t > 1.65, down = t > 3.55 && t < 3.75, gone = t > 3.75;
+      texts.push(`<h1 style="left:90px;top:120px;width:640px;font-size:128px">Click,<br>don't type</h1><div class="px" style="left:96px;top:396px;font-size:64px;color:var(--soft)">/homes  /warps  /kits</div>`);
+      const up = t < 0.35 ? Math.round(1000 * (1 - ease((t + 0.1) / 0.45)) / 8) * 8 : 0;
+      if (!gone) {
+        const [screen, at] = menu("Homes (6)", 3, HOMES, 690, 128 + up, 86, on ? 15 : null), [a, b] = at(15), [box, arrow] = point(Math.round(1250 + (a - 1250) * over), Math.round(900 + (b - 900) * over) + (down ? 6 : 0), on ? MINE : null);
+        texts.push(screen.outerHTML, box ? box.outerHTML : "", t > 0.6 ? arrow.outerHTML : "");
+      }
+      const y = homeAt; if (gone) beam(g, 27, y, 26, Math.round(clamp((t - 3.75) / 0.3) * 80), PAPER); if (t < 4) steve(g, 40, y, false);
+      return c;
+    }],
     // The market, the starter kit and the mail.
-    [8.6, "day", (t) => {
+    [7.2, "day", (t) => {
       const R = roads.day, px = 45 + Math.max(0, t - 0.4) * PACE, [c, x] = start(R, px), g = live(x); ground(x, R);
       say(140, "Buy and sell", "/sell  /pay  /baltop"); say(312, "Hand out kits", "/kit  /createkit"); say(474, "Send mail", "/mail");
       ["$100", "$20", "$10", "$5", "$0.50"].forEach((p, i) => texts.push(`<div class="px" style="left:${(159 + i * 18 - cam) * 8 - 20}px;width:152px;text-align:center;top:${(R.y - 14) * 8}px;font-size:62px;color:#fff">${p}</div>`));
@@ -775,37 +859,39 @@ function trailer() {
         [["sword", 340, 43], ["pickaxe", 353, 50], ["bread", 364, 40]].forEach(([n, a, b]) => outlined(g, SPRITES[n], a, R.y - Math.round(14 + (b - 14) * up), 1, INK, PAPER));
         g.sprite(SPRITES.openchest, 338, R.y, 2, INK, SKY);
       } else g.sprite(SPRITES.chest, 338, R.y, 2, INK, PAPER);
-      steve(g, px, R.y, t > 0.4, { ...STEVE, skin: "#dfe4ff" });
+      steve(g, px, R.y, t > 0.4, { ...STEVE, skin: DAYSKIN });
       for (let i = 0; i < 6; i++) { const v = (t - reach(172) - i * 0.13) / 0.75; if (v > 0 && v < 1) outlined(g, SPRITES.coin, Math.round(166 + i * 16 + (px - 166 - i * 16) * v), R.y - Math.round(20 + 90 * v * (1 - v) + 8 * v), 1, INK, PAPER); }
       const v = (t - reach(462)) / 1.5; if (v > 0 && v < 1) { const [a, b] = along([486, R.y - 32], [650, 62], 22, v); outlined(g, SPRITES.letter, a, b, 1, INK, PAPER); }
       if (t < 0.5) beam(g, 32, R.y, 26, Math.round((1 - t / 0.5) * 70), INK);
       return c;
     }],
     // The jail, a rest by the fire, and up.
-    [9.4, "night", (t) => {
+    [8.5, "night", (t) => {
       const R = roads.night, sit = 0.2 + (290 - 40) / PACE, rise = sit + 1.7, away = rise + 0.9;
       const px = t < sit ? 40 + Math.max(0, t - 0.2) * PACE : t < rise ? 290 : t < away ? 290 + (t - rise) * PACE : 290 + 0.9 * PACE + (t - away) * 88, [c, x] = start(R, px), g = live(x);
       disc(g, 222 - Math.round(cam * 0.2), 60, 13, INK); ground(x, R);
       say(112, "Keep the peace", "/jail  /mute  /tempban"); say(256, "Take a break", "/afk"); say(400, "Run the server", "/fly  /god  /heal  /repair  /broadcast");
       fire(g, 326, R.y, INK, SKY, PAPER, Math.floor(t * 10) / 10);
-      if (t >= sit && t < rise) { zoom(g, 1, 280, R.y, 24, 27, (s, b) => sitter(s, 3, b, { ...night, shirt: SKY, shirt3: "#b4c1ff", legs: "#5b78f0" }, Math.floor((t - sit) * 2.4) % 2)); for (let i = 0; i < 3; i++) { const v = ((t - sit) * 0.8 + i / 3) % 1; if ((t - sit) * 0.8 + i / 3 >= 1 || i === 0) g.sprite(SPRITES.z, Math.round(294 + v * 16), R.y - 26 - Math.round(v * 30), v > 0.6 ? 2 : 1, PAPER); } }
+      if (t >= sit && t < rise) { zoom(g, 1, 280, R.y, 24, 27, (s, b) => sitter(s, 3, b, { ...night, shirt: LILAC, shirt3: "#b4c1ff", legs: "#5b78f0" }, Math.floor((t - sit) * 2.4) % 2)); for (let i = 0; i < 3; i++) { const v = ((t - sit) * 0.8 + i / 3) % 1; if ((t - sit) * 0.8 + i / 3 >= 1 || i === 0) g.sprite(SPRITES.z, Math.round(294 + v * 16), R.y - 26 - Math.round(v * 30), v > 0.6 ? 2 : 1, PAPER); } }
       else if (t < away) steve(g, px, R.y, true, night);
-      else { const lift = Math.round(34 * ease((t - away) / 0.8)); for (const [dx, dy, w] of [[-16, 5, 10], [-24, 8, 14], [-13, 11, 9]]) g.box(Math.round(px) - 10 + dx, R.y - 30 - lift + dy, w, 1, PAPER); flyer(g, Math.round(px) - 10, R.y - 30 - lift, { ...night, legs: SKY, legs2: "#7690ff", shirt: "#dfe4ff", shirt3: "#b4c1ff" }); }
+      else { const lift = Math.round(34 * ease((t - away) / 0.8)); for (const [dx, dy, w] of [[-16, 5, 10], [-24, 8, 14], [-13, 11, 9]]) g.box(Math.round(px) - 10 + dx, R.y - 30 - lift + dy, w, 1, PAPER); flyer(g, Math.round(px) - 10, R.y - 30 - lift, { ...night, legs: LILAC, legs2: "#7690ff", shirt: "#dfe4ff", shirt3: "#b4c1ff" }); }
       return c;
     }],
-    // The whole village, and the name again.
-    [4.8, "dusk", (t) => {
+    // The village again, the name, and how to get it.
+    [5, "dusk", (t) => {
       const c = sheet(), x = c.getContext("2d"), g = live(x); cam = 0; x.drawImage(home, 0, 0);
-      const px = Math.round(-40 + t * 84); for (const [dx, dy, w] of [[-16, 5, 10], [-24, 8, 14], [-13, 11, 9]]) g.box(px + dx, 59 + dy, w, 1, PAPER);
-      flyer(g, px, 59, { ...STEVE, legs: SKY, legs2: "#7690ff", shirt: "#dfe4ff", shirt3: "#b4c1ff" });
-      name(11, "Free and open source. One file in plugins/."); return c;
+      const px = Math.round(-40 + t * 88); for (const [dx, dy, w] of [[-16, 5, 10], [-24, 8, 14], [-13, 11, 9]]) g.box(px + dx, 61 + dy, w, 1, PAPER);
+      zoom(g, 1, px - 1, 75, 44, 18, (s) => flyer(s, 1, 2, { ...STEVE, legs: LILAC, legs2: "#7690ff", shirt: "#dfe4ff", shirt3: "#b4c1ff" }));
+      name(11, "Free and open source.");
+      const line = "/plugin install calcentials", typed = line.slice(0, Math.floor(Math.max(0, t - 0.7) * 26));
+      if (typed) texts.push(`<div class="tag" style="left:400px;top:${(homeAt + 2) * 8}px;width:1120px;height:104px;font-size:96px;justify-content:flex-start;padding:0 32px 8px">${typed}${t % 0.8 < 0.4 ? "_" : ""}</div>`);
+      return c;
     }],
   ];
-  // The village from the first picture, for the end.
+  // The card's village, for the menu and the end.
+  let homeAt = 0;
   const home = (() => {
-    const g = new Grid(V, H), look = LOOKS.dusk, at = world(g, look, { seed: 11, near: [0.125, 0.01, 0.9, 0.6], far: [0.29, 0.05, 1.1, 2.2], flat: [[4, 236]], on: [["house", 0.2375, 3, { as: "home" }]] }), y = at.near[100], r = rng(111);
-    smoke(g, at.top.home, 3, PAPER, 2); village(g, look, at.near, { warp: 5, kit: 39, mail: 113, sell: 145, jail: 193 }, { skin: PAPER }); small(g, "alex", 29, y, INK, [PAPER, NIGHT, SKY]); small(g, "steve", 104, y, INK, [PAPER, NIGHT, SKY]);
-    for (let i = 0; i < 90; i++) { const x = Math.floor(r() * V), b = Math.floor(r() * 90); if (!g.at[b * V + x]) g.put(x, b, SKY); }
+    const g = new Grid(V, H), at = world(g, LOOKS.dusk, GOLDEN); homeAt = at.near[100]; street(g, homeAt);
     for (let i = 0; i < g.at.length; i++) g.at[i] ??= INK;
     return g.draw(1);
   })();
@@ -829,7 +915,6 @@ function trailer() {
   window.frame(2.4);
 }
 
-const which = location.hash.slice(1) || "gallery-hero";
 Promise.all(["800 100px 'Bricolage Grotesque'", "500 40px 'Bricolage Grotesque'", "500 16px 'DM Mono'", "700 50px 'Noto Sans SC'", "700 50px 'Noto Sans JP'", "50px 'Jersey 20'", "50px DotGothic16"].map(f => document.fonts.load(f, "Aa简体中文欢迎加入服务器！日本語さん、サーバーへようこそ"))).then(async () => {
   if (which === "svg") { document.body.innerHTML = `<pre id="svg"></pre>`; document.getElementById("svg").textContent = svg(LOGO, { "#": INK }); }
   else IMAGES[which]();

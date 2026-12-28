@@ -4,9 +4,35 @@ All notable changes to Calcentials are listed here. The format follows [Keep a C
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-28
+
+Calcentials 0.5.0 needs Calcite 1.0 or later. Restart the server to update: it asks for one more capability, `player_admin`, so `/plugin reload` can't load it.
+
 ### Added
 
-- Other plugins can ask whether a player is jailed, through the service `calcentials.moderation`. A trade or shop plugin can then refuse jailed players. [Moderation service](docs/moderation-service.md) is the guide for plugin authors.
+- `/homes`, `/warps` and `/kits` open as menus. A home is a bed whose colour comes from its name, and a click goes there. A right-click on a kit shows what's in it. `/home`, `/warp` and `/kit` without a name open them too. With `menus = false`, or on a Calcite that can't show them, they answer in chat as before.
+- `/showkit` shows the kit's real items, with their enchantments and names.
+- `/warpicon` sets the item a warp has in the menu.
+- `/hat`, `/more`, `/itemname`, `/itemlore` and `/trash`.
+- `/invsee` shows what another player carries and wears, as it was when you opened it.
+- `/ptime` and `/pweather` change the time and weather for you alone.
+- `home_limits` gives more homes to players with `calcentials.sethome.multiple.<name>`, such as a rank.
+- A teleport delay counts down over the hotbar. It stops within a second when the player walks off, instead of at the end.
+- Tab completion for homes, warps, kits, jails, items and players, in the commands that take them.
+- Other plugins can ask whether a player is jailed, through the service `calcentials.moderation`. A trade or shop plugin can then refuse jailed players. [Moderation service](docs/moderation-service.md) is the guide for plugin authors ([#23](https://github.com/TrygveDev/calcentials/pull/23), thanks to [GHE-Dev](https://github.com/GHE-Dev)).
+- A build for Windows on Arm64.
+- New permissions. For everyone: `calcentials.hat` and `calcentials.trash`. For operators of level 2: `calcentials.more`, `calcentials.itemname`, `calcentials.itemlore`, `calcentials.invsee`, `calcentials.ptime` and `calcentials.pweather`.
+
+### Changed
+
+- `/kit <name> <player>` and `/warp <name> <player>` take a player's name, `@s` or `@p`, and no other selectors.
+- The Calcite SDK is from 2026-12-27.
+- The logo, banner and images have a warm look: orange instead of blue.
+
+### Fixed
+
+- `/fly`, `/god`, `/speed`, `/fspeed` and `/walkspeed` failed on Calcite 1.0, which asks plugins for the `player_admin` capability to change what a player can do.
+- Names of homes, warps, kits and jails can have letters outside a to z, such as `主城`, and `player:home` works again. Calcite 1.0 refused both before the command ran.
 
 ## [0.4.0] - 2026-12-21
 
@@ -168,7 +194,8 @@ Back up the `plugins-data` folder, beside the world's, before you update. Calcen
 - `/heal`, `/feed`, `/broadcast` (`/bc`), `/god`, `/top`, `/afk`, `/motd`, `/ping`
 - Permission nodes of the form `calcentials.<command>`
 
-[Unreleased]: https://github.com/TrygveDev/calcentials/compare/v0.4.0...HEAD
+[Unreleased]: https://github.com/TrygveDev/calcentials/compare/v0.5.0...HEAD
+[0.5.0]: https://github.com/TrygveDev/calcentials/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/TrygveDev/calcentials/compare/v0.3.1...v0.4.0
 [0.3.1]: https://github.com/TrygveDev/calcentials/compare/v0.3.0...v0.3.1
 [0.3.0]: https://github.com/TrygveDev/calcentials/compare/v0.2.0...v0.3.0

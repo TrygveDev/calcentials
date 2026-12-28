@@ -5,8 +5,9 @@
 // cooldowns, random teleport, /top, /bottom, /jump, /r, mail, ignoring, social spy, an economy with
 // /sell and /worth that other plugins can use as a service, mutes, temporary bans and jails, chat
 // formatting, mentions, staff chat, announcements, AFK with auto-AFK, kits (also made in game with
-// /createkit), /seen, /whois and other information commands, heal, feed, /fly, /speed, god mode,
-// /repair, broadcasts, the MOTD, the rules, and importing homes, warps and balances from
+// /createkit), menus for homes, warps and kits, /hat, /itemname, /invsee and other item commands, a
+// time and weather of your own, /seen, /whois and other information commands, heal, feed, /fly,
+// /speed, god mode, /repair, broadcasts, the MOTD, the rules, and importing homes, warps and balances from
 // EssentialsX. As in EssentialsX, staff can use most of them on other players, and the console can
 // too. Commands Calcite or vanilla already has (game mode shortcuts, /msg, /tell, /time, /weather,
 // /tp, /give, /ban, /kick, /clear, /xp) are left to them.
@@ -33,17 +34,17 @@
 module calcentials
 
 import calcite.{
-    AbiError, BlockBox, BlockPos, CALL_KIND_EVENT, CALL_KIND_SERVICE, DATA_OWNER_GLOBAL, EVENT_PLAYER_MOVE_BLOCK,
+    AbiError, BlockBox, BlockPos, CALL_KIND_EVENT, CALL_KIND_SERVICE, CLICK_ACTION_PICKUP, CLICK_ACTION_QUICK_MOVE, DATA_OWNER_GLOBAL, EVENT_PLAYER_MOVE_BLOCK,
     GAME_MODE_CREATIVE, GAME_MODE_SPECTATOR, GlobalCtx, HEIGHTMAP_MOTION_BLOCKING, Inventory, LIFETIME_SAVED,
-    LOG_LEVEL_INFO, LOG_LEVEL_WARN, Location, PRIORITY_OBSERVE, Player, PlayerInfo, REGISTRY_ITEM, REGISTRY_SOUND_EVENT, RegionCtx, SCOPE_GLOBAL, STATUS_BAD_ARGUMENT, STATUS_BAD_LAYOUT,
+    LOG_LEVEL_INFO, LOG_LEVEL_WARN, Location, PRIORITY_OBSERVE, Player, PlayerInfo, REGISTRY_DATA_COMPONENT_TYPE, REGISTRY_ITEM, REGISTRY_MENU, REGISTRY_SOUND_EVENT, RegionCtx, SCOPE_GLOBAL, STATUS_BAD_ARGUMENT, STATUS_BAD_LAYOUT,
     STATUS_BUDGET_EXCEEDED, STATUS_CONFLICT, STATUS_PENDING, STATUS_MISSING_CAPABILITY, STATUS_NOT_FOUND, STATUS_OUT_OF_REGION, STATUS_UNSUPPORTED, Uuid,
-    Vec3, World,
+    VIRTUAL_MENU_PHASE_CLICK, VIRTUAL_MENU_PHASE_CLOSED, VIRTUAL_MENU_PHASE_REJECTED, Vec3, World,
 }
-import calcite.abi.{command_reply, config_read, data_read, server_broadcast, text_parse}
+import calcite.abi.{command_reply, config_read, data_read, permission_check, server_broadcast, text_parse}
 import calcite.attrs.{Access, Owner, Priority, command, config, every, io, message, nbt, on, permission, plugin, save, session, task}
 import calcite.kit.{
-    Argument, Configured, Delivery, Event, FileOp, Greedy, IoResult, Nbt, Part, Per, Place, Source, Stored, TaskOn, Text, TickCtx, To,
-    checked, compound, field, file, forget, from_bytes, has_permission, load, log, matches_target, nbt_str, now_millis, output,
+    Argument, CommandInput, Configured, Delivery, Event, FileOp, Greedy, IoResult, Nbt, Part, Per, Place, Source, Stored, TaskOn, Text, TickCtx, To,
+    checked, compound, field, file, forget, from_bytes, has_permission, is_command, load, log, matches_target, nbt_str, now_millis, output,
     random_below, reply, send, service_input, str_field, tell, to_bytes,
 }
 import std.bytes.{u64_le as word_at}
@@ -55,7 +56,7 @@ import std.yaml.{Yaml, parse as yaml_parse}
 // --- the plugin ----------------------------------------------------------------------------------
 
 /// Every part of the plugin, registered in this order as it loads.
-@plugin(id: "calcentials", name: "Calcentials", version: "0.4.0", api: "1.5")
+@plugin(id: "calcentials", name: "Calcentials", version: "0.5.0", api: "1.25")
 pub struct Calcentials {
     // Config and stored data.
     config: Config
@@ -64,6 +65,8 @@ pub struct Calcentials {
     parsed: ParsedConfig
     player_data: EssData
     live: EssLive
+    open_menu: OpenMenu
+    inv_view: InvView
     language: Language
     server_data: ServerData
     import_run: EssImport
@@ -135,6 +138,14 @@ pub struct Calcentials {
     p_speed_others: PermSpeedOthers
     p_speed_bypass: PermSpeedBypass
     p_repair: PermRepair
+    p_hat: PermHat
+    p_more: PermMore
+    p_itemname: PermItemName
+    p_itemlore: PermItemLore
+    p_trash: PermTrash
+    p_invsee: PermInvsee
+    p_ptime: PermPtime
+    p_pweather: PermPweather
     p_motd: PermMotd
     p_rules: PermRules
     p_kit: PermKit
@@ -174,6 +185,9 @@ pub struct Calcentials {
     p_setworth: PermSetworth
     p_import: PermImport
 
+    // Before the commands, so it answers their completions.
+    completions: Completions
+
     // Commands.
     c_sethome: Sethome
     c_home: Home
@@ -185,6 +199,7 @@ pub struct Calcentials {
     c_delwarp: Delwarp
     c_warps: Warps
     c_warpinfo: Warpinfo
+    c_warpicon: Warpicon
     c_setspawn: Setspawn
     c_delspawn: Delspawn
     c_spawn: Spawn
@@ -223,6 +238,14 @@ pub struct Calcentials {
     c_flyspeed: Flyspeed
     c_walkspeed: Walkspeed
     c_repair: Repair
+    c_hat: Hat
+    c_more: More
+    c_itemname: Itemname
+    c_itemlore: Itemlore
+    c_trash: Trash
+    c_invsee: Invsee
+    c_ptime: Ptime
+    c_pweather: Pweather
     c_motd: Motd
     c_rules: Rules
     c_kit: Kit
@@ -268,6 +291,7 @@ pub struct Calcentials {
     e_command: OnCommand
     e_teleport: OnTeleport
     e_chat: OnChat
+    e_menu: OnMenu
     e_move: MoveWatch
 
     // Messages between regions and the global instance.
@@ -282,6 +306,8 @@ pub struct Calcentials {
     m_change: Change
     m_home_edit: HomeEdit
     m_kit_give: KitGive
+    m_inv_ask: InvAsk
+    m_inv_show: InvShow
     m_afk_set: AfkSet
     m_afk_sync: AfkSync
     m_seen_join: SeenJoin
@@ -301,6 +327,9 @@ pub struct Calcentials {
 
     // Timers and tasks.
     t_warmup: WarmupDone
+    t_countdown: WarmupTick
+    t_menu_open: MenuOpen
+    t_inv_open: InvOpen
     t_tpr_look: TprLook
     t_sale_again: SaleAgain
     t_heartbeat: Heartbeat
@@ -336,8 +365,13 @@ pub struct Config {
     pub color_muted: String = "#8a91a8"
     /// Play a sound with a teleport request, new mail or a mention.
     pub sounds: bool = true
+    /// Open /homes, /warps, /kits and /showkit as a menu to click. Off, they answer in chat.
+    pub menus: bool = true
     /// How many homes a player may set, unless they have calcentials.sethome.unlimited.
     pub max_homes: i32 = 3
+    /// More homes for some players, one `name=count` per line, such as `vip=10`: a player with
+    /// calcentials.sethome.multiple.<name> may set that many. The highest they have counts.
+    pub home_limits: List<String> = []
     /// Each warp also needs its own node, calcentials.warps.<name>, to use it and see it in /warps.
     pub warp_permissions: bool = false
     /// Seconds a player stands still before /home, /warp, /spawn, /back, /tpself, /tpa, /jump or
@@ -433,6 +467,7 @@ pub struct Config {
 pub struct QuickSettings {
     pub mark: i64 = 0
     pub language: String = ""
+    pub menus: bool = false
     pub warp_permissions: bool = false
     pub teleport_delay_seconds: i32 = 0
     pub teleport_cooldown_seconds: i32 = 0
@@ -472,7 +507,7 @@ impl QuickSettings {
 
 fn quick_settings(cfg: Config, mark: i64) -> QuickSettings {
     return QuickSettings {
-        mark: mark, language: cfg.language.copy(), warp_permissions: cfg.warp_permissions,
+        mark: mark, language: cfg.language.copy(), menus: cfg.menus, warp_permissions: cfg.warp_permissions,
         teleport_delay_seconds: cfg.teleport_delay_seconds, teleport_cooldown_seconds: cfg.teleport_cooldown_seconds,
         tpa_timeout_seconds: cfg.tpa_timeout_seconds, tpr_radius: cfg.tpr_radius, tpr_cooldown_seconds: cfg.tpr_cooldown_seconds,
         jump_max_distance: cfg.jump_max_distance, chat_format: cfg.chat_format.copy(),
@@ -655,6 +690,8 @@ pub struct ServerData {
     /// Worlds' own spawns, by world name, set with `/setspawn world`.
     pub world_spawns: SortedMap<String, Place> = SortedMap<String, Place>()
     pub warps: SortedMap<String, Place> = SortedMap<String, Place>()
+    /// The items /warpicon picked to show warps with in the menu, by warp.
+    pub warp_icons: SortedMap<String, String> = SortedMap<String, String>()
     pub jails: SortedMap<String, Place> = SortedMap<String, Place>()
     /// When `/calcentials import essentials` last started importing, in milliseconds, or 0.
     pub ess_import: i64 = 0
@@ -1104,6 +1141,30 @@ pub struct PermSpeedBypass {}
 @permission("calcentials.repair", default: Access.Op, level: 2)
 pub struct PermRepair {}
 
+@permission("calcentials.hat")
+pub struct PermHat {}
+
+@permission("calcentials.more", default: Access.Op, level: 2)
+pub struct PermMore {}
+
+@permission("calcentials.itemname", default: Access.Op, level: 2)
+pub struct PermItemName {}
+
+@permission("calcentials.itemlore", default: Access.Op, level: 2)
+pub struct PermItemLore {}
+
+@permission("calcentials.trash")
+pub struct PermTrash {}
+
+@permission("calcentials.invsee", default: Access.Op, level: 2)
+pub struct PermInvsee {}
+
+@permission("calcentials.ptime", default: Access.Op, level: 2)
+pub struct PermPtime {}
+
+@permission("calcentials.pweather", default: Access.Op, level: 2)
+pub struct PermPweather {}
+
 @permission("calcentials.motd")
 pub struct PermMotd {}
 
@@ -1370,8 +1431,13 @@ fn palette_of(cfg: Config) -> Palette {
 /// `markup` with each role's colour in place of its name, as Calcite's markup needs. `\<` starts no
 /// tag, so a role's name in what a player typed stays as typed.
 fn themed<C: TickCtx>(ctx: C, markup: String) -> String {
-    var out = String()
     var colors: Palette? = none
+    return themed_with(ctx, markup, mut colors)
+}
+
+/// `themed`, reading the colours into `colors` the first time, for a menu's many lines.
+fn themed_with<C: TickCtx>(ctx: C, markup: String, colors: mut Palette?) -> String {
+    var out = String()
     var done_to: usize = 0
     var at: usize = 0
     let end = markup.len()
@@ -2264,6 +2330,212 @@ fn who(loc: Lang, ctx: GlobalCtx, name: String) -> Who ! Text {
     return Who { name: e.name.copy(), uuid: e.uuid.copy(), player: 0 }
 }
 
+// --- completing names ----------------------------------------------------------------------------
+// A client asks the server to complete a command's argument as the player types it. An argument's own
+// type doesn't know who's typing, so this part, which the plugin asks before its commands, answers
+// for names: a player's own homes, the warps and kits they may use, jails, priced items, and players.
+
+/// What a word of a command names.
+enum Named {
+    Home
+    Warp
+    Kit
+    MadeKit
+    Jail
+    Item
+    Player
+    /// One of a few words, such as `hand`.
+    Fixed(List<str>)
+}
+
+/// Whether `s` is one of `words`.
+fn one_of(s: String, words: List<str>) -> bool {
+    for w in words {
+        if s == w { return true }
+    }
+    return false
+}
+
+/// What word `n` of the argument `word_arg` of the command `cmd` names, and the node completing it takes, or none
+/// for what this doesn't complete.
+fn names_in(cmd: String, word_arg: String, n: usize) -> (Named, String)? {
+    let free = String()
+    if word_arg == "target" or word_arg == "player" {
+        return if n == 0 { some((Named.Player, free)) } else { none }
+    }
+    if n == 0 {
+        if one_of(cmd, ["sethome", "home", "delhome", "renamehome"]) { return some((Named.Home, free)) }
+        if one_of(cmd, ["setwarp", "warp", "delwarp", "warpinfo", "warpicon"]) { return some((Named.Warp, free)) }
+        if one_of(cmd, ["kit", "kitreset", "showkit", "kitpreview"]) { return some((Named.Kit, free)) }
+        if one_of(cmd, ["createkit", "kitcreate", "delkit", "remkit", "kitdelete", "deletekit"]) { return some((Named.MadeKit, free)) }
+        if one_of(cmd, ["setjail", "deljail", "jail"]) { return some((Named.Jail, free)) }
+        if one_of(cmd, ["sell", "worth", "setworth"]) { return some((Named.Item, free)) }
+        if one_of(cmd, ["itemlore", "lore"]) { return some((Named.Fixed(["add", "set", "clear"]), free)) }
+        if one_of(cmd, ["ptime", "playertime"]) { return some((Named.Fixed(["day", "noon", "sunset", "night", "midnight", "sunrise", "18:30", "reset"]), free)) }
+        if one_of(cmd, ["pweather", "playerweather"]) { return some((Named.Fixed(["clear", "rain", "thunder", "reset"]), free)) }
+        if word_arg == "name" { return some((Named.Player, free)) }
+        return none
+    }
+    if n == 1 {
+        if one_of(cmd, ["warp"]) { return some((Named.Player, String(PermWarpOthers.node()))) }
+        if one_of(cmd, ["kit"]) { return some((Named.Player, String(PermKitOthers.node()))) }
+        if one_of(cmd, ["kitreset"]) { return some((Named.Player, String(PermKitResetOthers.node()))) }
+        if one_of(cmd, ["createkit", "kitcreate"]) { return some((Named.Fixed(["once", "1h", "1d", "7d"]), free)) }
+        if one_of(cmd, ["jail"]) { return some((Named.Fixed(["10m", "1h", "1d", "7d"]), free)) }
+        if one_of(cmd, ["setworth", "warpicon"]) { return some((Named.Fixed(["reset"]), free)) }
+    }
+    return none
+}
+
+/// Whether a command call's input asks for a completion. It decodes nothing, as every command that
+/// runs comes here first.
+fn asks_completion(data: List<u8>) -> bool {
+    // A compound called `suggest`.
+    let marker: List<u8> = [10u8, 0u8, 7u8, 115u8, 117u8, 103u8, 103u8, 101u8, 115u8, 116u8]
+    var at: usize = 0
+    while at + marker.len() <= data.len() {
+        var i: usize = 0
+        while i < marker.len() and data[at + i] == marker[i] {
+            i += 1
+        }
+        if i == marker.len() {
+            return true
+        }
+        at += 1
+    }
+    return false
+}
+
+/// Whether the host call behind `token` is in the global phase.
+fn in_global(token: u64) -> bool {
+    return ((token >> 56) & 15) == u64(SCOPE_GLOBAL)
+}
+
+/// Whether `p` has `node`, in any phase.
+fn has_node<C: TickCtx>(ctx: C, p: Player, node: String) -> bool ! AbiError {
+    return (try checked(permission_check(ctx.tick_token(), p.raw, node))) != 0
+}
+
+/// Every name of the kind `what` that `asker`, or the console, may see.
+fn all_names<C: TickCtx>(ctx: C, asker: Player?, what: Named) -> List<String> ! AbiError {
+    var out = List<String>()
+    match what {
+        Named.Home => {
+            if let p = asker {
+                for (k, _) in (try EssData.of(ctx, p)).homes { out.push(k.copy()) }
+            }
+        },
+        Named.Warp => {
+            let cfg = try settings(ctx)
+            for (k, _) in (try ServerData.of(ctx)).warps {
+                if try may_warp(ctx, cfg, asker, k.copy()) { out.push(k.copy()) }
+            }
+        },
+        Named.Kit => {
+            let cfg = try whole_config(ctx)
+            for k in kit_names(cfg, try MadeKits.of(ctx)) {
+                if try may_kit(ctx, cfg, asker, k.copy()) { out.push(k.copy()) }
+            }
+        },
+        Named.MadeKit => {
+            for (k, _) in (try MadeKits.of(ctx)).kits { out.push(k.copy()) }
+        },
+        Named.Jail => {
+            for (k, _) in (try ServerData.of(ctx)).jails { out.push(k.copy()) }
+        },
+        Named.Item => {
+            var priced = SortedMap<String, bool>()
+            for line in (try whole_config(ctx)).worth {
+                let parts = line.split("=")
+                if parts.len() == 2 { priced.insert(item_label(item_key(parts[0].copy())), true) }
+            }
+            for (id, _) in (try Prices.of(ctx)).items { priced.insert(item_label(id.copy()), true) }
+            for w in ["hand", "all"] { out.push(String(w)) }
+            for (item, _) in priced { out.push(item.copy()) }
+        },
+        Named.Player => {
+            let token = ctx.tick_token()
+            let online = if in_global(token) { try GlobalCtx { token: token }.server_players() } else { try RegionCtx { token: token }.server_players() }
+            for info in online { out.push(info_name(info)) }
+        },
+        Named.Fixed(words) => {
+            for w in words { out.push(String(w)) }
+        },
+    }
+    return out
+}
+
+/// Completes `partial`, what's typed of the argument `word_arg` so far: its last word.
+fn complete<C: TickCtx>(ctx: C, cmd: CommandInput, word_arg: String, partial: String) -> bool ! AbiError {
+    let asker = cmd.sender.player()
+    let last = partial.split(" ")
+    let typed = last[last.len() - 1].copy()
+    let before = partial[..partial.len() - typed.len()].copy()
+    var n: usize = 0
+    for w in before.split(" ") {
+        if not w.is_empty() { n += 1 }
+    }
+    let (what, node) = names_in(cmd.command, word_arg, n) else return false
+    var options = List<Tag>()
+    var may = node.is_empty()
+    if let p = asker {
+        may = may or (try has_node(ctx, p, node))
+    } else {
+        may = true
+    }
+    if may {
+        let start = key(typed)
+        for name in try all_names(ctx, asker, what) {
+            if key(name.copy()).starts_with(start) { options.push(Tag.String(name.copy())) }
+        }
+    }
+    if before.is_empty() {
+        try output(ctx_token(ctx), to_bytes(Tag.List(options)))
+        return true
+    }
+    // The client counts in UTF-16.
+    var units = 0
+    for c in before.runes() {
+        units += if u32(c) > 0xffff { 2 } else { 1 }
+    }
+    var m = LinkedMap<String, Tag>()
+    m.insert(String("options"), Tag.List(options))
+    m.insert(String("from"), Tag.Int(units))
+    try output(ctx_token(ctx), to_bytes(Tag.Compound(m)))
+    return true
+}
+
+/// `ctx` as `output` takes one: it uses only the token.
+fn ctx_token<C: TickCtx>(ctx: C) -> GlobalCtx {
+    return GlobalCtx { token: ctx.tick_token() }
+}
+
+/// Answers completions, before the commands they're for are asked.
+pub struct Completions {}
+
+impl Part for Completions {
+    fn part_call(token: u64, kind: u32, target: u64, data: List<u8>) -> i32? {
+        if not is_command(kind) or not asks_completion(data) {
+            return none
+        }
+        let cmd = match CommandInput.read(data) {
+            ok(c) => c,
+            err(_) => return none,
+        }
+        let (word_arg, partial) = cmd.suggest else return none
+        if in_global(token) {
+            return match complete(GlobalCtx { token: token }, cmd, word_arg, partial) {
+                ok(done) => if done { some(0) } else { none },
+                err(e) => some(e.code),
+            }
+        }
+        return match complete(RegionCtx { token: token }, cmd, word_arg, partial) {
+            ok(done) => if done { some(0) } else { none },
+            err(e) => some(e.code),
+        }
+    }
+}
+
 // --- acting on other players ---------------------------------------------------------------------
 
 /// `on` or `off`, for commands that turn something on or off, such as `/fly Steve on`. Without one,
@@ -2297,6 +2569,115 @@ impl Argument for Switch {
         }
         return out
     }
+}
+
+/// The rest of a command's line, in words, for the names of homes, warps, kits, jails and items.
+/// Minecraft takes only A-Z, digits and `_-.+` in a one-word argument, so `/home Alex:base`,
+/// `/sethome 家` and `/sell minecraft:stone` need this one. `Completions` completes them.
+pub struct Words {
+    pub words: List<String> = List<String>()
+}
+
+impl Words {
+    /// Word `i`, or "" without one.
+    fn at(self, i: usize) -> String {
+        return if i < self.words.len() { self.words[i].copy() } else { String() }
+    }
+
+    /// Everything from word `i` on.
+    fn from(self, i: usize) -> String {
+        var out = List<String>()
+        for n in i..self.words.len() {
+            out.push(self.words[n].copy())
+        }
+        return out.join(" ")
+    }
+}
+
+impl Argument for Words {
+    const READS = "greedy"
+
+    fn parse_arg(raw: String) -> Words ! String {
+        var words = List<String>()
+        for w in raw.split(" ") {
+            if not w.is_empty() {
+                words.push(w.copy())
+            }
+        }
+        return Words { words: words }
+    }
+
+    fn suggest_arg(partial: String) -> List<String> {
+        return List<String>()
+    }
+}
+
+/// The words of an argument that can be left out.
+fn words_of(given: Words?) -> Words {
+    return if let w = given { Words { words: w.words.copy() } } else { Words() }
+}
+
+/// The word of an argument that can be left out, or "".
+fn text_of(given: Word?) -> String {
+    return if let w = given { w.text.copy() } else { String() }
+}
+
+/// One word that `Completions` completes, such as the name of a player who may be offline.
+pub struct Word {
+    pub text: String = ""
+}
+
+impl Argument for Word {
+    const READS = "word"
+
+    fn parse_arg(raw: String) -> Word ! String {
+        return Word { text: raw.copy() }
+    }
+
+    fn suggest_arg(partial: String) -> List<String> {
+        return List<String>()
+    }
+}
+
+/// The name of a home, a warp, a kit or a jail as it's stored, from what someone typed. It leaves
+/// out what starts a tag in markup, so messages can show it as it is.
+fn name_key(typed: String) -> String {
+    return key(typed.replace("<", "").replace("\\", "").replace(TAG_MARK, ""))
+}
+
+/// The name for something new, which is one word, so commands can have more after it.
+fn fresh_name<C: TickCtx>(ctx: C, loc: Lang, typed: Words) -> String ! Text {
+    if name_key(typed.at(0)).is_empty() or typed.words.len() > 1 {
+        fail bad(ctx, loc.text(
+            "Pick a name without spaces.",
+            "请使用不含空格的名字。",
+            "名前にスペースは使えません。",
+            "Elige un nombre sin espacios.",
+            "Escolha um nome sem espaços.",
+        ))
+    }
+    return typed.at(0)
+}
+
+/// The online player `word` names, or none without a word. `@s` and `@p` are whoever ran the
+/// command, as the player nearest to them.
+fn player_word(ctx: GlobalCtx, loc: Lang, src: Source, word: String) -> Player? ! Text {
+    if word.is_empty() {
+        return none
+    }
+    if word == "@s" or word == "@p" {
+        if let p = src.player() {
+            return some(p)
+        }
+    }
+    let p = (try online_named_global(ctx, word.copy())) else fail bad(ctx, match loc {
+        Lang.En => "{plain(word)} isn't online.",
+        Lang.Zh => "{plain(word)} 不在线。",
+        Lang.Ja => "{plain(word)} はオンラインではありません。",
+        Lang.Es => "{plain(word)} no está en línea.",
+        Lang.Pt => "{plain(word)} não está online.",
+    })
+    return some(p)
 }
 
 /// A switch as messages carry it: 1 on, 0 off, or -1 to turn it the other way.
@@ -2470,6 +2851,10 @@ fn go_with(loc: Lang, ctx: RegionCtx, cfg: QuickSettings, p: Player, to: Place, 
     }
     let job = Warmup { who: p.raw, token: now, x: here.x, y: here.y, z: here.z, to: to.copy(), note: note.copy(), tpr: search }
     let ticks = u32.wrap(cfg.teleport_delay_seconds * 20)
+    if cfg.teleport_delay_seconds > 1 {
+        let count = Countdown { who: p.raw, token: now, x: here.x, y: here.y, z: here.z, left: cfg.teleport_delay_seconds - 1 }
+        _ = try WarmupTick.after(ctx, TaskOn.Player(p), 20, 0, to_bytes(count.to_nbt()))
+    }
     _ = try WarmupDone.after(ctx, TaskOn.Player(p), ticks, 0, to_bytes(job.to_nbt()))
     if let pending = search {
         data.tpr_used = pending.token
@@ -2497,6 +2882,63 @@ fn moved_text(loc: Lang) -> String {
     )
 }
 
+/// A second of a teleport delay, captured by the `warmup_tick` task.
+@nbt
+pub struct Countdown {
+    pub who: u64 = 0
+    pub token: i64 = 0
+    pub x: f64 = 0.0
+    pub y: f64 = 0.0
+    pub z: f64 = 0.0
+    /// Seconds until the teleport.
+    pub left: i32 = 0
+}
+
+/// Whether a player at `here` left where they stood when their teleport delay started.
+fn has_moved(here: Location, x: f64, y: f64, z: f64) -> bool {
+    let dx = here.x - x
+    let dy = here.y - y
+    let dz = here.z - z
+    return dx * dx + dy * dy + dz * dz > 0.25
+}
+
+/// Every second of a teleport delay: counts down over the hotbar, or cancels the teleport if the
+/// player moved.
+@task
+pub fn warmup_tick(ctx: RegionCtx, captures: List<u8>) ! AbiError {
+    var count = match Countdown.from_nbt(try from_bytes(captures)) {
+        ok(c) => c,
+        err(_) => return,
+    }
+    let p = Player { raw: count.who }
+    if not (try ctx.player_online(p)) {
+        return
+    }
+    var live = try EssLive.of(ctx, p)
+    if live.warmup != count.token {
+        return
+    }
+    let loc = language(ctx, p.raw)
+    if has_moved(try ctx.player_location(p), count.x, count.y, count.z) {
+        live.warmup = 0
+        try live.put(ctx, p)
+        try say(ctx, p, "<error>✖", true)
+        try tell(ctx, p, bad(ctx, moved_text(loc)))
+        return
+    }
+    try say(ctx, p, match loc {
+        Lang.En => "<text>Teleporting in <value>{count.left}<text>…",
+        Lang.Zh => "<text><value>{count.left}<text> 秒后传送…",
+        Lang.Ja => "<text>テレポートまで <value>{count.left}<text>…",
+        Lang.Es => "<text>Teletransporte en <value>{count.left}<text>…",
+        Lang.Pt => "<text>Teleporte em <value>{count.left}<text>…",
+    }, true)
+    if count.left > 1 {
+        count.left -= 1
+        _ = try WarmupTick.after(ctx, TaskOn.Player(p), 20, 0, to_bytes(count.to_nbt()))
+    }
+}
+
 /// The end of a teleport delay: teleports the player if they stood still and nothing replaced it.
 @task
 pub fn warmup_done(ctx: RegionCtx, captures: List<u8>) ! AbiError {
@@ -2514,11 +2956,7 @@ pub fn warmup_done(ctx: RegionCtx, captures: List<u8>) ! AbiError {
         return
     }
     live.warmup = 0
-    let here = try ctx.player_location(p)
-    let dx = here.x - job.x
-    let dy = here.y - job.y
-    let dz = here.z - job.z
-    if dx * dx + dy * dy + dz * dz > 0.25 {
+    if has_moved(try ctx.player_location(p), job.x, job.y, job.z) {
         try live.put(ctx, p)
         try tell(ctx, p, bad(ctx, moved_text(loc)))
         return
@@ -2640,9 +3078,9 @@ const HOME_RENAME: i32 = 4
 fn split_home(raw: String) -> (String, String) {
     let parts = raw.split(":")
     if parts.len() >= 2 {
-        return (parts[0].copy(), key(parts[1].copy()))
+        return (parts[0].replace("<", "").replace("\\", ""), name_key(parts[1].copy()))
     }
-    return (String(), key(raw))
+    return (String(), name_key(raw))
 }
 
 /// A position that staff can click to go there: vanilla's /tp, typed for them.
@@ -2748,6 +3186,40 @@ fn home_to(loc: Lang, data: EssData, k: String, whose: String) -> (Place?, Strin
     })
 }
 
+/// What a player going to the home `name` is told.
+fn home_note(loc: Lang, name: String) -> String {
+    return match loc {
+        Lang.En => "Teleporting to <value>{name}<text>.",
+        Lang.Zh => "正在传送到 <value>{name}<text>。",
+        Lang.Ja => "<value>{name}<text> にテレポートします。",
+        Lang.Es => "Te estás teletransportando a <value>{name}<text>.",
+        Lang.Pt => "Indo para <value>{name}<text>.",
+    }
+}
+
+/// How many homes `p`, who has `have`, may set: `max_homes`, or more by `home_limits` or with
+/// calcentials.sethome.unlimited, which are only looked at once `max_homes` is reached.
+fn home_limit(ctx: RegionCtx, cfg: Config, p: Player, have: i32) -> i32 ! AbiError {
+    if have < cfg.max_homes {
+        return cfg.max_homes
+    }
+    if try PermUnlimitedHomes.check(ctx, p) {
+        return i32.MAX
+    }
+    var most = cfg.max_homes
+    for line in cfg.home_limits {
+        let parts = line.split("=")
+        if parts.len() != 2 {
+            continue
+        }
+        let n = i32.parse(parts[1].trim()) ?? 0
+        if n > most and (try has_node(ctx, p, "calcentials.sethome.multiple.{key(parts[0].trim())}")) {
+            most = n
+        }
+    }
+    return most
+}
+
 /// Sets home `k` at `at`, deletes it, or renames it `new_k`, as `op` says, in `owner`'s homes, and
 /// what to say. `whose` is "" for the asker's own homes, which their limit applies to, or the
 /// owner's name.
@@ -2756,15 +3228,15 @@ fn edit_home(loc: Lang, ctx: RegionCtx, owner: Player, op: i32, k: String, new_k
     let label = if whose.is_empty() { k.copy() } else { "{whose}:{k}" }
     if op == HOME_SET {
         if whose.is_empty() and not data.homes.contains(k) {
-            let cfg = try whole_config(ctx)
-            let limit = usize.try_from(cfg.max_homes) ?? 0
-            if data.homes.len() >= limit and not (try PermUnlimitedHomes.check(ctx, owner)) {
+            let have = i32.wrap(data.homes.len())
+            let limit = try home_limit(ctx, try whole_config(ctx), owner, have)
+            if have >= limit {
                 fail bad(ctx, match loc {
-                    Lang.En => "You can only have {cfg.max_homes} {if cfg.max_homes == 1 { "home" } else { "homes" }}. Delete one with /delhome.",
-                    Lang.Zh => "最多只能设置 {cfg.max_homes} 个家。请先用 /delhome 删除一个。",
-                    Lang.Ja => "ホームは{cfg.max_homes}か所までです。/delhome でどれか1つを削除してください。",
-                    Lang.Es => "Puedes tener hasta {cfg.max_homes} {if cfg.max_homes == 1 { "casa" } else { "casas" }}. Borra una con /delhome.",
-                    Lang.Pt => "O limite é de {cfg.max_homes} {if cfg.max_homes == 1 { "casa" } else { "casas" }}. Exclua uma com /delhome.",
+                    Lang.En => "You can only have {limit} {if limit == 1 { "home" } else { "homes" }}. Delete one with /delhome.",
+                    Lang.Zh => "最多只能设置 {limit} 个家。请先用 /delhome 删除一个。",
+                    Lang.Ja => "ホームは{limit}か所までです。/delhome でどれか1つを削除してください。",
+                    Lang.Es => "Puedes tener hasta {limit} {if limit == 1 { "casa" } else { "casas" }}. Borra una con /delhome.",
+                    Lang.Pt => "O limite é de {limit} {if limit == 1 { "casa" } else { "casas" }}. Exclua uma com /delhome.",
                 })
             }
         }
@@ -2843,14 +3315,7 @@ fn on_home_edit(ctx: RegionCtx, m: HomeEdit) ! AbiError {
         }
         let (at, said) = home_to(loc, data, m.name.copy(), whose.copy())
         if let place = at {
-            let note = match loc {
-                Lang.En => "Teleporting to <value>{whose}:{said}<text>.",
-                Lang.Zh => "正在传送到 <value>{whose}:{said}<text>。",
-                Lang.Ja => "<value>{whose}:{said}<text> にテレポートします。",
-                Lang.Es => "Te estás teletransportando a <value>{whose}:{said}<text>.",
-                Lang.Pt => "Indo para <value>{whose}:{said}<text>.",
-            }
-            try Travel { who: m.asker, by: m.asker, to: place, note: note }.send(ctx, to_player(Player { raw: m.asker }), now_only())
+            try Travel { who: m.asker, by: m.asker, to: place, note: home_note(loc, "{whose}:{said}") }.send(ctx, to_player(Player { raw: m.asker }), now_only())
         } else {
             try notify_from(ctx, m.asker, said)
         }
@@ -2872,10 +3337,10 @@ fn ask_home(ctx: RegionCtx, owner: Player, asker: Player, op: i32, name: String,
 /// `/sethome [[player:]name]`: sets a home where you stand. Someone else's takes
 /// calcentials.sethome.others.
 @command("sethome", requires: "calcentials.sethome")
-pub fn sethome(ctx: RegionCtx, src: Source, name: String = "home") ! Text {
+pub fn sethome(ctx: RegionCtx, src: Source, name: Words?) ! Text {
     let loc = language(ctx, asker_of(src))
     let p = try me(ctx, src)
-    let (whose, named) = split_home(name)
+    let (whose, named) = split_home(if let typed = name { try fresh_name(ctx, loc, typed) } else { String("home") })
     let k = if named.is_empty() { String("home") } else { named }
     let at = try place_of(ctx, p)
     if let o = (try home_owner(loc, ctx, p, whose, PermSetHomeOthers.node())) {
@@ -2887,13 +3352,13 @@ pub fn sethome(ctx: RegionCtx, src: Source, name: String = "home") ! Text {
 }
 
 /// `/home [[player:]name]`: teleports you to a home. Without a name, to your only home or `home`,
-/// or else it lists them. Someone else's takes calcentials.home.others.
+/// or else it shows them, as /homes does. Someone else's takes calcentials.home.others.
 @command("home", requires: "calcentials.home")
-pub fn home(ctx: RegionCtx, src: Source, name: String = "") ! Text {
+pub fn home(ctx: RegionCtx, src: Source, name: Words?) ! Text {
     let cfg = try settings(ctx)
     let loc = cfg.locale(ctx, asker_of(src))
     let p = try me(ctx, src)
-    let (whose, k) = split_home(name)
+    let (whose, k) = split_home(words_of(name).from(0))
     if let o = (try home_owner(loc, ctx, p, whose, PermHomeOthers.node())) {
         try ask_home(ctx, o, p, HOME_GO, k, String(), Place())
         return
@@ -2901,24 +3366,22 @@ pub fn home(ctx: RegionCtx, src: Source, name: String = "") ! Text {
     let data = try EssData.of(ctx, p)
     let (at, said) = home_to(loc, data, k, String())
     let place = at else {
-        try respond(ctx, said, said.starts_with("<error>"))
+        let refused = said.starts_with("<error>")
+        if not refused and cfg.menus and (try show_menu(ctx, p, MENU_HOMES, 0, String())) {
+            return
+        }
+        try respond(ctx, said, refused)
         return
     }
-    try reply(ctx, try go(loc, ctx, cfg, p, place, match loc {
-        Lang.En => "Teleporting to <value>{said}<text>.",
-        Lang.Zh => "正在传送到 <value>{said}<text>。",
-        Lang.Ja => "<value>{said}<text> にテレポートします。",
-        Lang.Es => "Te estás teletransportando a <value>{said}<text>.",
-        Lang.Pt => "Indo para <value>{said}<text>.",
-    }, data), false)
+    try reply(ctx, try go(loc, ctx, cfg, p, place, home_note(loc, said), data), false)
 }
 
 /// `/delhome [player:]<name>`: deletes a home. Someone else's takes calcentials.delhome.others.
 @command("delhome", requires: "calcentials.sethome")
-pub fn delhome(ctx: RegionCtx, src: Source, name: String) ! Text {
+pub fn delhome(ctx: RegionCtx, src: Source, name: Words) ! Text {
     let loc = language(ctx, asker_of(src))
     let p = try me(ctx, src)
-    let (whose, k) = split_home(name)
+    let (whose, k) = split_home(name.from(0))
     if let o = (try home_owner(loc, ctx, p, whose, PermDelHomeOthers.node())) {
         try ask_home(ctx, o, p, HOME_DELETE, k, String(), Place())
         return
@@ -2930,18 +3393,18 @@ pub fn delhome(ctx: RegionCtx, src: Source, name: String) ! Text {
 /// `/renamehome [player:]<name> <new name>`: renames a home. Someone else's takes
 /// calcentials.sethome.others.
 @command("renamehome", requires: "calcentials.sethome")
-pub fn renamehome(ctx: RegionCtx, src: Source, name: String, new_name: String) ! Text {
+pub fn renamehome(ctx: RegionCtx, src: Source, names: Words) ! Text {
     let loc = language(ctx, asker_of(src))
     let p = try me(ctx, src)
-    let (whose, k) = split_home(name)
-    let new_k = key(new_name)
-    if new_k.is_empty() or new_k.contains(":") {
+    let (whose, k) = split_home(names.at(0))
+    let new_k = name_key(names.at(1))
+    if new_k.is_empty() or new_k.contains(":") or names.words.len() > 2 {
         fail bad(ctx, loc.text(
-            "Give the home a new name without a colon.",
-            "请给家起个不含冒号的新名字。",
-            "ホームの新しい名前にはコロンを使えません。",
-            "Elige un nombre nuevo para la casa sin usar dos puntos.",
-            "Escolha outro nome para a casa, sem dois-pontos.",
+            "Use /renamehome <home> <new name>. The new name can't have a colon or a space.",
+            "用法：/renamehome <家> <新名字>。新名字不能含冒号或空格。",
+            "/renamehome <ホーム> <新しい名前> の形で入力してください。新しい名前にコロンやスペースは使えません。",
+            "Usa /renamehome <casa> <nombre nuevo>. El nombre nuevo no puede llevar dos puntos ni espacios.",
+            "Use /renamehome <casa> <novo nome>. O novo nome não pode ter dois-pontos nem espaços.",
         ))
     }
     if let o = (try home_owner(loc, ctx, p, whose, PermSetHomeOthers.node())) {
@@ -2952,13 +3415,18 @@ pub fn renamehome(ctx: RegionCtx, src: Source, name: String, new_name: String) !
     try respond(ctx, line)
 }
 
-/// `/homes [player]`: lists your homes, or with calcentials.home.others, someone else's.
+/// `/homes [player]`: your homes in a menu, or in chat with `menus` off. Someone else's, with
+/// calcentials.home.others, are always in chat.
 @command("homes", requires: "calcentials.home")
-pub fn homes(ctx: RegionCtx, src: Source, player: String = "") ! Text {
-    let loc = language(ctx, asker_of(src))
+pub fn homes(ctx: RegionCtx, src: Source, player: Word?) ! Text {
+    let cfg = try settings(ctx)
+    let loc = cfg.locale(ctx, asker_of(src))
     let p = try me(ctx, src)
-    if let o = (try home_owner(loc, ctx, p, player, PermHomeOthers.node())) {
+    if let o = (try home_owner(loc, ctx, p, text_of(player), PermHomeOthers.node())) {
         try ask_home(ctx, o, p, HOME_LIST, String(), String(), Place())
+        return
+    }
+    if cfg.menus and (try show_menu(ctx, p, MENU_HOMES, 0, String())) {
         return
     }
     try respond(ctx, homes_line(loc, try EssData.of(ctx, p), String()))
@@ -2968,11 +3436,11 @@ pub fn homes(ctx: RegionCtx, src: Source, player: String = "") ! Text {
 
 /// `/setwarp <name>`: sets a warp where you stand.
 @command("setwarp", requires: "calcentials.setwarp")
-pub fn setwarp(ctx: RegionCtx, src: Source, name: String) -> Text ! Text {
+pub fn setwarp(ctx: RegionCtx, src: Source, name: Words) -> Text ! Text {
     let loc = language(ctx, asker_of(src))
     let p = try me(ctx, src)
     var server = try ServerData.of(ctx)
-    let k = key(name)
+    let k = name_key(try fresh_name(ctx, loc, name))
     server.warps.insert(k.copy(), try place_of(ctx, p))
     try server.put(ctx)
     return good(ctx, match loc {
@@ -2984,24 +3452,24 @@ pub fn setwarp(ctx: RegionCtx, src: Source, name: String) -> Text ! Text {
     })
 }
 
-/// Whether whoever ran a command may use warp `k`: with `warp_permissions` on, a player needs
-/// calcentials.warps.<name>. The console may use them all.
-fn may_warp(ctx: GlobalCtx, cfg: QuickSettings, src: Source, k: String) -> bool ! AbiError {
+/// Whether `asker` may use warp `k`: with `warp_permissions` on, a player needs
+/// calcentials.warps.<name>. The console, which is none, may use them all.
+fn may_warp<C: TickCtx>(ctx: C, cfg: QuickSettings, asker: Player?, k: String) -> bool ! AbiError {
     if not cfg.warp_permissions {
         return true
     }
-    let p = src.player() else return true
-    return try has_permission(ctx, p, "calcentials.warps.{k}")
+    let p = asker else return true
+    return try has_node(ctx, p, "calcentials.warps.{k}")
 }
 
-/// The warps whoever ran a command may use, as a list. Clicking one goes there.
-fn warps_line(ctx: GlobalCtx, src: Source) -> String ! Text {
+/// The warps `asker`, or the console, may use, as a list. Clicking one goes there.
+fn warps_line<C: TickCtx>(ctx: C, asker: Player?) -> String ! AbiError {
     let cfg = try settings(ctx)
-    let loc = cfg.locale(ctx, asker_of(src))
+    let loc = cfg.locale(ctx, if let p = asker { p.raw } else { 0u64 })
     let server = try ServerData.of(ctx)
     var names = List<String>()
     for (k, _) in server.warps {
-        if try may_warp(ctx, cfg, src, k.copy()) {
+        if try may_warp(ctx, cfg, asker, k.copy()) {
             names.push(linked(plain(k), "/warp {k}", go_hint(loc)))
         }
     }
@@ -3018,18 +3486,32 @@ fn warps_line(ctx: GlobalCtx, src: Source) -> String ! Text {
     return "{heading(loc, title, names.len())}{listed(names)}"
 }
 
+/// What a player going to the warp `k` is told.
+fn warp_note(loc: Lang, k: String) -> String {
+    return match loc {
+        Lang.En => "Warping to <value>{k}<text>.",
+        Lang.Zh => "正在传送到 <value>{k}<text>。",
+        Lang.Ja => "<value>{k}<text> にワープします。",
+        Lang.Es => "Te estás teletransportando a <value>{k}<text>.",
+        Lang.Pt => "Indo para o warp <value>{k}<text>.",
+    }
+}
+
 /// `/warp [name] [player]`: teleports you to a warp, or another player with
-/// calcentials.warp.others. Without a name, it lists the warps. The console can send players too.
+/// calcentials.warp.others. Without a name, it shows the warps, as /warps does. The console can send players too.
 @command("warp", requires: "calcentials.warp")
-pub fn warp(ctx: GlobalCtx, src: Source, name: String = "", target: Player? = none) ! Text {
-    if name.is_empty() {
-        try respond(ctx, try warps_line(ctx, src))
+pub fn warp(ctx: GlobalCtx, src: Source, name: Words?) ! Text {
+    let typed = words_of(name)
+    if typed.words.is_empty() {
+        if not (try menu_for(ctx, src, MENU_WARPS, String())) {
+            try respond(ctx, try warps_line(ctx, src.player()))
+        }
         return
     }
     let cfg = try settings(ctx)
     let loc = cfg.locale(ctx, asker_of(src))
     let server = try ServerData.of(ctx)
-    let k = key(name)
+    let k = name_key(typed.at(0))
     let at = server.warps.find(k.copy()) else fail bad(ctx, match loc {
         Lang.En => "No warp called {k}. Try /warps.",
         Lang.Zh => "找不到传送点 {k}。用 /warps 查看列表。",
@@ -3037,7 +3519,7 @@ pub fn warp(ctx: GlobalCtx, src: Source, name: String = "", target: Player? = no
         Lang.Es => "No hay ningún punto llamado {k}. Consulta /warps.",
         Lang.Pt => "O warp {k} não existe. Veja a lista com /warps.",
     })
-    if not (try may_warp(ctx, cfg, src, k.copy())) {
+    if not (try may_warp(ctx, cfg, src.player(), k.copy())) {
         fail bad(ctx, match loc {
             Lang.En => "You can't use the {k} warp.",
             Lang.Zh => "你无权使用传送点 {k}。",
@@ -3046,24 +3528,18 @@ pub fn warp(ctx: GlobalCtx, src: Source, name: String = "", target: Player? = no
             Lang.Pt => "Você não pode usar o warp {k}.",
         })
     }
-    let p = try subject(ctx, src, target, PermWarpOthers.node())
+    let p = try subject(ctx, src, try player_word(ctx, loc, src, typed.at(1)), PermWarpOthers.node())
     let recipient = if p.raw == asker_of(src) { loc } else { language(ctx, p.raw) }
-    try send_to(ctx, src, p, at, match recipient {
-        Lang.En => "Warping to <value>{k}<text>.",
-        Lang.Zh => "正在传送到 <value>{k}<text>。",
-        Lang.Ja => "<value>{k}<text> にワープします。",
-        Lang.Es => "Te estás teletransportando a <value>{k}<text>.",
-        Lang.Pt => "Indo para o warp <value>{k}<text>.",
-    }, "{loc.text("warp", "传送点", "ワープ地点", "la ubicación", "o warp")} <value>{k}<text>")
+    try send_to(ctx, src, p, at, warp_note(recipient, k), "{loc.text("warp", "传送点", "ワープ地点", "la ubicación", "o warp")} <value>{k}<text>")
 }
 
 /// `/delwarp <name>`: deletes a warp.
 @command("delwarp", requires: "calcentials.setwarp")
-pub fn delwarp(ctx: RegionCtx, src: Source, name: String) -> Text ! Text {
+pub fn delwarp(ctx: RegionCtx, src: Source, name: Words) -> Text ! Text {
     let loc = language(ctx, asker_of(src))
     _ = try me(ctx, src)
     var server = try ServerData.of(ctx)
-    let k = key(name)
+    let k = name_key(name.at(0))
     if server.warps.remove(k.copy()) == none {
         fail bad(ctx, match loc {
             Lang.En => "No warp called {k}.",
@@ -3073,6 +3549,7 @@ pub fn delwarp(ctx: RegionCtx, src: Source, name: String) -> Text ! Text {
             Lang.Pt => "O warp {k} não existe.",
         })
     }
+    _ = server.warp_icons.remove(k.copy())
     try server.put(ctx)
     return good(ctx, match loc {
         Lang.En => "Warp <value>{k}<text> deleted.",
@@ -3083,10 +3560,64 @@ pub fn delwarp(ctx: RegionCtx, src: Source, name: String) -> Text ! Text {
     })
 }
 
-/// `/warps`: lists the warps. The console can run it too.
+/// `/warps`: the warps in a menu, or in chat with `menus` off and for the console.
 @command("warps", requires: "calcentials.warp")
 pub fn warps(ctx: GlobalCtx, src: Source) ! Text {
-    try respond(ctx, try warps_line(ctx, src))
+    if not (try menu_for(ctx, src, MENU_WARPS, String())) {
+        try respond(ctx, try warps_line(ctx, src.player()))
+    }
+}
+
+/// `/warpicon <warp> [item|reset]`: the item a warp has in the menu. Without one, what you hold.
+@command("warpicon", requires: "calcentials.setwarp")
+pub fn warpicon(ctx: RegionCtx, src: Source, name: Words) -> Text ! Text {
+    let loc = language(ctx, asker_of(src))
+    let p = try me(ctx, src)
+    var server = try ServerData.of(ctx)
+    let k = name_key(name.at(0))
+    if not server.warps.contains(k) {
+        fail bad(ctx, match loc {
+            Lang.En => "No warp called {k}. Try /warps.",
+            Lang.Zh => "找不到传送点 {k}。用 /warps 查看列表。",
+            Lang.Ja => "{k} というワープ地点はありません。/warps で一覧を確認してください。",
+            Lang.Es => "No hay ningún punto llamado {k}. Consulta /warps.",
+            Lang.Pt => "O warp {k} não existe. Veja a lista com /warps.",
+        })
+    }
+    let typed = name_key(name.at(1))
+    let label = "<value>{k}<text>"
+    if typed == "reset" {
+        _ = server.warp_icons.remove(k.copy())
+        try server.put(ctx)
+        return good(ctx, match loc {
+            Lang.En => "Warp {label} has its usual icon again.",
+            Lang.Zh => "传送点 {label} 已恢复默认图标。",
+            Lang.Ja => "ワープ地点 {label} のアイコンを元に戻しました。",
+            Lang.Es => "El punto {label} vuelve a tener su icono habitual.",
+            Lang.Pt => "O warp {label} voltou ao ícone padrão.",
+        })
+    }
+    let item = if typed.is_empty() { (try in_hand(ctx, loc, p, try ctx.player_inventory(p))).id.copy() } else { item_key(typed) }
+    match ctx.id_resolve(REGISTRY_ITEM, item.copy()) {
+        ok(_) => {},
+        err(_) => fail bad(ctx, match loc {
+            Lang.En => "There's no item called {item_label(item)}.",
+            Lang.Zh => "没有名为 {item_label(item)} 的物品。",
+            Lang.Ja => "{item_label(item)} というアイテムはありません。",
+            Lang.Es => "No existe ningún objeto llamado {item_label(item)}.",
+            Lang.Pt => "Não existe um item chamado {item_label(item)}.",
+        }),
+    }
+    server.warp_icons.insert(k.copy(), item.copy())
+    try server.put(ctx)
+    let shown = "<value>{item_label(item)}<text>"
+    return good(ctx, match loc {
+        Lang.En => "Warp {label} now has {shown} as its icon in /warps.",
+        Lang.Zh => "传送点 {label} 在 /warps 中的图标现在是 {shown}。",
+        Lang.Ja => "/warps でのワープ地点 {label} のアイコンを {shown} にしました。",
+        Lang.Es => "El punto {label} ahora tiene {shown} como icono en /warps.",
+        Lang.Pt => "O warp {label} agora tem {shown} como ícone em /warps.",
+    })
 }
 
 /// A place for people: `10, 64, -20 in minecraft:overworld`.
@@ -3105,10 +3636,10 @@ fn place_line(loc: Lang, at: Place) -> String {
 
 /// `/warpinfo <name>`: where a warp is.
 @command("warpinfo", requires: "calcentials.warpinfo")
-pub fn warpinfo(ctx: GlobalCtx, src: Source, name: String) ! Text {
+pub fn warpinfo(ctx: GlobalCtx, src: Source, name: Words) ! Text {
     let loc = language(ctx, asker_of(src))
     let server = try ServerData.of(ctx)
-    let k = key(name)
+    let k = name_key(name.at(0))
     let at = server.warps.find(k.copy()) else fail bad(ctx, match loc {
         Lang.En => "No warp called {k}. Try /warps.",
         Lang.Zh => "找不到传送点 {k}。用 /warps 查看列表。",
@@ -3548,11 +4079,11 @@ fn open_request(ctx: RegionCtx, loc: Lang, live: EssLive, whose: String) ! Text 
 
 /// `/tpaccept [player]`: accepts your open teleport request, or only one from that player.
 @command("tpaccept", requires: "calcentials.tpa", aliases: "tpyes")
-pub fn tpaccept(ctx: RegionCtx, src: Source, player: String = "") -> Text ! Text {
+pub fn tpaccept(ctx: RegionCtx, src: Source, player: Word?) -> Text ! Text {
     let loc = language(ctx, asker_of(src))
     let p = try me(ctx, src)
     var live = try EssLive.of(ctx, p)
-    try open_request(ctx, loc, live, player)
+    try open_request(ctx, loc, live, text_of(player))
     let from = live.tpa_from
     let name = live.tpa_from_name.copy()
     let here = live.tpa_here
@@ -3563,11 +4094,11 @@ pub fn tpaccept(ctx: RegionCtx, src: Source, player: String = "") -> Text ! Text
 
 /// `/tpdeny [player]`: turns down your open teleport request, or only one from that player.
 @command("tpdeny", requires: "calcentials.tpa", aliases: "tpno")
-pub fn tpdeny(ctx: RegionCtx, src: Source, player: String = "") -> Text ! Text {
+pub fn tpdeny(ctx: RegionCtx, src: Source, player: Word?) -> Text ! Text {
     let loc = language(ctx, asker_of(src))
     let p = try me(ctx, src)
     var live = try EssLive.of(ctx, p)
-    try open_request(ctx, loc, live, player)
+    try open_request(ctx, loc, live, text_of(player))
     let name = live.tpa_from_name.copy()
     let from = live.tpa_from
     live.tpa_from = 0
@@ -4024,18 +4555,18 @@ pub fn settpr(ctx: RegionCtx, src: Source, setting: TprSetting, blocks: i32 = -1
 
 /// `/tpoffline <player>`: teleports you to where an offline player last left.
 @command("tpoffline", requires: "calcentials.tpoffline")
-pub fn tpoffline(ctx: RegionCtx, src: Source, name: String) -> Text ! Text {
+pub fn tpoffline(ctx: RegionCtx, src: Source, name: Word) -> Text ! Text {
     let cfg = try settings(ctx)
     let loc = cfg.locale(ctx, asker_of(src))
     let p = try me(ctx, src)
-    let e = (try seen_player(ctx, name)) else fail bad(ctx, match loc {
-        Lang.En => "No player called {name} has been here.",
-        Lang.Zh => "玩家 {name} 从未加入过服务器。",
-        Lang.Ja => "{name} はこのサーバーに参加したことがありません。",
-        Lang.Es => "{name} nunca ha entrado en este servidor.",
-        Lang.Pt => "{name} nunca entrou neste servidor.",
+    let e = (try seen_player(ctx, name.text)) else fail bad(ctx, match loc {
+        Lang.En => "No player called {name.text} has been here.",
+        Lang.Zh => "玩家 {name.text} 从未加入过服务器。",
+        Lang.Ja => "{name.text} はこのサーバーに参加したことがありません。",
+        Lang.Es => "{name.text} nunca ha entrado en este servidor.",
+        Lang.Pt => "{name.text} nunca entrou neste servidor.",
     })
-    if (try online_named(ctx, name.copy())) != none {
+    if (try online_named(ctx, name.text.copy())) != none {
         fail bad(ctx, match loc {
             Lang.En => "{e.name} is online. Use /tpa or /tp.",
             Lang.Zh => "{e.name} 在线。请用 /tpa 或 /tp。",
@@ -4160,12 +4691,15 @@ fn jail_allows(cfg: Config, name: String) -> bool {
 /// Before a player's command: a jailed player can only run `jail_allowed_commands`. When a player
 /// runs /msg, /tell or /w to one player by name: blocks it if they're muted, the target turned
 /// messages off or ignores them, and otherwise lets both sides /r the other.
+/// The console's commands, which fire this in the global phase and without a player, go through.
 @on("command_preprocess")
-pub fn on_command(ctx: RegionCtx, e: Event) ! AbiError {
+pub fn on_command(token: u64, e: Event) ! AbiError {
+    // With a player, it fires in their region.
+    let p = e.player("player") else return
+    let ctx = RegionCtx { token: token }
     if try ctx.event_cancelled() {
         return
     }
-    let p = e.player("player") else return
     let tag = e.fields.find(String("command")) else return
     let line = match nbt_str(tag) {
         ok(l) => l,
@@ -4560,11 +5094,11 @@ fn change_mail(ctx: GlobalCtx, loc: Lang, p: Player, act: String, rest: Greedy?)
 /// reaching you, and hides what they say in chat, or lets them through again. Without a player, it
 /// lists who you ignore.
 @command("ignore", requires: "calcentials.ignore", aliases: "unignore")
-pub fn ignore(ctx: GlobalCtx, src: Source, target: String = "") -> Text ! Text {
+pub fn ignore(ctx: GlobalCtx, src: Source, target: Word?) -> Text ! Text {
     let loc = language(ctx, asker_of(src))
     let p = try me(ctx, src)
     let mine = uuid_key(try ctx.player_uuid(p))
-    if target.is_empty() {
+    if text_of(target).is_empty() {
         let list = (try standing_of(ctx, mine)).ignoring
         if list.is_empty() {
             return styled(ctx, loc.text(
@@ -4579,7 +5113,7 @@ pub fn ignore(ctx: GlobalCtx, src: Source, target: String = "") -> Text ! Text {
         let title = loc.text("Ignoring", "已屏蔽", "ブロック中", "Jugadores ignorados", "Jogadores ignorados")
         return styled(ctx, "{heading(loc, title, list.len())}{listed(names)}")
     }
-    let them = try who(loc, ctx, target)
+    let them = try who(loc, ctx, text_of(target))
     if them.uuid == mine {
         fail bad(ctx, loc.text(
             "You can't ignore yourself.",
@@ -5743,35 +6277,41 @@ fn kit_for(ctx: RegionCtx, p: Player, m: KitGive, name: String) -> (String, Stri
     })
 }
 
-/// Kit `name` as it's stored, if it exists and whoever ran a command may use it: with
-/// `kit_permissions` on, a player needs calcentials.kits.<name>.
+/// Whether `asker` may use kit `k`: with `kit_permissions` on, a player needs
+/// calcentials.kits.<name>. The console, which is none, may use them all.
+fn may_kit<C: TickCtx>(ctx: C, cfg: Config, asker: Player?, k: String) -> bool ! AbiError {
+    if not cfg.kit_permissions {
+        return true
+    }
+    let p = asker else return true
+    return try has_node(ctx, p, "calcentials.kits.{k}")
+}
+
+/// Kit `name` as it's stored, if it exists and whoever ran a command may use it.
 fn kit_named(ctx: GlobalCtx, cfg: Config, src: Source, name: String) -> String ! Text {
     let loc = language(ctx, asker_of(src))
-    let k = key(name)
+    let k = name_key(name)
     _ = try kit_or_fail(ctx, loc, cfg, try MadeKits.of(ctx), k.copy())
-    if let p = src.player() {
-        if cfg.kit_permissions and not (try has_permission(ctx, p, "calcentials.kits.{k}")) {
-            fail bad(ctx, match loc {
-                Lang.En => "You can't use the {k} kit.",
-                Lang.Zh => "你无权使用礼包 {k}。",
-                Lang.Ja => "キット {k} は使えません。",
-                Lang.Es => "No puedes usar el kit {k}.",
-                Lang.Pt => "Você não pode usar o kit {k}.",
-            })
-        }
+    if not (try may_kit(ctx, cfg, src.player(), k.copy())) {
+        fail bad(ctx, match loc {
+            Lang.En => "You can't use the {k} kit.",
+            Lang.Zh => "你无权使用礼包 {k}。",
+            Lang.Ja => "キット {k} は使えません。",
+            Lang.Es => "No puedes usar el kit {k}.",
+            Lang.Pt => "Você não pode usar o kit {k}.",
+        })
     }
     return k
 }
 
-/// The kits whoever ran a command may use, as a list. Clicking one takes it.
-fn kits_line(ctx: GlobalCtx, src: Source) -> String ! Text {
-    let loc = language(ctx, asker_of(src))
+/// The kits `asker`, or the console, may use, as a list. Clicking one takes it.
+fn kits_line<C: TickCtx>(ctx: C, asker: Player?) -> String ! AbiError {
+    let loc = language(ctx, if let p = asker { p.raw } else { 0u64 })
     let cfg = try whole_config(ctx)
     let take = loc.text("Click to take it", "点击领取", "クリックで受け取る", "Haz clic para conseguirlo", "Clique para pegar")
     var names = List<String>()
     for k in kit_names(cfg, try MadeKits.of(ctx)) {
-        let usable = if let p = src.player() { not cfg.kit_permissions or (try has_permission(ctx, p, "calcentials.kits.{k}")) } else { true }
-        if usable {
+        if try may_kit(ctx, cfg, asker, k.copy()) {
             names.push(linked(plain(k), "/kit {k}", take))
         }
     }
@@ -5789,41 +6329,42 @@ fn kits_line(ctx: GlobalCtx, src: Source) -> String ! Text {
 }
 
 /// `/kit [name] [player]`: gives you a kit, or another player with calcentials.kit.others, which
-/// skips its cooldown. Without a name, it lists the kits. The console can give kits too.
+/// skips its cooldown. Without a name, it shows the kits, as /kits does. The console can give kits too.
 @command("kit", requires: "calcentials.kit")
-pub fn kit(ctx: GlobalCtx, src: Source, name: String = "", target: Player? = none) ! Text {
-    if name.is_empty() {
-        try respond(ctx, try kits_line(ctx, src))
+pub fn kit(ctx: GlobalCtx, src: Source, name: Words?) ! Text {
+    let typed = words_of(name)
+    if typed.words.is_empty() {
+        if not (try menu_for(ctx, src, MENU_KITS, String())) {
+            try respond(ctx, try kits_line(ctx, src.player()))
+        }
         return
     }
-    let k = try kit_named(ctx, try whole_config(ctx), src, name)
-    let p = try subject(ctx, src, target, PermKitOthers.node())
+    let k = try kit_named(ctx, try whole_config(ctx), src, typed.at(0))
+    let p = try subject(ctx, src, try player_word(ctx, language(ctx, asker_of(src)), src, typed.at(1)), PermKitOthers.node())
     try KitGive { to: p.raw, by: asker_of(src), kit: k }.send(ctx, to_player(p), now_only())
 }
 
-/// `/kits`: lists the kits.
+/// `/kits`: the kits in a menu, or in chat with `menus` off and for the console.
 @command("kits", requires: "calcentials.kit")
 pub fn kits(ctx: GlobalCtx, src: Source) ! Text {
-    try respond(ctx, try kits_line(ctx, src))
+    if not (try menu_for(ctx, src, MENU_KITS, String())) {
+        try respond(ctx, try kits_line(ctx, src.player()))
+    }
 }
 
 /// `/kitreset <name> [player]`: lets a player take a kit again at once. Another player takes
 /// calcentials.kitreset.others.
 @command("kitreset", requires: "calcentials.kitreset")
-pub fn kitreset(ctx: GlobalCtx, src: Source, name: String, target: Player?) ! Text {
+pub fn kitreset(ctx: GlobalCtx, src: Source, name: Words) ! Text {
     let loc = language(ctx, asker_of(src))
-    let k = key(name)
+    let k = name_key(name.at(0))
     _ = try kit_or_fail(ctx, loc, try whole_config(ctx), try MadeKits.of(ctx), k.copy())
-    let p = try subject(ctx, src, target, PermKitResetOthers.node())
+    let p = try subject(ctx, src, try player_word(ctx, loc, src, name.at(1)), PermKitResetOthers.node())
     try KitGive { to: p.raw, by: asker_of(src), kit: k, reset: true }.send(ctx, to_player(p), now_only())
 }
 
-/// `/showkit <name>`: lists what's in a kit.
-@command("showkit", requires: "calcentials.kit", aliases: "kitpreview")
-pub fn showkit(ctx: GlobalCtx, src: Source, name: String) -> Text ! Text {
-    let loc = language(ctx, asker_of(src))
-    let k = key(name)
-    let contents = try kit_or_fail(ctx, loc, try whole_config(ctx), try MadeKits.of(ctx), k.copy())
+/// What's in kit `k`, as a list.
+fn kit_line(loc: Lang, k: String, contents: KitDef) -> String {
     var lines = List<String>()
     for it in contents.lines {
         lines.push("{it.count} × {item_label(it.item.copy())}")
@@ -5831,13 +6372,24 @@ pub fn showkit(ctx: GlobalCtx, src: Source, name: String) -> Text ! Text {
     for t in contents.whole {
         lines.push(stack_line(t.copy()))
     }
-    return styled(ctx, match loc {
+    return match loc {
         Lang.En => "<primary>Kit {k}: {listed(lines)}",
         Lang.Zh => "<primary>礼包 {k}：{listed(lines)}",
         Lang.Ja => "<primary>キット {k}：{listed(lines)}",
         Lang.Es => "<primary>Contenido del kit {k}: {listed(lines)}",
         Lang.Pt => "<primary>Itens do kit {k}: {listed(lines)}",
-    })
+    }
+}
+
+/// `/showkit <name>`: the items of a kit in a menu, or in chat with `menus` off and for the console.
+@command("showkit", requires: "calcentials.kit", aliases: "kitpreview")
+pub fn showkit(ctx: GlobalCtx, src: Source, name: Words) ! Text {
+    let loc = language(ctx, asker_of(src))
+    let k = name_key(name.at(0))
+    let contents = try kit_or_fail(ctx, loc, try whole_config(ctx), try MadeKits.of(ctx), k.copy())
+    if not (try menu_for(ctx, src, MENU_KIT, k.copy())) {
+        try respond(ctx, kit_line(loc, k, contents))
+    }
 }
 
 /// A saved stack as `count × item`, or `?` if it doesn't say what it is.
@@ -5880,10 +6432,10 @@ fn kit_cooldown(s: String) -> i32? {
 /// `once` makes a kit each player can take once. Without one, the kit uses `kit_cooldown_seconds`.
 /// Making a kit with the name of one you made replaces it.
 @command("createkit", requires: "calcentials.createkit", aliases: "kitcreate")
-pub fn createkit(ctx: RegionCtx, src: Source, name: String, cooldown: String = "") -> Text ! Text {
+pub fn createkit(ctx: RegionCtx, src: Source, name: Words) -> Text ! Text {
     let loc = language(ctx, asker_of(src))
     let p = try me(ctx, src)
-    let k = key(name)
+    let k = name_key(name.at(0))
     let cfg = try whole_config(ctx)
     if not kit_items(cfg, k.copy()).is_empty() {
         fail bad(ctx, match loc {
@@ -5894,7 +6446,7 @@ pub fn createkit(ctx: RegionCtx, src: Source, name: String, cooldown: String = "
             Lang.Pt => "O kit {k} já existe no config.toml. Escolha outro nome.",
         })
     }
-    let wait = kit_cooldown(cooldown) else fail bad(ctx, loc.text(
+    let wait = kit_cooldown(name.from(1)) else fail bad(ctx, loc.text(
         "Write the cooldown in seconds, or as a time such as 30m or 1d.",
         "请输入冷却时间，单位为秒，也可用 30m 或 1d 这样的格式。",
         "クールダウンを秒数か、30m や 1d のような形式で指定してください。",
@@ -5963,9 +6515,9 @@ pub fn createkit(ctx: RegionCtx, src: Source, name: String, cooldown: String = "
 
 /// `/delkit <name>`: deletes a kit made with /createkit.
 @command("delkit", requires: "calcentials.delkit", aliases: "remkit,kitdelete,deletekit")
-pub fn delkit(ctx: GlobalCtx, src: Source, name: String) -> Text ! Text {
+pub fn delkit(ctx: GlobalCtx, src: Source, name: Words) -> Text ! Text {
     let loc = language(ctx, asker_of(src))
-    let k = key(name)
+    let k = name_key(name.at(0))
     var made = try MadeKits.of(ctx)
     if made.kits.remove(k.copy()) == none {
         if not kit_items(try whole_config(ctx), k.copy()).is_empty() {
@@ -5995,7 +6547,1053 @@ pub fn delkit(ctx: GlobalCtx, src: Source, name: String) -> Text ! Text {
     })
 }
 
-// --- repair --------------------------------------------------------------------------------------
+// --- menus ---------------------------------------------------------------------------------------
+// With `menus` on, /homes, /warps, /kits and /showkit open a chest screen to click. Its items are
+// only shown: Calcite never lets a click take one, and says which slot it was. `OpenMenu` holds what
+// each slot does, so a click that comes late, on a page that's gone, does nothing. Every page is a
+// screen of its own. The console, and servers that can't show menus, get the list in chat.
+
+/// What a screen shows. Calcite hands the number back with each click.
+const MENU_HOMES: i32 = 1
+const MENU_WARPS: i32 = 2
+const MENU_KITS: i32 = 3
+const MENU_KIT: i32 = 4
+const MENU_INVENTORY: i32 = 5
+const MENU_TRASH: i32 = 6
+
+/// The most homes, warps or kits on a page: four rows of seven, inside the frame.
+const MENU_PAGE: usize = 28
+
+/// The menu a player has open, dropped when it closes.
+@session(per: Owner.Player)
+pub struct OpenMenu {
+    /// Calcite's number for the screen.
+    pub view: i64 = 0
+    pub kind: i32 = 0
+    /// What clicking each slot does: a verb and what it's for, such as `warp hub`, or "" for nothing.
+    pub slots: List<String> = List<String>()
+}
+
+/// A screen being filled, before the player sees it.
+struct Screen {
+    inv: Inventory
+    view: i64
+    kind: i32
+    slots: List<String>
+    /// The colours of roles, read once.
+    colors: Palette?
+}
+
+/// An empty chest screen of `rows` rows for `p`, or none on a server without them.
+fn open_screen(ctx: RegionCtx, p: Player, kind: i32, rows: usize, title: String) -> Screen? ! AbiError {
+    let menu = match ctx.id_resolve(REGISTRY_MENU, "minecraft:generic_9x{rows}") {
+        ok(found) => found,
+        err(_) => return none,
+    }
+    let inv = match ctx.inventory_open_virtual(p, menu, to_bytes(Tag.String(title.copy()))) {
+        ok(opened) => opened,
+        err(e) => {
+            if e.code == STATUS_UNSUPPORTED or e.code == STATUS_MISSING_CAPABILITY {
+                return none
+            }
+            fail e
+        },
+    }
+    var slots = List<String>()
+    for _ in 0..rows * 9 {
+        slots.push(String())
+    }
+    return some(Screen { inv: inv, view: try ctx.inventory_track_virtual(inv, i64(kind)), kind: kind, slots: slots, colors: none })
+}
+
+impl Screen {
+    /// Puts `stack` in `slot`, which does `does` when it's clicked. A stack the server won't take,
+    /// such as a kit's item that no longer exists, leaves the slot empty and says false.
+    fn put(mut self, ctx: RegionCtx, slot: usize, stack: List<u8>, does: String) -> bool ! AbiError {
+        match ctx.inventory_set(self.inv, u32.wrap(slot), stack) {
+            ok => {},
+            err(e) => {
+                if e.code != STATUS_BAD_ARGUMENT and e.code != STATUS_BAD_LAYOUT { fail e }
+                return false
+            },
+        }
+        self.slots[slot] = does.copy()
+        return true
+    }
+
+    /// Puts an item called `title` in `slot`, with `lines` under it, all of them markup. `parts` are
+    /// components it keeps from the item it stands for, such as enchantments.
+    fn icon(mut self, ctx: RegionCtx, slot: usize, item: String, parts: LinkedMap<String, Tag>, title: String, lines: List<String>, does: String) -> bool ! AbiError {
+        var out: List<u8> = [10u8]
+        encode_named(String("id"), Tag.String(item.copy()), mut out)
+        encode_named(String("count"), Tag.Int(1), mut out)
+        open_field(mut out, 10, "components")
+        for (name, value) in parts {
+            if name != "minecraft:custom_name" and name != "minecraft:lore" and name != "minecraft:tooltip_display" {
+                encode_named(name.copy(), value.copy(), mut out)
+            }
+        }
+        open_field(mut out, 10, "minecraft:custom_name")
+        put_upright(themed_with(ctx, title, mut self.colors), mut out)
+        if not lines.is_empty() {
+            open_field(mut out, 9, "minecraft:lore")
+            out.push(10)
+            for i in 0usize..4 {
+                out.push(u8.wrap(u64(lines.len()) >> (24 - 8 * u64(i))))
+            }
+            for line in lines {
+                put_upright(themed_with(ctx, line, mut self.colors), mut out)
+            }
+        }
+        // A sword stands for a kit here, so what it does in a fight is left out.
+        open_field(mut out, 10, "minecraft:tooltip_display")
+        encode_named(String("hidden_components"), Tag.List([Tag.String(String("minecraft:attribute_modifiers"))]), mut out)
+        for _ in 0..3 {
+            out.push(0)
+        }
+        return try self.put(ctx, slot, out, does)
+    }
+
+    /// Fills `slots` with glass panes that say nothing.
+    fn frame(mut self, ctx: RegionCtx, slots: List<usize>) ! AbiError {
+        var quiet = LinkedMap<String, Tag>()
+        quiet.insert(String("hide_tooltip"), Tag.Byte(1))
+        var parts = LinkedMap<String, Tag>()
+        parts.insert(String("minecraft:tooltip_display"), Tag.Compound(quiet))
+        var m = LinkedMap<String, Tag>()
+        m.insert(String("id"), Tag.String(String("minecraft:blue_stained_glass_pane")))
+        m.insert(String("count"), Tag.Int(1))
+        m.insert(String("components"), Tag.Compound(parts))
+        let pane = to_bytes(Tag.Compound(m))
+        for slot in slots {
+            _ = try self.put(ctx, slot, pane, String())
+        }
+    }
+
+    /// Remembers what the slots do, for the clicks. The screen shows once the call is over.
+    fn show(self, ctx: RegionCtx, p: Player) ! AbiError {
+        try OpenMenu { view: self.view, kind: self.kind, slots: self.slots.copy() }.put(ctx, p)
+    }
+}
+
+/// Markup as the text of an item's name or a line under it, without the slant vanilla gives them.
+fn put_upright(markup: String, out: mut List<u8>) {
+    open_field(mut out, 1, "italic")
+    out.push(0)
+    put_rich(markup, mut out)
+}
+
+/// The slots around the inside of a screen of `rows` rows, 7 across.
+fn frame_slots(rows: usize) -> List<usize> {
+    var out = List<usize>()
+    for slot in 0..rows * 9 {
+        let column = slot % 9
+        if slot < 9 or slot >= (rows - 1) * 9 or column == 0 or column == 8 {
+            out.push(slot)
+        }
+    }
+    return out
+}
+
+/// `Homes (3)`, a screen's title. `n` can be a count or a part, such as `3/5`.
+fn screen_title(loc: Lang, title: String, n: String) -> String {
+    return if loc == Lang.Zh or loc == Lang.Ja { "{title}（{n}）" } else { "{title} ({n})" }
+}
+
+/// A world for people: `The Nether`.
+fn world_label(loc: Lang, world: String) -> String {
+    if world == "minecraft:overworld" { return loc.text("Overworld", "主世界", "オーバーワールド", "Superficie", "Superfície") }
+    if world == "minecraft:the_nether" { return loc.text("The Nether", "下界", "ネザー", "Nether", "Nether") }
+    if world == "minecraft:the_end" { return loc.text("The End", "末地", "ジ・エンド", "End", "End") }
+    return plain(item_label(world))
+}
+
+/// How far `at` is from `here`, or "" right there and in another world.
+fn distance_line(loc: Lang, here: Place, at: Place) -> String {
+    if here.world != at.world {
+        return String()
+    }
+    let dx = at.x - here.x
+    let dy = at.y - here.y
+    let dz = at.z - here.z
+    let n = i64.saturate((dx * dx + dy * dy + dz * dz).sqrt() + 0.5)
+    if n == 0 {
+        return String()
+    }
+    return match loc {
+        Lang.En => if n == 1 { String("1 block away") } else { "{n} blocks away" },
+        Lang.Zh => "距离 {n} 格",
+        Lang.Ja => "{n} ブロック先",
+        Lang.Es => if n == 1 { String("A 1 bloque") } else { "A {n} bloques" },
+        Lang.Pt => if n == 1 { String("A 1 bloco") } else { "A {n} blocos" },
+    }
+}
+
+/// What a home looks like in the menu. In the overworld it's a bed, whose colour comes from its
+/// name, so each home keeps its own. Beds explode elsewhere, so homes there are something else.
+fn home_icon(name: String, at: Place) -> String {
+    if at.world == "minecraft:the_nether" { return String("minecraft:respawn_anchor") }
+    if at.world == "minecraft:the_end" { return String("minecraft:end_crystal") }
+    let dyes: List<str> = ["light_blue", "red", "lime", "yellow", "purple", "orange", "cyan", "pink", "blue", "green", "magenta", "white", "brown", "light_gray", "black", "gray"]
+    var h = 7u32
+    for b in name.to_bytes() {
+        h = h.wrapping_mul(31).wrapping_add(u32(b))
+    }
+    return "minecraft:{dyes[usize(h % 16)]}_bed"
+}
+
+/// What a warp looks like in the menu, unless /warpicon says otherwise.
+fn warp_icon(at: Place) -> String {
+    if at.world == "minecraft:the_nether" { return String("minecraft:netherrack") }
+    if at.world == "minecraft:the_end" { return String("minecraft:end_stone") }
+    return String("minecraft:grass_block")
+}
+
+/// `Click to take it`, and the other things a click does, as a line under an item.
+fn click_hint(what: String) -> String {
+    return "<primary>» {what}"
+}
+
+/// When `last`, the time a player last took a kit with `cooldown`, lets them take it again: whether
+/// it's now, and that for people.
+fn kit_state(loc: Lang, cooldown: i32, last: i64?, now: i64) -> (bool, String) {
+    let ready = loc.text("Ready to take", "可以领取", "受け取れます", "Listo para reclamar", "Pronto para pegar")
+    let taken = last else return (true, "<success>✔ {ready}")
+    if cooldown < 0 {
+        let gone = loc.text("You've had it. Once per player.", "已领取，每人限一次。", "受け取り済み（1人1回まで）", "Ya lo tienes. Una vez por jugador.", "Você já pegou. Uma vez por jogador.")
+        return (false, "<error>✖ {gone}")
+    }
+    let again = taken + i64(cooldown) * 1000
+    if now >= again {
+        return (true, "<success>✔ {ready}")
+    }
+    let wait = span(loc, again - now)
+    return (false, match loc {
+        Lang.En => "<error>✖ Again in {wait}",
+        Lang.Zh => "<error>✖ {wait}后可再次领取",
+        Lang.Ja => "<error>✖ あと{wait}",
+        Lang.Es => "<error>✖ De nuevo en {wait}",
+        Lang.Pt => "<error>✖ De novo em {wait}",
+    })
+}
+
+/// A config line's item as the game saves a stack with nothing special about it.
+fn line_stack(it: KitItem) -> List<u8> {
+    var m = LinkedMap<String, Tag>()
+    m.insert(String("id"), Tag.String(item_key(it.item.copy())))
+    m.insert(String("count"), Tag.Int(it.count))
+    return to_bytes(Tag.Compound(m))
+}
+
+/// The item a kit has in the menu, its first, with the components that change how it looks.
+fn kit_icon(contents: KitDef) -> (String, LinkedMap<String, Tag>) {
+    for it in contents.lines {
+        return (item_key(it.item.copy()), LinkedMap<String, Tag>())
+    }
+    for t in contents.whole {
+        let m = match compound(t) {
+            ok(c) => c,
+            err(_) => break,
+        }
+        let id = match str_field(m, ["id"]) {
+            ok(v) => v ?? String("minecraft:chest"),
+            err(_) => String("minecraft:chest"),
+        }
+        if let Tag.Compound(parts) = m.find(String("components")) {
+            return (id, parts.copy())
+        }
+        return (id, LinkedMap<String, Tag>())
+    }
+    return (String("minecraft:chest"), LinkedMap<String, Tag>())
+}
+
+/// Shows `p` their homes, the warps or the kits they may use, from page `page` on, 0 being the
+/// first, or with `MENU_KIT` what's in the kit `name`. False if there are none, or the server can't
+/// show a menu, for the caller to say so in chat.
+fn show_menu(ctx: RegionCtx, p: Player, kind: i32, page: usize, name: String) -> bool ! AbiError {
+    if kind == MENU_KIT {
+        return try show_kit(ctx, p, name)
+    }
+    let loc = language(ctx, p.raw)
+    let what = if kind == MENU_HOMES { Named.Home } else if kind == MENU_WARPS { Named.Warp } else { Named.Kit }
+    let names = try all_names(ctx, some(p), what)
+    if names.is_empty() {
+        return false
+    }
+    let pages = (names.len() + MENU_PAGE - 1) / MENU_PAGE
+    let at_page = if page < pages { page } else { pages - 1 }
+    let first = at_page * MENU_PAGE
+    let shown = if names.len() - first < MENU_PAGE { names.len() - first } else { MENU_PAGE }
+    let rows: usize = if pages > 1 { 6 } else { (shown + 6) / 7 + 2 }
+    let cfg = try whole_config(ctx)
+    let data = try EssData.of(ctx, p)
+    var count = "{names.len()}"
+    if kind == MENU_HOMES {
+        let limit = try home_limit(ctx, cfg, p, i32.wrap(names.len()))
+        if limit != i32.MAX {
+            count = "{names.len()}/{limit}"
+        }
+    }
+    let title = if kind == MENU_HOMES {
+        loc.text("Homes", "家", "ホーム", "Casas", "Casas")
+    } else if kind == MENU_WARPS {
+        loc.text("Warps", "传送点", "ワープ地点", "Teletransportes", "Warps")
+    } else {
+        loc.text("Kits", "礼包", "キット", "Kits", "Kits")
+    }
+    var screen = (try open_screen(ctx, p, kind, rows, screen_title(loc, title, count))) else return false
+    try screen.frame(ctx, frame_slots(rows))
+    // A few of them stand in the middle of their row.
+    let start: usize = if shown < 7 { 10 + (7 - shown) / 2 } else { 10 }
+    if kind == MENU_KITS {
+        let made = try MadeKits.of(ctx)
+        let now = try now_millis(ctx)
+        for i in 0..shown {
+            let k = names[first + i].copy()
+            let contents = kit_def(cfg, made, k.copy()) else continue
+            let (ready, state) = kit_state(loc, contents.cooldown, data.kits_used.get(k), now)
+            var lines: List<String> = [items_line(loc, contents), state, String()]
+            if ready {
+                lines.push(click_hint(loc.text("Click to take it", "点击领取", "クリックで受け取る", "Haz clic para conseguirlo", "Clique para pegar")))
+            }
+            lines.push(click_hint(loc.text("Right-click to look inside", "右键查看内容", "右クリックで中身を見る", "Clic derecho para ver qué trae", "Clique direito para ver os itens")))
+            let (item, parts) = kit_icon(contents)
+            let label = "<value><bold>{plain(k)}</bold>"
+            if not (try screen.icon(ctx, start + i / 7 * 9 + i % 7, item, parts, label, lines, "kit {k}")) {
+                _ = try screen.icon(ctx, start + i / 7 * 9 + i % 7, String("minecraft:chest"), LinkedMap<String, Tag>(), label, lines, "kit {k}")
+            }
+        }
+    } else {
+        let server = if kind == MENU_WARPS { try ServerData.of(ctx) } else { ServerData() }
+        let places = if kind == MENU_HOMES { data.homes.copy() } else { server.warps.copy() }
+        let here = try place_of(ctx, p)
+        for i in 0..shown {
+            let k = names[first + i].copy()
+            let at = places.find(k.copy()) else continue
+            var lines = List<String>()
+            var item = String()
+            if kind == MENU_HOMES {
+                lines.push("<text>{world_label(loc, at.world)} <muted>· <value>{i64.saturate(at.x.floor())}, {i64.saturate(at.y.floor())}, {i64.saturate(at.z.floor())}")
+                let far = distance_line(loc, here, at)
+                if not far.is_empty() {
+                    lines.push("<muted>{far}")
+                }
+                item = home_icon(k, at)
+            } else {
+                // Where a warp is takes /warpinfo's node, so this says only the world.
+                lines.push("<text>{world_label(loc, at.world)}")
+                item = if let picked = server.warp_icons.find(k.copy()) { picked.copy() } else { warp_icon(at) }
+            }
+            lines.push(String())
+            lines.push(click_hint(go_hint(loc)))
+            let label = "<value><bold>{plain(k)}</bold>"
+            let does = if kind == MENU_HOMES { "home {k}" } else { "warp {k}" }
+            if not (try screen.icon(ctx, start + i / 7 * 9 + i % 7, item, LinkedMap<String, Tag>(), label, lines, does)) {
+                _ = try screen.icon(ctx, start + i / 7 * 9 + i % 7, String("minecraft:ender_pearl"), LinkedMap<String, Tag>(), label, lines, does)
+            }
+        }
+    }
+    let last_row = (rows - 1) * 9
+    let where_at: List<String> = ["<muted>{at_page + 1}/{pages}"]
+    if at_page > 0 {
+        _ = try screen.icon(ctx, last_row + 3, String("minecraft:arrow"), LinkedMap<String, Tag>(), "<value>« {loc.text("Previous page", "上一页", "前のページ", "Página anterior", "Página anterior")}", where_at, "page {at_page - 1}")
+    }
+    if at_page + 1 < pages {
+        _ = try screen.icon(ctx, last_row + 5, String("minecraft:arrow"), LinkedMap<String, Tag>(), "<value>{loc.text("Next page", "下一页", "次のページ", "Página siguiente", "Próxima página")} »", where_at, "page {at_page + 1}")
+    }
+    try screen.show(ctx, p)
+    return true
+}
+
+/// `5 items`, how much a kit has in it, and how often a player can take it.
+fn items_line(loc: Lang, contents: KitDef) -> String {
+    let n = contents.size()
+    let items = match loc {
+        Lang.En => if n == 1 { String("1 item") } else { "{n} items" },
+        Lang.Zh => "{n} 件物品",
+        Lang.Ja => "アイテム{n}個",
+        Lang.Es => if n == 1 { String("1 objeto") } else { "{n} objetos" },
+        Lang.Pt => if n == 1 { String("1 item") } else { "{n} itens" },
+    }
+    if contents.cooldown == 0 {
+        return "<text>{items}"
+    }
+    let often = if contents.cooldown < 0 {
+        loc.text("once per player", "每人限一次", "1人1回まで", "una vez por jugador", "uma vez por jogador")
+    } else {
+        let each = span(loc, i64(contents.cooldown) * 1000)
+        match loc {
+            Lang.En => "every {each}",
+            Lang.Zh => "每 {each}",
+            Lang.Ja => "{each}ごと",
+            Lang.Es => "cada {each}",
+            Lang.Pt => "a cada {each}",
+        }
+    }
+    return "<text>{items} <muted>· {often}"
+}
+
+/// Shows `p` the items of kit `k` as they'd get them, over a row to take it or go back.
+fn show_kit(ctx: RegionCtx, p: Player, k: String) -> bool ! AbiError {
+    let loc = language(ctx, p.raw)
+    let cfg = try whole_config(ctx)
+    let contents = kit_def(cfg, try MadeKits.of(ctx), k.copy()) else return false
+    let size = if contents.size() < 45 { contents.size() } else { 45 }
+    let rows = (size + 8) / 9 + 1
+    let title = match loc {
+        Lang.En => "Kit: {k}",
+        Lang.Zh => "礼包：{k}",
+        Lang.Ja => "キット：{k}",
+        Lang.Es => "Kit: {k}",
+        Lang.Pt => "Kit: {k}",
+    }
+    var screen = (try open_screen(ctx, p, MENU_KIT, rows, title)) else return false
+    var slot: usize = 0
+    for it in contents.lines {
+        if slot < size {
+            _ = try screen.put(ctx, slot, line_stack(it), String())
+        }
+        slot += 1
+    }
+    for t in contents.whole {
+        if slot < size {
+            _ = try screen.put(ctx, slot, to_bytes(t.copy()), String())
+        }
+        slot += 1
+    }
+    let last_row = (rows - 1) * 9
+    var glass = List<usize>()
+    for i in 0usize..9 {
+        glass.push(last_row + i)
+    }
+    try screen.frame(ctx, glass)
+    let bare = LinkedMap<String, Tag>()
+    _ = try screen.icon(ctx, last_row, String("minecraft:arrow"), bare, "<value>« {loc.text("All kits", "所有礼包", "キット一覧", "Todos los kits", "Todos os kits")}", List<String>(), String("kits -"))
+    if try may_kit(ctx, cfg, some(p), k.copy()) {
+        let data = try EssData.of(ctx, p)
+        let (ready, state) = kit_state(loc, contents.cooldown, data.kits_used.get(k), try now_millis(ctx))
+        let icon_item = String(if ready { "minecraft:chest" } else { "minecraft:clock" })
+        _ = try screen.icon(ctx, last_row + 4, icon_item, bare, "<value><bold>{loc.text("Take this kit", "领取此礼包", "このキットを受け取る", "Reclamar este kit", "Pegar este kit")}</bold>", [items_line(loc, contents), state], "kit {k}")
+    }
+    try screen.show(ctx, p)
+    return true
+}
+
+/// A menu for a player who ran a command in the global phase, captured by the `menu_open` task.
+@nbt
+pub struct MenuAsk {
+    pub to: u64 = 0
+    pub kind: i32 = 0
+    /// The kit, for `MENU_KIT`.
+    pub name: String = ""
+}
+
+/// Opens a menu in the player's region. It's a task and not a message because Calcite tells a plugin
+/// about clicks only in a screen it opened from a command, an event or a task.
+@task
+pub fn menu_open(ctx: RegionCtx, captures: List<u8>) ! AbiError {
+    let m = match MenuAsk.from_nbt(try from_bytes(captures)) {
+        ok(asked) => asked,
+        err(_) => return,
+    }
+    let p = Player { raw: m.to }
+    if not (try ctx.player_online(p)) {
+        return
+    }
+    if try show_menu(ctx, p, m.kind, 0, m.name.copy()) {
+        return
+    }
+    if m.kind == MENU_WARPS {
+        try say(ctx, p, try warps_line(ctx, some(p)))
+    } else if m.kind == MENU_KITS {
+        try say(ctx, p, try kits_line(ctx, some(p)))
+    } else if let contents = kit_def(try whole_config(ctx), try MadeKits.of(ctx), m.name.copy()) {
+        try say(ctx, p, kit_line(language(ctx, m.to), m.name.copy(), contents))
+    }
+}
+
+/// Sends for a menu for whoever ran a command. False for the console, and with `menus` off.
+fn menu_for(ctx: GlobalCtx, src: Source, kind: i32, name: String) -> bool ! AbiError {
+    let p = src.player() else return false
+    if not (try settings(ctx)).menus {
+        return false
+    }
+    let asked = MenuAsk { to: p.raw, kind: kind, name: name.copy() }
+    _ = try MenuOpen.after(ctx, TaskOn.Player(p), 1, 0, to_bytes(asked.to_nbt()))
+    return true
+}
+
+/// A click on a slot of a menu, or the menu closing.
+@on("virtual_menu")
+pub fn on_menu(ctx: RegionCtx, e: Event) ! AbiError {
+    let p = e.player("player") else return
+    let view = e.get<i64>("view") else return
+    let phase = e.get<u32>("phase") else return
+    let closed = phase == VIRTUAL_MENU_PHASE_CLOSED or phase == VIRTUAL_MENU_PHASE_REJECTED
+    if not closed and phase != VIRTUAL_MENU_PHASE_CLICK {
+        return
+    }
+    let open = try OpenMenu.of(ctx, p)
+    if open.view != view {
+        return
+    }
+    if closed {
+        try OpenMenu.clear(ctx, p)
+        return
+    }
+    let action = e.get<u32>("action") ?? CLICK_ACTION_PICKUP
+    if action != CLICK_ACTION_PICKUP and action != CLICK_ACTION_QUICK_MOVE {
+        return
+    }
+    let slot = usize.try_from(e.get<i32>("slot") ?? -1) ?? open.slots.len()
+    if slot >= open.slots.len() {
+        return
+    }
+    let does = open.slots[slot].copy()
+    let cut = does.find(" ") else return
+    let verb = does[..cut].copy()
+    let name = does[cut + 1..].copy()
+    let right = e.get<i32>("button") == some(1)
+    var shown = false
+    if verb == "page" {
+        shown = try show_menu(ctx, p, open.kind, usize.parse(name) ?? 0, String())
+    } else if verb == "kits" {
+        shown = try show_menu(ctx, p, MENU_KITS, 0, String())
+    } else if verb == "kit" and right and open.kind == MENU_KITS {
+        shown = try show_menu(ctx, p, MENU_KIT, 0, name.copy())
+    } else if verb == "look" {
+        try InvAsk { who: u64.parse(name) ?? 0, by: p.raw }.send(ctx, to_player(Player { raw: u64.parse(name) ?? 0 }), now_only())
+        return
+    }
+    if shown {
+        return
+    }
+    try ctx.inventory_close_virtual(p, view)
+    // They were jailed with the menu open, and commands are off in there.
+    if (try standing_of(ctx, uuid_key(try ctx.player_uuid(p)))).jail != none {
+        return
+    }
+    // Calcite drops the close if the same call teleports the player, so what the slot does goes as a
+    // message to their own region, as from /warp and /kit.
+    let loc = language(ctx, p.raw)
+    if verb == "home" {
+        let data = try EssData.of(ctx, p)
+        let at = data.homes.find(name.copy()) else return
+        try Travel { who: p.raw, by: p.raw, to: at.copy(), note: home_note(loc, plain(name)) }.send(ctx, to_player(p), now_only())
+    } else if verb == "warp" {
+        let server = try ServerData.of(ctx)
+        let at = server.warps.find(name.copy()) else return
+        if try may_warp(ctx, try settings(ctx), some(p), name.copy()) {
+            try Travel { who: p.raw, by: p.raw, to: at.copy(), note: warp_note(loc, plain(name)) }.send(ctx, to_player(p), now_only())
+        }
+    } else if verb == "kit" {
+        if try may_kit(ctx, try whole_config(ctx), some(p), name.copy()) {
+            try KitGive { to: p.raw, by: p.raw, kit: name }.send(ctx, to_player(p), now_only())
+        }
+    }
+}
+
+// --- items in your hand --------------------------------------------------------------------------
+
+/// The slot of the helmet in a player's inventory.
+const HEAD_SLOT: u32 = 39
+
+/// What a player holds, or why a command about it can't work.
+fn in_hand(ctx: RegionCtx, loc: Lang, p: Player, inv: Inventory) -> Stack ! Text {
+    match try held(ctx, p, inv) {
+        Held.Holding(s) => return s,
+        Held.Empty => fail empty_hand(ctx, loc),
+        Held.Unknown => fail bad(ctx, loc.text(
+            "Calcite can't tell which item you're holding yet.",
+            "Calcite 暂时无法识别手持物品。",
+            "手に持っているアイテムをまだ判別できません。",
+            "Calcite aún no puede identificar el objeto que tienes en la mano.",
+            "O Calcite ainda não identifica o item na sua mão.",
+        )),
+    }
+}
+
+/// The components a stack has of its own.
+fn components_of(s: Stack) -> LinkedMap<String, Tag> {
+    if let Tag.Compound(parts) = s.nbt.find(String("components")) {
+        return parts.copy()
+    }
+    return LinkedMap<String, Tag>()
+}
+
+/// Puts `s` back in its slot with its component `name` set to `value`, or without it.
+fn change_component(ctx: RegionCtx, inv: Inventory, s: Stack, name: str, value: Tag?) ! AbiError {
+    var parts = components_of(s)
+    if let v = value {
+        parts.insert(String(name), v.copy())
+    } else {
+        _ = parts.remove(String(name))
+    }
+    var m = s.nbt.copy()
+    if parts.is_empty() {
+        _ = m.remove(String("components"))
+    } else {
+        m.insert(String("components"), Tag.Compound(parts))
+    }
+    try ctx.inventory_set(inv, s.slot, to_bytes(Tag.Compound(m)))
+}
+
+/// Markup a player typed as the text component of an item's name or a line under it.
+fn item_text(ctx: RegionCtx, typed: String) -> Tag ! AbiError {
+    var built: List<u8> = [10u8]
+    put_upright(themed(ctx, unmarked(typed)), mut built)
+    return try from_bytes(built)
+}
+
+/// `/hat`: puts what you hold on your head, and what was there in your hand. With an empty hand, it
+/// takes the hat off. As in vanilla, a cursed one stays on.
+@command("hat", requires: "calcentials.hat")
+pub fn hat(ctx: RegionCtx, src: Source) -> Text ! Text {
+    let loc = language(ctx, asker_of(src))
+    let p = try me(ctx, src)
+    let inv = try ctx.player_inventory(p)
+    let on_head = try stack_at(ctx, inv, HEAD_SLOT)
+    if let old = on_head {
+        let parts = components_of(old)
+        if let Tag.Compound(curses) = parts.find(String("minecraft:enchantments")) {
+            if curses.contains(String("minecraft:binding_curse")) {
+                fail bad(ctx, loc.text(
+                    "Your helmet is cursed and won't come off.",
+                    "你的头盔带有绑定诅咒，无法取下。",
+                    "束縛の呪いがかかったヘルメットは外せません。",
+                    "Tu casco tiene una maldición y no se puede quitar.",
+                    "Seu capacete é amaldiçoado e não sai.",
+                ))
+            }
+        }
+    }
+    let worn = try ctx.inventory_get(inv, HEAD_SLOT)
+    if worn.is_empty() {
+        _ = try in_hand(ctx, loc, p, inv)
+    }
+    let hand = try ctx.player_selected_slot(p)
+    let holding = try ctx.inventory_get(inv, hand)
+    try ctx.inventory_set(inv, HEAD_SLOT, holding)
+    try ctx.inventory_set(inv, hand, worn)
+    if holding.is_empty() {
+        return good(ctx, loc.text("Hat off.", "已取下帽子。", "帽子を脱ぎました。", "Te has quitado el sombrero.", "Você tirou o chapéu."))
+    }
+    return good(ctx, loc.text("Enjoy your new hat.", "新帽子戴好了。", "新しい帽子をかぶりました。", "Disfruta de tu nuevo sombrero.", "Aproveite seu novo chapéu."))
+}
+
+/// `/more`: fills the stack you hold.
+@command("more", requires: "calcentials.more")
+pub fn more(ctx: RegionCtx, src: Source) -> Text ! Text {
+    let loc = language(ctx, asker_of(src))
+    let p = try me(ctx, src)
+    let inv = try ctx.player_inventory(p)
+    let s = try in_hand(ctx, loc, p, inv)
+    let limit = try ctx.id_resolve(REGISTRY_DATA_COMPONENT_TYPE, String("minecraft:max_stack_size"))
+    let full = match from_bytes(try ctx.item_component(try ctx.inventory_get(inv, s.slot), limit)) {
+        ok(Tag.Int(n)) => n,
+        _ => 64,
+    }
+    let label = "<value>{full} {plain(item_label(s.id))}<text>"
+    if s.count >= full {
+        return styled(ctx, loc.text(
+            "<muted>That stack is full already.",
+            "<muted>这组物品已经是满的。",
+            "<muted>すでに最大数です。",
+            "<muted>Ese montón ya está completo.",
+            "<muted>Essa pilha já está cheia.",
+        ))
+    }
+    var m = s.nbt.copy()
+    m.insert(String("count"), Tag.Int(full))
+    try ctx.inventory_set(inv, s.slot, to_bytes(Tag.Compound(m)))
+    return good(ctx, match loc {
+        Lang.En => "You now have {label}.",
+        Lang.Zh => "现在你有 {label}。",
+        Lang.Ja => "{label} になりました。",
+        Lang.Es => "Ahora tienes {label}.",
+        Lang.Pt => "Agora você tem {label}.",
+    })
+}
+
+/// `/itemname [name]`: names the item you hold, in Calcite's markup, such as `<gold>Excalibur`.
+/// Without a name, it goes back to the item's own.
+@command("itemname", requires: "calcentials.itemname", aliases: "itemrename")
+pub fn itemname(ctx: RegionCtx, src: Source, text: Greedy?) -> Text ! Text {
+    let loc = language(ctx, asker_of(src))
+    let p = try me(ctx, src)
+    let inv = try ctx.player_inventory(p)
+    let s = try in_hand(ctx, loc, p, inv)
+    let typed = if let t = text { t.text.trim() } else { String() }
+    if typed.is_empty() {
+        try change_component(ctx, inv, s, "minecraft:custom_name", none)
+        return good(ctx, loc.text(
+            "The item has its own name again.",
+            "已恢复物品原名。",
+            "アイテムの名前を元に戻しました。",
+            "El objeto vuelve a tener su nombre original.",
+            "O item voltou ao nome original.",
+        ))
+    }
+    try change_component(ctx, inv, s, "minecraft:custom_name", some(try item_text(ctx, typed)))
+    let shown = "<value>{unmarked(typed)}</value>"
+    return good(ctx, match loc {
+        Lang.En => "Your item is now called {shown}",
+        Lang.Zh => "物品已命名为 {shown}",
+        Lang.Ja => "アイテムの名前：{shown}",
+        Lang.Es => "Tu objeto ahora se llama {shown}",
+        Lang.Pt => "Seu item agora se chama {shown}",
+    })
+}
+
+/// `/itemlore <add <text>|set <line> <text>|clear>`: the lines under the name of the item you hold,
+/// in Calcite's markup.
+@command("itemlore", requires: "calcentials.itemlore", aliases: "lore")
+pub fn itemlore(ctx: RegionCtx, src: Source, edit: Words) -> Text ! Text {
+    let loc = language(ctx, asker_of(src))
+    let p = try me(ctx, src)
+    let what = key(edit.at(0))
+    let set_at = if what == "set" { i32.parse(edit.at(1)) ?? 0 } else { 0 }
+    let typed = edit.from(if what == "set" { 2 } else { 1 })
+    if (what != "add" and what != "set" and what != "clear") or (what != "clear" and typed.is_empty()) or (what == "set" and set_at < 1) {
+        fail bad(ctx, loc.text(
+            "Use /itemlore add \\<text>, /itemlore set <line> \\<text> or /itemlore clear.",
+            "用法：/itemlore add <文字>、/itemlore set <行号> <文字> 或 /itemlore clear。",
+            "/itemlore add <文章>、/itemlore set <行> <文章>、/itemlore clear のいずれかを使ってください。",
+            "Usa /itemlore add <texto>, /itemlore set <línea> <texto> o /itemlore clear.",
+            "Use /itemlore add <texto>, /itemlore set <linha> <texto> ou /itemlore clear.",
+        ))
+    }
+    let inv = try ctx.player_inventory(p)
+    let s = try in_hand(ctx, loc, p, inv)
+    if what == "clear" {
+        try change_component(ctx, inv, s, "minecraft:lore", none)
+        return good(ctx, loc.text(
+            "Removed the item's lore.",
+            "已清除物品说明。",
+            "アイテムの説明文を消しました。",
+            "Has borrado la descripción del objeto.",
+            "Você removeu a descrição do item.",
+        ))
+    }
+    var lines = List<Tag>()
+    let parts = components_of(s)
+    if let Tag.List(old) = parts.find(String("minecraft:lore")) {
+        for line in old {
+            // A line without a style is saved as only its words, and a list holds one kind of thing.
+            if let Tag.String(words) = line {
+                var m = LinkedMap<String, Tag>()
+                m.insert(String("text"), Tag.String(words.copy()))
+                lines.push(Tag.Compound(m))
+            } else {
+                lines.push(line.copy())
+            }
+        }
+    }
+    let line = try item_text(ctx, typed)
+    if what == "add" {
+        lines.push(line)
+    } else {
+        let at = usize.try_from(set_at - 1) ?? 0
+        if at >= lines.len() {
+            fail bad(ctx, match loc {
+                Lang.En => "The item has {lines.len()} {if lines.len() == 1 { "line" } else { "lines" }}. Add one with /itemlore add.",
+                Lang.Zh => "物品说明只有 {lines.len()} 行。用 /itemlore add 添加一行。",
+                Lang.Ja => "説明文は{lines.len()}行です。/itemlore add で追加できます。",
+                Lang.Es => "Líneas que tiene el objeto: {lines.len()}. Añade una con /itemlore add.",
+                Lang.Pt => "Linhas que o item tem: {lines.len()}. Adicione uma com /itemlore add.",
+            })
+        }
+        lines[at] = line
+    }
+    // Vanilla keeps 256 lines at most.
+    if lines.len() > 256 {
+        fail bad(ctx, loc.text(
+            "An item can't have more than 256 lines.",
+            "物品说明最多 256 行。",
+            "説明文は256行までです。",
+            "Un objeto no puede tener más de 256 líneas.",
+            "Um item não pode ter mais de 256 linhas.",
+        ))
+    }
+    let n = if what == "add" { i32.wrap(lines.len()) } else { set_at }
+    try change_component(ctx, inv, s, "minecraft:lore", some(Tag.List(lines)))
+    return good(ctx, match loc {
+        Lang.En => "Line {n} is now: <value>{unmarked(typed)}",
+        Lang.Zh => "第 {n} 行现在是：<value>{unmarked(typed)}",
+        Lang.Ja => "{n}行目：<value>{unmarked(typed)}",
+        Lang.Es => "La línea {n} ahora es: <value>{unmarked(typed)}",
+        Lang.Pt => "A linha {n} agora é: <value>{unmarked(typed)}",
+    })
+}
+
+/// `/trash`: an empty chest whose items are gone when you close it.
+@command("trash", requires: "calcentials.trash", aliases: "disposal")
+pub fn trash(ctx: RegionCtx, src: Source) ! Text {
+    let loc = language(ctx, asker_of(src))
+    let p = try me(ctx, src)
+    let title = loc.text("Trash: closing it empties it", "垃圾桶：关闭后清空", "ゴミ箱：閉じると消えます", "Basura: se vacía al cerrar", "Lixeira: esvazia ao fechar")
+    if let screen = (try open_screen(ctx, p, MENU_TRASH, 4, title)) {
+        let all_slots = (1u64 << 36) - 1
+        try ctx.inventory_set_virtual_interactive(screen.inv, all_slots, all_slots)
+        return
+    }
+    fail bad(ctx, no_screen(loc))
+}
+
+fn no_screen(loc: Lang) -> String {
+    return loc.text(
+        "This server can't show that screen. It needs a newer Calcite.",
+        "此服务器无法显示该界面，需要更新的 Calcite。",
+        "このサーバーではその画面を表示できません。新しい Calcite が必要です。",
+        "Este servidor no puede mostrar esa pantalla. Necesita un Calcite más reciente.",
+        "Este servidor não consegue mostrar essa tela. É preciso um Calcite mais recente.",
+    )
+}
+
+/// `/invsee <player>`: shows what a player carries and wears, as it is now. It's only to look: the
+/// items can't be moved. In chat with `menus` off and for the console.
+@command("invsee", requires: "calcentials.invsee")
+pub fn invsee(ctx: GlobalCtx, src: Source, target: Player) ! Text {
+    try InvAsk { who: target.raw, by: asker_of(src) }.send(ctx, to_player(target), now_only())
+}
+
+/// Asks the region of the player `who` for what's in their inventory, for the player `by` or the
+/// console, 0.
+@message(region: "on_inv_ask")
+pub struct InvAsk {
+    pub who: u64 = 0
+    pub by: u64 = 0
+}
+
+fn on_inv_ask(ctx: RegionCtx, m: InvAsk) ! AbiError {
+    let p = Player { raw: m.who }
+    if not (try ctx.player_online(p)) {
+        return
+    }
+    let name = try ctx.player_name(p)
+    let inv = try ctx.player_inventory(p)
+    let size = try ctx.inventory_size(inv)
+    var slots = List<i32>()
+    var items = List<ItemNbt>()
+    var slot: i32 = 0
+    while slot < size {
+        let bytes = try ctx.inventory_get(inv, u32.wrap(slot))
+        if not bytes.is_empty() {
+            slots.push(slot)
+            items.push(ItemNbt { tag: try from_bytes(bytes) })
+        }
+        slot += 1
+    }
+    let shown = InvShow { to: m.by, seen: InvView { who: m.who, name: name, slots: slots, items: items } }
+    if m.by != 0 and (try settings(ctx)).menus {
+        match shown.send(ctx, to_player(Player { raw: m.by }), now_only()) {
+            ok => return,
+            // A few shulker boxes of written books are more than a message holds, so it's the list.
+            err(e) => if e.code != STATUS_BAD_ARGUMENT { fail e },
+        }
+    }
+    let line = inventory_line(language(ctx, m.by), shown.seen.name, shown.seen.items)
+    if m.by == 0 {
+        try log(ctx, LOG_LEVEL_INFO, untagged(line))
+    } else {
+        try notify_from(ctx, m.by, line)
+    }
+}
+
+/// What a player carries, as a list.
+fn inventory_line(loc: Lang, name: String, items: List<ItemNbt>) -> String {
+    let title = inventory_title(loc, name)
+    if items.is_empty() {
+        let nothing = loc.text("nothing", "空", "空", "nada", "nada")
+        return "<primary>{title}: <muted>{nothing}"
+    }
+    var lines = List<String>()
+    for it in items {
+        lines.push(stack_line(it.tag.copy()))
+    }
+    return "{heading(loc, title, items.len())}{listed(lines)}"
+}
+
+fn inventory_title(loc: Lang, name: String) -> String {
+    return match loc {
+        Lang.En => "{name}'s inventory",
+        Lang.Zh => "{name} 的背包",
+        Lang.Ja => "{name} のインベントリ",
+        Lang.Es => "Inventario de {name}",
+        Lang.Pt => "Inventário de {name}",
+    }
+}
+
+/// What the player `who` carries, for the region of the player `to`, who asked.
+@message(region: "on_inv_show")
+pub struct InvShow {
+    pub to: u64 = 0
+    pub seen: InvView = InvView()
+}
+
+/// The inventory a player is about to look at, from the message with it until the screen opens a
+/// tick later.
+@session(per: Owner.Player)
+pub struct InvView {
+    pub who: u64 = 0
+    pub name: String = ""
+    /// The slots with something in them, and what.
+    pub slots: List<i32> = List<i32>()
+    pub items: List<ItemNbt> = List<ItemNbt>()
+}
+
+fn on_inv_show(ctx: RegionCtx, m: InvShow) ! AbiError {
+    let p = Player { raw: m.to }
+    if not (try ctx.player_online(p)) {
+        return
+    }
+    try m.seen.put(ctx, p)
+    _ = try InvOpen.after(ctx, TaskOn.Player(p), 1, 0, to_bytes(m.to.to_nbt()))
+}
+
+/// Opens the screen for /invsee, in a task as `menu_open` is.
+@task
+pub fn inv_open(ctx: RegionCtx, captures: List<u8>) ! AbiError {
+    let to = match u64.from_nbt(try from_bytes(captures)) {
+        ok(raw) => raw,
+        err(_) => return,
+    }
+    let p = Player { raw: to }
+    if not (try ctx.player_online(p)) {
+        return
+    }
+    let m = try InvView.of(ctx, p)
+    if m.who == 0 {
+        return
+    }
+    try InvView.clear(ctx, p)
+    let loc = language(ctx, to)
+    var screen = (try open_screen(ctx, p, MENU_INVENTORY, 6, inventory_title(loc, m.name))) else {
+        try say(ctx, p, inventory_line(loc, m.name, m.items))
+        return
+    }
+    // As in their own screen: the 27 slots, the hotbar under them, and a last row of what they wear,
+    // from head to feet, and the off hand.
+    for i in 0..m.slots.len() {
+        let slot = m.slots[i]
+        let shown = if slot < 9 { slot + 27 } else if slot < 36 { slot - 9 } else if slot < 40 { 45 + 39 - slot } else { 50 }
+        if slot <= 40 {
+            _ = try screen.put(ctx, usize.try_from(shown) ?? 0, to_bytes(m.items[i].tag.copy()), String())
+        }
+    }
+    try screen.frame(ctx, [36, 37, 38, 39, 40, 41, 42, 43, 44, 49, 51, 52])
+    let look = loc.text("Look again", "刷新", "更新", "Volver a mirar", "Atualizar")
+    let as_was = loc.text("This is how it was when you opened it.", "显示的是打开时的内容。", "開いたときの中身です。", "Así estaba cuando lo abriste.", "Era assim quando você abriu.")
+    _ = try screen.icon(ctx, 53, String("minecraft:spyglass"), LinkedMap<String, Tag>(), "<value>{look}", ["<muted>{as_was}"], "look {m.who}")
+    try screen.show(ctx, p)
+}
+
+// --- your own time and weather -------------------------------------------------------------------
+
+/// How far into the day a time is, in ticks: a name such as `noon`, a clock time such as `18:30`,
+/// or ticks from 0 to 23999. The day starts at 06:00.
+fn day_ticks(s: String) -> i32? {
+    let named: List<(str, i32)> = [
+        ("sunrise", 23000), ("dawn", 23000), ("day", 1000), ("morning", 1000), ("noon", 6000), ("midday", 6000), ("afternoon", 9000),
+        ("sunset", 12000), ("dusk", 12000), ("night", 13000), ("midnight", 18000),
+    ]
+    for (name, ticks) in named {
+        if s == name { return some(ticks) }
+    }
+    if let colon = s.find(":") {
+        let h = i32.parse(s[..colon].copy()) else return none
+        let m = i32.parse(s[colon + 1..].copy()) else return none
+        if h < 0 or h > 23 or m < 0 or m > 59 {
+            return none
+        }
+        return some((h * 1000 + m * 1000 / 60 + 18000) % 24000)
+    }
+    let n = i32.parse(s.copy()) else return none
+    return if n >= 0 and n < 24000 { some(n) } else { none }
+}
+
+/// `/ptime <time|reset>`: holds the time of day at `time` for you alone, until `reset` or you leave.
+@command("ptime", requires: "calcentials.ptime", aliases: "playertime")
+pub fn ptime(ctx: RegionCtx, src: Source, time: Words) ! Text {
+    let loc = language(ctx, asker_of(src))
+    let p = try me(ctx, src)
+    let typed = key(time.at(0))
+    if typed == "reset" {
+        try ctx.player_set_time(p, 0, 0)
+        try respond(ctx, done_line(loc.text(
+            "You see the world's time again.",
+            "已恢复显示世界时间。",
+            "ワールドの時刻に戻しました。",
+            "Vuelves a ver la hora del mundo.",
+            "Você voltou a ver a hora do mundo.",
+        )))
+        return
+    }
+    let ticks = day_ticks(typed.copy()) else fail bad(ctx, loc.text(
+        "Use a time such as day, noon, night or 18:30, or reset.",
+        "请输入 day、noon、night 或 18:30 这样的时间，或输入 reset。",
+        "day、noon、night、18:30 のような時刻か reset を指定してください。",
+        "Usa una hora como day, noon, night o 18:30, o bien reset.",
+        "Use um horário como day, noon, night ou 18:30, ou então reset.",
+    ))
+    try ctx.player_set_time(p, 1, ticks)
+    // To the nearest minute, as 0:05 is 83 ticks past midnight.
+    let of_day = ((ticks + 6000) % 24000 * 60 + 500) / 1000 % 1440
+    let minutes = of_day % 60
+    let clock = "<value>{of_day / 60}:{if minutes < 10 { "0" } else { "" }}{minutes}<text>"
+    let undo = "<value>{to_click(loc, "/ptime reset")}<text>"
+    try respond(ctx, done_line(match loc {
+        Lang.En => "It stays {clock} for you. Undo it with {undo}.",
+        Lang.Zh => "你的时间固定为 {clock}。用 {undo} 恢复。",
+        Lang.Ja => "あなたの時刻を {clock} で固定しました。{undo} で元に戻せます。",
+        Lang.Es => "Para ti siempre serán las {clock}. Deshazlo con {undo}.",
+        Lang.Pt => "Para você serão sempre {clock}. Desfaça com {undo}.",
+    }))
+}
+
+/// `/pweather <clear|rain|thunder|reset>`: the weather for you alone, until `reset` or you leave.
+@command("pweather", requires: "calcentials.pweather", aliases: "playerweather")
+pub fn pweather(ctx: RegionCtx, src: Source, weather: Words) ! Text {
+    let loc = language(ctx, asker_of(src))
+    let p = try me(ctx, src)
+    let typed = key(weather.at(0))
+    if typed == "reset" {
+        try ctx.player_set_weather(p, -1)
+        try respond(ctx, done_line(loc.text(
+            "You see the world's weather again.",
+            "已恢复显示世界天气。",
+            "ワールドの天気に戻しました。",
+            "Vuelves a ver el tiempo del mundo.",
+            "Você voltou a ver o clima do mundo.",
+        )))
+        return
+    }
+    let kind = if one_of(typed, ["clear", "sun"]) { 0 } else if one_of(typed, ["rain", "storm"]) { 1 } else if typed == "thunder" { 2 } else {
+        fail bad(ctx, loc.text(
+            "Use clear, rain, thunder or reset.",
+            "请使用 clear、rain、thunder 或 reset。",
+            "clear、rain、thunder、reset のいずれかを指定してください。",
+            "Usa clear, rain, thunder o reset.",
+            "Use clear, rain, thunder ou reset.",
+        ))
+    }
+    try ctx.player_set_weather(p, kind)
+    let undo = "<value>{to_click(loc, "/pweather reset")}<text>"
+    let sky = if kind == 0 {
+        loc.text("clear", "晴天", "晴れ", "despejado", "limpo")
+    } else if kind == 1 {
+        loc.text("rain", "下雨", "雨", "lluvia", "chuva")
+    } else {
+        loc.text("thunder", "雷暴", "雷雨", "tormenta", "tempestade")
+    }
+    try respond(ctx, done_line(match loc {
+        Lang.En => "Your weather is now <value>{sky}<text>. Undo it with {undo}.",
+        Lang.Zh => "你的天气现在是 <value>{sky}<text>。用 {undo} 恢复。",
+        Lang.Ja => "あなたの天気を <value>{sky}<text> にしました。{undo} で元に戻せます。",
+        Lang.Es => "Tu tiempo ahora es <value>{sky}<text>. Deshazlo con {undo}.",
+        Lang.Pt => "Seu clima agora é <value>{sky}<text>. Desfaça com {undo}.",
+    }))
+}
 
 /// `/repair [hand|all]`: repairs the item in your hand, or everything you carry and wear. Plain
 /// /repair repairs it all.
@@ -6291,29 +7889,29 @@ fn played(e: PlayerEntry, online: bool, now: i64) -> i64 {
 
 /// `/seen <player>`: when a player was last online.
 @command("seen", requires: "calcentials.seen")
-pub fn seen(ctx: GlobalCtx, src: Source, name: String) -> Text ! Text {
+pub fn seen(ctx: GlobalCtx, src: Source, name: Word) -> Text ! Text {
     let loc = language(ctx, asker_of(src))
     let now = try now_millis(ctx)
-    let online = is_online(ctx, name.copy())
-    let found = try seen_player(ctx, name.copy())
+    let online = is_online(ctx, name.text.copy())
+    let found = try seen_player(ctx, name.text.copy())
     // Until the directory has their join, it can't say since when.
     let since = if let e = found { e.last_join } else { 0i64 }
     if online and since == 0 {
         return styled(ctx, match loc {
-            Lang.En => "<value>{name}<text> is online now.",
-            Lang.Zh => "<value>{name}<text> 在线。",
-            Lang.Ja => "<value>{name}<text> はオンラインです。",
-            Lang.Es => "<value>{name}<text> está en línea.",
-            Lang.Pt => "<value>{name}<text> está online.",
+            Lang.En => "<value>{name.text}<text> is online now.",
+            Lang.Zh => "<value>{name.text}<text> 在线。",
+            Lang.Ja => "<value>{name.text}<text> はオンラインです。",
+            Lang.Es => "<value>{name.text}<text> está en línea.",
+            Lang.Pt => "<value>{name.text}<text> está online.",
         })
     }
     let e = found else {
         fail bad(ctx, match loc {
-            Lang.En => "No player called {name} has been here.",
-            Lang.Zh => "玩家 {name} 从未加入过服务器。",
-            Lang.Ja => "{name} はこのサーバーに参加したことがありません。",
-            Lang.Es => "{name} nunca ha entrado en este servidor.",
-            Lang.Pt => "{name} nunca entrou neste servidor.",
+            Lang.En => "No player called {name.text} has been here.",
+            Lang.Zh => "玩家 {name.text} 从未加入过服务器。",
+            Lang.Ja => "{name.text} はこのサーバーに参加したことがありません。",
+            Lang.Es => "{name.text} nunca ha entrado en este servidor.",
+            Lang.Pt => "{name.text} nunca entrou neste servidor.",
         })
     }
     if online {
@@ -6336,9 +7934,9 @@ pub fn seen(ctx: GlobalCtx, src: Source, name: String) -> Text ! Text {
 
 /// `/playtime [player]`: how long you, or another player, have played here.
 @command("playtime", requires: "calcentials.playtime")
-pub fn playtime(ctx: GlobalCtx, src: Source, name: String = "") -> Text ! Text {
+pub fn playtime(ctx: GlobalCtx, src: Source, name: Word?) -> Text ! Text {
     let loc = language(ctx, asker_of(src))
-    let who_name = if name.is_empty() {
+    let who_name = if text_of(name).is_empty() {
         let p = src.player() else fail bad(ctx, loc.text(
             "Name a player when you run this from the console.",
             "在控制台执行时，请指定玩家。",
@@ -6348,7 +7946,7 @@ pub fn playtime(ctx: GlobalCtx, src: Source, name: String = "") -> Text ! Text {
         ))
         try ctx.player_name(p)
     } else {
-        name.copy()
+        text_of(name)
     }
     let e = (try seen_player(ctx, who_name)) else fail bad(ctx, match loc {
         Lang.En => "No player called {who_name} has been here.",
@@ -6369,9 +7967,9 @@ pub fn playtime(ctx: GlobalCtx, src: Source, name: String = "") -> Text ! Text {
 
 /// `/whois <player>`: what Calcentials knows about a player, with their balance, mute, ban and jail.
 @command("whois", requires: "calcentials.whois")
-pub fn whois(ctx: GlobalCtx, src: Source, name: String) ! Text {
+pub fn whois(ctx: GlobalCtx, src: Source, name: Word) ! Text {
     let loc = language(ctx, asker_of(src))
-    let them = try who(loc, ctx, name)
+    let them = try who(loc, ctx, name.text)
     let cfg = try settings(ctx)
     let now = try now_millis(ctx)
     let account = try account_of(ctx, them.uuid)
@@ -6621,9 +8219,9 @@ pub fn depth(ctx: RegionCtx, src: Source) -> Text ! Text {
 /// `/mute <player> [time] [reason]`: stops a player chatting, messaging and mailing, for a time
 /// such as `10m`, `2h` or `1d`, or until /unmute.
 @command("mute", requires: "calcentials.mute")
-pub fn mute(ctx: GlobalCtx, src: Source, target: String, time: String?, reason: Greedy?) -> Text ! Text {
+pub fn mute(ctx: GlobalCtx, src: Source, target: Word, time: String?, reason: Greedy?) -> Text ! Text {
     let loc = language(ctx, asker_of(src))
-    let them = try who(loc, ctx, target)
+    let them = try who(loc, ctx, target.text)
     let now = try now_millis(ctx)
     let (until, why) = time_and_reason(now, time, reason)
     var standing = try standing_of(ctx, them.uuid)
@@ -6659,9 +8257,9 @@ pub fn mute(ctx: GlobalCtx, src: Source, target: String, time: String?, reason: 
 
 /// `/unmute <player>`: lifts a mute.
 @command("unmute", requires: "calcentials.mute")
-pub fn unmute(ctx: GlobalCtx, src: Source, target: String) -> Text ! Text {
+pub fn unmute(ctx: GlobalCtx, src: Source, target: Word) -> Text ! Text {
     let loc = language(ctx, asker_of(src))
-    let them = try who(loc, ctx, target)
+    let them = try who(loc, ctx, target.text)
     var standing = try standing_of(ctx, them.uuid)
     if standing.mute == none {
         fail bad(ctx, match loc {
@@ -6699,7 +8297,7 @@ pub fn unmute(ctx: GlobalCtx, src: Source, target: String) -> Text ! Text {
 /// the time, and Calcite lifts it. Otherwise it's vanilla's /ban, and the timer lifts it. Vanilla's
 /// /pardon lifts it early either way.
 @command("tempban", requires: "calcentials.tempban")
-pub fn tempban(ctx: GlobalCtx, src: Source, target: String, time: String, reason: Greedy?) -> Text ! Text {
+pub fn tempban(ctx: GlobalCtx, src: Source, target: Word, time: String, reason: Greedy?) -> Text ! Text {
     let loc = language(ctx, asker_of(src))
     let ms = parse_span(time.copy()) else fail bad(ctx, loc.text(
         "Give a time such as 30m, 12h or 7d.",
@@ -6708,7 +8306,7 @@ pub fn tempban(ctx: GlobalCtx, src: Source, target: String, time: String, reason
         "Indica una duración, por ejemplo 30m, 12h o 7d.",
         "Informe uma duração, como 30m, 12h ou 7d.",
     ))
-    let them = try who(loc, ctx, target)
+    let them = try who(loc, ctx, target.text)
     let recipient = language(ctx, them.player)
     let why = if let r = reason { r.text.copy() } else { match recipient {
         Lang.En => "Banned for {span(recipient, ms)}.",
@@ -6832,11 +8430,11 @@ pub fn kickall(ctx: GlobalCtx, src: Source, reason: Greedy?) -> Text ! Text {
 
 /// `/setjail <name>`: sets a jail where you stand, or moves an existing one.
 @command("setjail", requires: "calcentials.setjail")
-pub fn setjail(ctx: RegionCtx, src: Source, name: String) -> Text ! Text {
+pub fn setjail(ctx: RegionCtx, src: Source, name: Words) -> Text ! Text {
     let loc = language(ctx, asker_of(src))
     let p = try me(ctx, src)
     var server = try ServerData.of(ctx)
-    let k = key(name)
+    let k = name_key(try fresh_name(ctx, loc, name))
     server.jails.insert(k.copy(), try place_of(ctx, p))
     try server.put(ctx)
     return good(ctx, match loc {
@@ -6850,11 +8448,11 @@ pub fn setjail(ctx: RegionCtx, src: Source, name: String) -> Text ! Text {
 
 /// `/deljail <name>`: deletes a jail. Players in it stay jailed where it was.
 @command("deljail", requires: "calcentials.setjail")
-pub fn deljail(ctx: RegionCtx, src: Source, name: String) -> Text ! Text {
+pub fn deljail(ctx: RegionCtx, src: Source, name: Words) -> Text ! Text {
     let loc = language(ctx, asker_of(src))
     _ = try me(ctx, src)
     var server = try ServerData.of(ctx)
-    let k = key(name)
+    let k = name_key(name.at(0))
     if server.jails.remove(k.copy()) == none {
         fail bad(ctx, match loc {
             Lang.En => "No jail called {k}.",
@@ -6974,9 +8572,9 @@ fn release_to(ctx: RegionCtx, data: mut EssData) -> Place? ! AbiError {
 /// `/jail <player> <jail> [time] [reason]`: jails a player, for a time such as `10m`, `2h` or `1d`,
 /// or until /unjail. Players with calcentials.jail.exempt can't be jailed while they're online.
 @command("jail", requires: "calcentials.jail")
-pub fn jail(ctx: GlobalCtx, src: Source, target: String, name: String, time: String?, reason: Greedy?) -> Text ! Text {
+pub fn jail(ctx: GlobalCtx, src: Source, target: Word, sentence: Words) -> Text ! Text {
     let loc = language(ctx, asker_of(src))
-    let them = try who(loc, ctx, target)
+    let them = try who(loc, ctx, target.text)
     if them.player != 0 and (try PermJailExempt.check(ctx, Player { raw: them.player })) {
         fail bad(ctx, match loc {
             Lang.En => "{them.name} can't be jailed.",
@@ -6987,7 +8585,7 @@ pub fn jail(ctx: GlobalCtx, src: Source, target: String, name: String, time: Str
         })
     }
     let server = try ServerData.of(ctx)
-    let k = key(name)
+    let k = name_key(sentence.at(0))
     let cell = server.jails.find(k.copy()) else fail bad(ctx, match loc {
         Lang.En => "No jail called {k}. Try /jails.",
         Lang.Zh => "找不到监狱 {k}。用 /jails 查看列表。",
@@ -6996,7 +8594,7 @@ pub fn jail(ctx: GlobalCtx, src: Source, target: String, name: String, time: Str
         Lang.Pt => "A prisão {k} não existe. Veja a lista com /jails.",
     })
     let now = try now_millis(ctx)
-    let (until, why) = time_and_reason(now, time, reason)
+    let (until, why) = time_and_reason(now, if sentence.words.len() > 1 { some(sentence.at(1)) } else { none }, some(Greedy { text: sentence.from(2) }))
     var standing = try standing_of(ctx, them.uuid)
     standing.jail = some(JailEntry { jail: k.copy(), cell: cell.copy(), until: until, reason: why.copy() })
     try set_standing(ctx, them.uuid, standing)
@@ -7027,9 +8625,9 @@ pub fn jail(ctx: GlobalCtx, src: Source, target: String, name: String, time: Str
 
 /// `/unjail <player>`: releases a player from jail.
 @command("unjail", requires: "calcentials.jail")
-pub fn unjail(ctx: GlobalCtx, src: Source, target: String) -> Text ! Text {
+pub fn unjail(ctx: GlobalCtx, src: Source, target: Word) -> Text ! Text {
     let loc = language(ctx, asker_of(src))
-    let them = try who(loc, ctx, target)
+    let them = try who(loc, ctx, target.text)
     var standing = try standing_of(ctx, them.uuid)
     if standing.jail == none {
         fail bad(ctx, match loc {
@@ -7244,10 +8842,10 @@ fn search_ranks(ctx: GlobalCtx, ranks: mut Ranks) ! AbiError {
 
 /// `/balance [player]`: your balance, or another player's.
 @command("balance", requires: "calcentials.balance", aliases: "bal,money")
-pub fn balance(ctx: GlobalCtx, src: Source, name: String = "") -> Text ! Text {
+pub fn balance(ctx: GlobalCtx, src: Source, name: Word?) -> Text ! Text {
     let loc = language(ctx, asker_of(src))
     let cfg = try settings(ctx)
-    if name.is_empty() {
+    if text_of(name).is_empty() {
         let p = src.player() else fail bad(ctx, loc.text(
             "Name a player when you run this from the console.",
             "在控制台执行时，请指定玩家。",
@@ -7275,7 +8873,7 @@ pub fn balance(ctx: GlobalCtx, src: Source, name: String = "") -> Text ! Text {
             ))
         }
     }
-    let them = try who(loc, ctx, name)
+    let them = try who(loc, ctx, text_of(name))
     let have = money(cfg.currency_symbol, balance_of(cfg, try account_of(ctx, them.uuid)))
     return styled(ctx, match loc {
         Lang.En => "<value>{them.name}<text>'s balance: <value>{have}",
@@ -7288,7 +8886,7 @@ pub fn balance(ctx: GlobalCtx, src: Source, name: String = "") -> Text ! Text {
 
 /// `/pay <player> <amount>`: gives another player money from your balance.
 @command("pay", requires: "calcentials.pay")
-pub fn pay(ctx: GlobalCtx, src: Source, target: String, amount: String) -> Text ! Text {
+pub fn pay(ctx: GlobalCtx, src: Source, target: Word, amount: String) -> Text ! Text {
     let loc = language(ctx, asker_of(src))
     let p = try me(ctx, src)
     let cfg = try settings(ctx)
@@ -7303,7 +8901,7 @@ pub fn pay(ctx: GlobalCtx, src: Source, target: String, amount: String) -> Text 
         ))
     }
     let mine = uuid_key(try ctx.player_uuid(p))
-    let them = try who(loc, ctx, target)
+    let them = try who(loc, ctx, target.text)
     if them.uuid == mine {
         fail bad(ctx, loc.text(
             "You can't pay yourself.",
@@ -7406,10 +9004,10 @@ pub fn baltop(ctx: GlobalCtx, src: Source, page: i32 = 1) ! Text {
 
 /// `/eco <give|take|set|reset> <player> [amount]`: changes a player's balance.
 @command("eco", requires: "calcentials.eco")
-pub fn eco(ctx: GlobalCtx, src: Source, action: String, target: String, amount: String = "0") -> Text ! Text {
+pub fn eco(ctx: GlobalCtx, src: Source, action: String, target: Word, amount: String = "0") -> Text ! Text {
     let loc = language(ctx, asker_of(src))
     let cfg = try settings(ctx)
-    let them = try who(loc, ctx, target)
+    let them = try who(loc, ctx, target.text)
     let cents = parse_money(amount.copy()) else fail bad(ctx, loc.text(
         "Give an amount such as 10 or 2.50.",
         "请输入金额，例如 10 或 2.50。",
@@ -7835,11 +9433,11 @@ pub fn sale_again(ctx: RegionCtx, captures: List<u8>) ! AbiError {
 /// for, or your whole inventory where the server can't tell what you hold or your hand is empty.
 /// `all` is your whole inventory.
 @command("worth", requires: "calcentials.worth")
-pub fn worth(ctx: RegionCtx, src: Source, item: String = "") -> Text ! Text {
+pub fn worth(ctx: RegionCtx, src: Source, item: Words?) -> Text ! Text {
     let loc = language(ctx, asker_of(src))
     let cfg = try whole_config(ctx)
     let prices = try Prices.of(ctx)
-    let w = key(item.trim())
+    let w = name_key(words_of(item).from(0))
     if w.is_empty() or w == "hand" {
         let p = try me(ctx, src)
         match try held(ctx, p, try ctx.player_inventory(p)) {
@@ -7860,7 +9458,7 @@ pub fn worth(ctx: RegionCtx, src: Source, item: String = "") -> Text ! Text {
     if w == "all" {
         return try inventory_worth(ctx, loc, cfg, prices, try me(ctx, src))
     }
-    return worth_line(ctx, loc, cfg, prices, item_key(item))
+    return worth_line(ctx, loc, cfg, prices, item_key(w))
 }
 
 /// What one of item `id` sells for.
@@ -7921,10 +9519,20 @@ fn inventory_worth(ctx: RegionCtx, loc: Lang, cfg: Config, prices: Prices, p: Pl
 /// in your hand, and `all` sells everything that has a price. Without an amount, it sells every one
 /// of the item you have, or the whole stack in your hand.
 @command("sell", requires: "calcentials.sell")
-pub fn sell(ctx: RegionCtx, src: Source, what: String, amount: i32 = 0) -> Text ! Text {
+pub fn sell(ctx: RegionCtx, src: Source, what: Words) -> Text ! Text {
     let loc = language(ctx, asker_of(src))
     let p = try me(ctx, src)
-    let w = key(what)
+    let w = name_key(what.at(0))
+    let amount = if what.words.len() < 2 { 0 } else { i32.parse(what.at(1)) ?? -1 }
+    if amount < 0 or what.words.len() > 2 or (what.words.len() == 2 and amount == 0) {
+        fail bad(ctx, loc.text(
+            "Use /sell <hand|all|item> [amount], such as /sell diamond 5.",
+            "用法：/sell <hand|all|物品> [数量]，例如 /sell diamond 5。",
+            "/sell <hand|all|アイテム> [個数] の形で入力してください（例：/sell diamond 5）。",
+            "Usa /sell <hand|all|objeto> [cantidad], como /sell diamond 5.",
+            "Use /sell <hand|all|item> [quantidade], como /sell diamond 5.",
+        ))
+    }
     let all = w == "all"
     let cfg = try whole_config(ctx)
     let prices = try Prices.of(ctx)
@@ -8025,10 +9633,11 @@ pub fn sell(ctx: RegionCtx, src: Source, what: String, amount: i32 = 0) -> Text 
 /// `/setworth <item> <price|reset>`: sets what one of an item sells for, over the config's price. 0
 /// stops it being sold; `reset` goes back to the config's price.
 @command("setworth", requires: "calcentials.setworth")
-pub fn setworth(ctx: GlobalCtx, src: Source, item: String, price: String) -> Text ! Text {
+pub fn setworth(ctx: GlobalCtx, src: Source, item: Words) -> Text ! Text {
     let loc = language(ctx, asker_of(src))
     let cfg = try whole_config(ctx)
-    let id = item_key(item)
+    let id = item_key(name_key(item.at(0)))
+    let price = item.from(1)
     let label = item_label(id.copy())
     var prices = try Prices.of(ctx)
     if key(price) == "reset" {
