@@ -31,7 +31,7 @@ Calcentials 0.5.0 needs Calcite 1.0 or later. Restart the server to update: it a
 
 ### Fixed
 
-- `/fly`, `/god`, `/speed`, `/flyspeed` and `/walkspeed` failed on Calcite 1.0, which asks plugins for the `player_admin` capability to change what a player can do.
+- `/fly`, `/god`, `/speed`, `/fspeed` and `/walkspeed` failed on Calcite 1.0, which asks plugins for the `player_admin` capability to change what a player can do.
 - Names of homes, warps, kits and jails can have letters outside a to z, such as `主城`, and `player:home` works again. Calcite 1.0 refused both before the command ran.
 
 ## [0.4.0] - 2026-12-21

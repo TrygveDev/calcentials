@@ -36,7 +36,7 @@ The name is Calcite and Essentials put together. It is one native [Calx](https:/
 | **Items** | `/hat`, `/more`, `/itemname`, `/itemlore`, `/repair`, `/trash`, and `/invsee` to look in another player's inventory |
 | **Your own sky** | `/ptime` and `/pweather`, for you alone |
 | **AFK** | `/afk [message]`, auto-AFK when a player stands still, an optional AFK kick, and an optional `[AFK]` tag in the tab list |
-| **Admin** | `/heal`, `/feed`, `/broadcast`, `/broadcastworld`, `/god`, `/fly`, `/speed`, `/flyspeed`, `/walkspeed`, `/kitreset`, `/lightning`, `/suicide` |
+| **Admin** | `/heal`, `/feed`, `/broadcast`, `/broadcastworld`, `/god`, `/fly`, `/speed`, `/fspeed`, `/walkspeed`, `/kitreset`, `/lightning`, `/suicide` |
 | **Import** | `/calcentials import essentials` brings warps over from EssentialsX, and each player's homes and balance when they're next online |
 | **Join and quit** | Custom join and quit messages, a first-join welcome and the message of the day |
 | **Languages** | English, Simplified Chinese, Japanese, Spanish and Brazilian Portuguese. Set the [fallback language](docs/configuration.md#language) in `config.toml`. |

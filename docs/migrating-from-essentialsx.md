@@ -17,7 +17,7 @@ Calcentials is a port of the most-used parts of EssentialsX for Calcite. It is n
 - **Looking in inventories.** `/invsee` shows what a player carries and wears, but you can't take or change anything in it.
 - **Kits.** `kits.yml` doesn't import. Make each kit again in game: put its items in your inventory and run `/createkit <name> <delay>`, as in EssentialsX. These kits keep enchantments and names. Simple kits can also be lines in `config.toml`.
 - **Prices.** In Calcentials, prices are lines in `config.toml`, not `worth.yml`. `/setworth` works as in EssentialsX.
-- **Speed types.** EssentialsX's `/speed fly 5` is `/flyspeed 5`, and `/speed walk 5` is `/walkspeed 5`. Plain `/speed 5` works as in EssentialsX.
+- **Speed types.** EssentialsX's `/speed fly 5` is `/fspeed 5`, and `/speed walk 5` is `/walkspeed 5`. Plain `/speed 5` works as in EssentialsX.
 - **Vault.** Plugins that took money through Vault and EssentialsX call Calcentials's economy service, `calcentials.economy`, instead. Amounts are whole cents. [Economy service](economy-service.md) maps Vault's calls to it.
 - **Chat format.** `chat_format` uses `%prefix%`, `%player%`, `%world%` and `%message%`, not `{PREFIX}`, `{DISPLAYNAME}`, `{WORLDNAME}` and `{MESSAGE}`.
 

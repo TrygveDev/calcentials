@@ -8,7 +8,7 @@ Calcite gives a plugin the capabilities it asks for, unless `calcite.properties`
 
 | Capability | What stops working |
 | --- | --- |
-| `player_admin` | `/fly`, `/god`, `/speed`, `/flyspeed`, `/walkspeed` |
+| `player_admin` | `/fly`, `/god`, `/speed`, `/fspeed`, `/walkspeed` |
 | `console` | `/suicide`, `/lightning`, `/kickall`, the AFK kick and `/heal`'s effects |
 | `moderation` | `/tempban` in Calcite's own ban list. With `console`, it uses vanilla's `/ban` instead. |
 | `virtual` | The menus, which come as lists in chat instead, `/trash` and `afk_prefix` |

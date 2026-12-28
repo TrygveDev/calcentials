@@ -232,6 +232,8 @@ Other plugins, such as trades and shops, can ask whether a player is jailed. [Mo
 | `/suicide` | `calcentials.suicide` | Kills you. |
 | `/calcentials import essentials` | `calcentials.import` | Imports homes, warps and balances from EssentialsX ([how](migrating-from-essentialsx.md#importing-homes-warps-and-balances)). **console** |
 
+Calcite 1.0 has a `/flyspeed` of its own, which answers first. Use `/fspeed` there.
+
 Speeds work as in EssentialsX: 1 is vanilla's speed, below 1 is slower, and 10 is `max_fly_speed` or `max_walk_speed`. Players with `calcentials.speed.bypass` go up to the fastest the game allows. EssentialsX's `/speed fly 5` is `/flyspeed 5` here.
 
 `/heal` and `/feed` fill health and hunger in the player's region, with Calcite's `player_heal` and `player_set_food`. `/suicide`, `/lightning`, `/tempban`, `/kickall`, the auto-AFK kick and `/heal`'s effects run vanilla commands as the console, so they need the `console` capability. Calcite gives it unless the server has `require-trusted-plugins=true` ([Status](status.md)).
