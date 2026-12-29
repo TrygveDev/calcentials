@@ -4,6 +4,16 @@ All notable changes to Calcentials are listed here. The format follows [Keep a C
 
 ## [Unreleased]
 
+## [0.5.1] - 2026-12-29
+
+### Changed
+
+- The Calcite SDK is from 2026-12-29.
+
+### Fixed
+
+- Calcentials crashed servers on processors without AVX2, such as Intel's from before 2013. It now runs on every processor Calcite's Legacy builds run on.
+
 ## [0.5.0] - 2026-12-28
 
 Calcentials 0.5.0 needs Calcite 1.0 or later. Restart the server to update: it asks for one more capability, `player_admin`, so `/plugin reload` can't load it.
@@ -194,7 +204,8 @@ Back up the `plugins-data` folder, beside the world's, before you update. Calcen
 - `/heal`, `/feed`, `/broadcast` (`/bc`), `/god`, `/top`, `/afk`, `/motd`, `/ping`
 - Permission nodes of the form `calcentials.<command>`
 
-[Unreleased]: https://github.com/TrygveDev/calcentials/compare/v0.5.0...HEAD
+[Unreleased]: https://github.com/TrygveDev/calcentials/compare/v0.5.1...HEAD
+[0.5.1]: https://github.com/TrygveDev/calcentials/compare/v0.5.0...v0.5.1
 [0.5.0]: https://github.com/TrygveDev/calcentials/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/TrygveDev/calcentials/compare/v0.3.1...v0.4.0
 [0.3.1]: https://github.com/TrygveDev/calcentials/compare/v0.3.0...v0.3.1

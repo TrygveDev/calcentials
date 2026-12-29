@@ -1,6 +1,6 @@
 # Status
 
-Calcentials 0.5.0 needs Calcite 1.0 or later. It's written against `calcite_v1`, Calcite's stable plugin API, at API version 1.25. It builds against Calcite main from 2026-12-27 ([`5a1ca1c`](https://github.com/ellipog/calcite/commit/5a1ca1c632e289e9033848f19b7d690c6a25ad11)) with Calx `0.1.0-nightly.202612242309`. On an older Calcite, stay on Calcentials 0.4.0.
+Calcentials 0.5.1 needs Calcite 1.0 or later. It's written against `calcite_v1`, Calcite's stable plugin API, at API version 1.25. It builds against Calcite main from 2026-12-29 ([`f6dfca0`](https://github.com/ellipog/calcite/commit/f6dfca060660adfdd4dfe58157570e6c0eb90261)) with Calx `0.1.0-nightly.202612252353`. On an older Calcite, stay on Calcentials 0.4.0.
 
 Calcite 1.0 has everything the [commands](commands.md) need.
 
@@ -64,4 +64,5 @@ All of these are in Calcite 1.0.
 - On the 2026-12-18 nightly for Windows x64, the bundle packed with `calcite --pack-plugin` loads in about 40 ms, its console commands answer over RCON, `/broadcast` goes out as Calcite's own broadcast, and the EssentialsX import runs. No player joined that test, so commands that need one, such as `/feed`, `/heal`, `/sell hand`, `/tpr` and `/jump`, weren't tried there.
 - On a Windows x64 build of Calcite from 2026-12-21, four test players joined with data from Calcentials 0.3.1. After the update, and after another restart, their homes, warps, balances, `/baltop`, mail, ignored players, mute, jail sentence and kits were the same as before. Teleport request buttons, `/staffchat`, `/clearchat`, `/mutechat`, mentions, `/r`, `/mail`, `/afk`, `/broadcast` and `chat_format` worked between two of them.
 - On the same build, one player sold 200 items while seven others joined and left together. Calcentials 0.3.1 paid for 189 of them, and 0.4.0 for all 200.
+- On an emulated processor without AVX, the Linux x64 build loads on the Legacy builds of Calcite 1.0.2 and the 2026-12-29 nightly, and its console commands run.
 - Release builds pass on Linux x64, Linux Arm64, Windows x64, Windows Arm64 and macOS on Apple Silicon in CI, and `calcentials.calcite` holds all five.

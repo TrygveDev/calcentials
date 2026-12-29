@@ -24,8 +24,12 @@ if [ "${1:-}" != "--pack-only" ]; then
     esac
     # Git Bash runs translated on Windows for Arm64: its CPU is x86_64, and only its system says ARM64.
     case "$(uname -s)" in *-ARM64*) arch=arm64 ;; esac
+    # Calx counts on AVX2 unless told otherwise. x86-64-v2 is what Calcite's Legacy builds need, so
+    # the plugin runs on every processor Calcite does.
+    cpu=""
+    if [ "$arch" = x64 ]; then cpu="--cpu x86-64-v2"; fi
     mkdir -p out/native
-    calx build --plugin --release calcentials.calx -o "out/native/$os-$arch.$ext"
+    calx build --plugin --release $cpu calcentials.calx -o "out/native/$os-$arch.$ext"
     echo "built out/native/$os-$arch.$ext"
     if [ "${1:-}" = "--build-only" ]; then
         exit 0

@@ -1,6 +1,6 @@
 id = "calcentials"
 name = "Calcentials"
-version = "0.5.0"
+version = "0.5.1"
 api_version = "1.25"
 main = "calcentials.calx"
 # commands and events for what players run and do, persistence for homes, warps and kit cooldowns,
@@ -21,7 +21,7 @@ homepage = "https://github.com/TrygveDev/calcentials"
 source = "https://github.com/TrygveDev/calcentials"
 issues = "https://github.com/TrygveDev/calcentials/issues"
 license = "MIT"
-notes = "New: /homes, /warps and /kits open as menus to click in, and you can look inside a kit first (turn them off with menus = false). Also new: /hat, /more, /itemname, /itemlore, /trash, /invsee, /ptime, /pweather and /warpicon, more homes for the ranks you choose with home_limits, a countdown during a teleport delay, tab completion for homes, warps, kits, jails and items, a build for Windows on Arm64, and a service that tells other plugins whether a player is jailed. Fixed: /fly, /god, /speed, /fspeed and /walkspeed didn't work on Calcite 1.0, and names with letters outside a to z were refused. 0.5.0 needs Calcite 1.0 or later, and a restart to update. Your data stays as it is."
+notes = "Fixed: Calcentials crashed the whole server on processors without AVX2, such as Intel's from before 2013. It now runs on every processor Calcite's Legacy builds run on. Needs Calcite 1.0 or later, like 0.5.0. Your data stays as it is."
 description_file = "assets/description.md"
 # Made by scripts/translations.py.
 translations_file = "assets/translations.json"
