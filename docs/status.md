@@ -1,6 +1,6 @@
 # Status
 
-Calcentials 0.5.0 needs Calcite 1.0 or later. It's written against `calcite_v1`, Calcite's stable plugin API, at API version 1.25. It builds against Calcite main from 2026-12-29 ([`f6dfca0`](https://github.com/ellipog/calcite/commit/f6dfca060660adfdd4dfe58157570e6c0eb90261)) with Calx `0.1.0-nightly.202612252353`. On an older Calcite, stay on Calcentials 0.4.0.
+Calcentials 0.5.1 needs Calcite 1.0 or later. It's written against `calcite_v1`, Calcite's stable plugin API, at API version 1.25. It builds against Calcite main from 2026-12-29 ([`f6dfca0`](https://github.com/ellipog/calcite/commit/f6dfca060660adfdd4dfe58157570e6c0eb90261)) with Calx `0.1.0-nightly.202612252353`. On an older Calcite, stay on Calcentials 0.4.0.
 
 Calcite 1.0 has everything the [commands](commands.md) need.
 

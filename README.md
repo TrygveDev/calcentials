@@ -13,7 +13,7 @@ The name is Calcite and Essentials put together. It is one native [Calx](https:/
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
 > [!IMPORTANT]
-> Calcentials 0.5.0 needs Calcite 1.0 or later. On an older Calcite, stay on 0.4.0. [Status](docs/status.md) has the details.
+> Calcentials 0.5.1 needs Calcite 1.0 or later. On an older Calcite, stay on 0.4.0. [Status](docs/status.md) has the details.
 
 ## Features
 

@@ -146,7 +146,7 @@ import_worlds = [
 --- manifest ---
 id = "calcentials"
 name = "Calcentials"
-version = "0.5.0"
+version = "0.5.1"
 api_version = "1.25"
 == /homes (player) -> 0
 text <#8a91a8>No homes yet. Set one with /sethome.
