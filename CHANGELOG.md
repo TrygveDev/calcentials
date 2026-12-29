@@ -4,6 +4,14 @@ All notable changes to Calcentials are listed here. The format follows [Keep a C
 
 ## [Unreleased]
 
+### Changed
+
+- The Calcite SDK is from 2026-12-29.
+
+### Fixed
+
+- Calcentials crashed servers on processors without AVX2, such as Intel's from before 2013. It now runs on every processor Calcite's Legacy builds run on.
+
 ## [0.5.0] - 2026-12-28
 
 Calcentials 0.5.0 needs Calcite 1.0 or later. Restart the server to update: it asks for one more capability, `player_admin`, so `/plugin reload` can't load it.
