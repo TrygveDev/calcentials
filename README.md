@@ -13,7 +13,7 @@ The name is Calcite and Essentials put together. It is one native [Calx](https:/
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
 > [!IMPORTANT]
-> Calcentials 0.5.1 needs Calcite 1.0 or later. On an older Calcite, stay on 0.4.0. [Status](docs/status.md) has the details.
+> Calcentials 0.6.0 needs Calcite 1.0 or later. On an older Calcite, stay on 0.4.0. [Status](docs/status.md) has the details.
 
 ## Features
 
@@ -34,6 +34,7 @@ The name is Calcite and Essentials put together. It is one native [Calx](https:/
 | **Information** | `/seen`, `/playtime`, `/whois`, `/near`, `/getpos`, `/compass`, `/depth`, `/ping`, `/rules`, `/motd` |
 | **Kits** | `/kit`, `/kits`, `/showkit`, `/createkit`, `/delkit`, with a menu that shows what's in each kit, cooldowns, per-kit permissions and a first-join kit. Kits made in game keep enchantments and names. |
 | **Items** | `/hat`, `/more`, `/itemname`, `/itemlore`, `/repair`, `/trash`, and `/invsee` to look in another player's inventory |
+| **Time and weather** | `/day`, `/noon`, `/night`, `/midnight`, `/sun`, `/rain`, `/thunder` |
 | **Your own sky** | `/ptime` and `/pweather`, for you alone |
 | **AFK** | `/afk [message]`, auto-AFK when a player stands still, an optional AFK kick, and an optional `[AFK]` tag in the tab list |
 | **Admin** | `/heal`, `/feed`, `/broadcast`, `/broadcastworld`, `/god`, `/fly`, `/speed`, `/fspeed`, `/walkspeed`, `/kitreset`, `/lightning`, `/suicide` |

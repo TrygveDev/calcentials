@@ -15,8 +15,8 @@ ISSUES = "https://github.com/TrygveDev/calcentials/issues"
 INSTALL = "```\n/plugin install calcentials\n```"
 
 ZH = {
-    "summary": "开服需要的 94 条指令：/sethome、传送点、礼包、/tpa、随机传送 (/rtp)、经济、/sell、聊天、管理聊天、禁言、封禁、监狱、/fly 和 /god，还有可点击的菜单、公告和每日消息。可从 EssentialsX 导入家。",
-    "description": f"""**玩家第一天就会用到的功能，一个插件全都有。** 家、传送点、`/tpa`、随机传送、礼包、经济、邮件、聊天和管理：94 条指令，用法和你熟悉的 EssentialsX 一样。
+    "summary": "开服需要的 101 条指令：/sethome、传送点、礼包、/tpa、随机传送 (/rtp)、经济、/sell、聊天、管理聊天、禁言、封禁、监狱、/fly 和 /god，还有可点击的菜单、公告和每日消息。可从 EssentialsX 导入家。",
+    "description": f"""**玩家第一天就会用到的功能，一个插件全都有。** 家、传送点、`/tpa`、随机传送、礼包、经济、邮件、聊天和管理：101 条指令，用法和你熟悉的 EssentialsX 一样。
 
 ## 安装
 
@@ -38,7 +38,7 @@ ZH = {
 ## 管理人员能用什么
 
 - **管理：** 可设时长的 `/mute`、`/tempban` 和 `/jail`，以及 `/invsee`、`/socialspy`、`/staffchat`、`/clearchat` 和 `/mutechat`。
-- **日常工具：** `/fly`、`/god`、`/speed`、`/heal`、`/feed`、`/repair`、`/more`、`/itemname`、`/ptime` 和 `/broadcast`。
+- **日常工具：** `/fly`、`/god`、`/speed`、`/heal`、`/feed`、`/repair`、`/more`、`/itemname`、`/day`、`/sun` 和 `/broadcast`。
 - **在游戏里做礼包：** 把物品放进背包，运行 `/createkit`。附魔和名称都会保留。
 - **规则由你定：** 不同等级的家数量、传送延迟和冷却、价格、聊天格式、公告、每日消息和加入消息。
 - **也能用在其他玩家身上：** 大多数指令可以带上玩家名，也能在控制台使用，例如 `/fly Alex` 或 `/kit starter Alex`。
@@ -62,8 +62,8 @@ Calcentials 与 EssentialsX 无关。
 }
 
 JA = {
-    "summary": "サーバー運営に必要な 94 個のコマンド：/sethome、ワープ地点、キット、/tpa、ランダムテレポート (/rtp)、経済、/sell、チャット、スタッフチャット、ミュート、BAN、牢屋、/fly、/god。クリックできるメニュー、お知らせ、MOTD も。EssentialsX からホームを移行できます。",
-    "description": f"""**初日からプレイヤーに求められる機能を、プラグイン 1 つで。** ホーム、ワープ地点、`/tpa`、ランダムテレポート、キット、経済、メール、チャット、モデレーション。94 個のコマンドが、EssentialsX と同じ感覚で使えます。
+    "summary": "サーバー運営に必要な 101 個のコマンド：/sethome、ワープ地点、キット、/tpa、ランダムテレポート (/rtp)、経済、/sell、チャット、スタッフチャット、ミュート、BAN、牢屋、/fly、/god。クリックできるメニュー、お知らせ、MOTD も。EssentialsX からホームを移行できます。",
+    "description": f"""**初日からプレイヤーに求められる機能を、プラグイン 1 つで。** ホーム、ワープ地点、`/tpa`、ランダムテレポート、キット、経済、メール、チャット、モデレーション。101 個のコマンドが、EssentialsX と同じ感覚で使えます。
 
 ## インストール
 
@@ -85,7 +85,7 @@ JA = {
 ## スタッフが使えるもの
 
 - **モデレーション：** 期間を指定できる `/mute`、`/tempban`、`/jail`、それに `/invsee`、`/socialspy`、`/staffchat`、`/clearchat`、`/mutechat`。
-- **日常の道具：** `/fly`、`/god`、`/speed`、`/heal`、`/feed`、`/repair`、`/more`、`/itemname`、`/ptime`、`/broadcast`。
+- **日常の道具：** `/fly`、`/god`、`/speed`、`/heal`、`/feed`、`/repair`、`/more`、`/itemname`、`/day`、`/sun`、`/broadcast`。
 - **ゲーム内でキット作り：** インベントリに入れて `/createkit` を実行するだけ。エンチャントと名前も残ります。
 - **ルールは自由に：** ランクごとのホーム数、テレポートの待機時間とクールダウン、価格、チャット書式、お知らせ、MOTD、参加メッセージ。
 - **他のプレイヤーにも：** ほとんどのコマンドはプレイヤー名を指定でき、コンソールからも使えます。例：`/fly Alex`、`/kit starter Alex`。
@@ -109,8 +109,8 @@ Calcentials は EssentialsX とは関係ありません。
 }
 
 ES = {
-    "summary": "94 comandos para llevar un servidor: /sethome, warps, kits, /tpa, teletransporte aleatorio (/rtp), dinero, /sell, chat, chat del staff, moderación, bans, cárceles, /fly y /god, con menús para hacer clic. Importa casas de EssentialsX.",
-    "description": f"""**Todo lo que los jugadores piden el primer día, en un solo plugin.** Casas, puntos de teletransporte, `/tpa`, teletransporte aleatorio, kits, dinero, correo, chat y moderación: 94 comandos que funcionan como los conoces de EssentialsX.
+    "summary": "101 comandos para llevar un servidor: /sethome, warps, kits, /tpa, teletransporte aleatorio (/rtp), dinero, /sell, chat, chat del staff, moderación, bans, cárceles, /fly y /god, con menús para hacer clic. Importa casas de EssentialsX.",
+    "description": f"""**Todo lo que los jugadores piden el primer día, en un solo plugin.** Casas, puntos de teletransporte, `/tpa`, teletransporte aleatorio, kits, dinero, correo, chat y moderación: 101 comandos que funcionan como los conoces de EssentialsX.
 
 ## Instalación
 
@@ -132,7 +132,7 @@ Funciona tal cual. Cambia lo que quieras en `plugins/calcentials/config.toml`.
 ## Lo que tiene tu staff
 
 - **Moderación:** `/mute`, `/tempban` y `/jail` con duración, `/invsee`, `/socialspy`, `/staffchat`, `/clearchat` y `/mutechat`.
-- **Herramientas del día a día:** `/fly`, `/god`, `/speed`, `/heal`, `/feed`, `/repair`, `/more`, `/itemname`, `/ptime` y `/broadcast`.
+- **Herramientas del día a día:** `/fly`, `/god`, `/speed`, `/heal`, `/feed`, `/repair`, `/more`, `/itemname`, `/day`, `/sun` y `/broadcast`.
 - **Kits creados en el juego:** llena tu inventario y usa `/createkit`. Se conservan los encantamientos y los nombres.
 - **Tus propias reglas:** casas por rango, esperas y tiempos de recarga, precios, formato del chat, anuncios, mensaje del día y mensajes de entrada.
 - **También para otros jugadores:** la mayoría de los comandos aceptan el nombre de un jugador y funcionan desde la consola, como `/fly Alex` o `/kit starter Alex`.
@@ -156,8 +156,8 @@ Calcentials no está afiliado a EssentialsX.
 }
 
 PT = {
-    "summary": "94 comandos para cuidar de um servidor: /sethome, warps, kits, /tpa, teleporte aleatório (/rtp), dinheiro, /sell, chat, chat da equipe, moderação, banimentos, prisões, /fly e /god, com menus clicáveis. Importa casas do EssentialsX.",
-    "description": f"""**Tudo o que os jogadores pedem no primeiro dia, em um só plugin.** Casas, warps, `/tpa`, teleporte aleatório, kits, dinheiro, mensagens, chat e moderação: 94 comandos que funcionam como você já conhece do EssentialsX.
+    "summary": "101 comandos para cuidar de um servidor: /sethome, warps, kits, /tpa, teleporte aleatório (/rtp), dinheiro, /sell, chat, chat da equipe, moderação, banimentos, prisões, /fly e /god, com menus clicáveis. Importa casas do EssentialsX.",
+    "description": f"""**Tudo o que os jogadores pedem no primeiro dia, em um só plugin.** Casas, warps, `/tpa`, teleporte aleatório, kits, dinheiro, mensagens, chat e moderação: 101 comandos que funcionam como você já conhece do EssentialsX.
 
 ## Instalação
 
@@ -179,7 +179,7 @@ Já funciona assim. Mude o que quiser em `plugins/calcentials/config.toml`.
 ## O que sua equipe ganha
 
 - **Moderação:** `/mute`, `/tempban` e `/jail` com duração, `/invsee`, `/socialspy`, `/staffchat`, `/clearchat` e `/mutechat`.
-- **Ferramentas do dia a dia:** `/fly`, `/god`, `/speed`, `/heal`, `/feed`, `/repair`, `/more`, `/itemname`, `/ptime` e `/broadcast`.
+- **Ferramentas do dia a dia:** `/fly`, `/god`, `/speed`, `/heal`, `/feed`, `/repair`, `/more`, `/itemname`, `/day`, `/sun` e `/broadcast`.
 - **Kits criados no jogo:** encha o inventário e use `/createkit`. Encantamentos e nomes são mantidos.
 - **Suas próprias regras:** casas por cargo, atrasos e tempos de recarga de teleporte, preços, formato do chat, anúncios, mensagem do dia e mensagens de entrada.
 - **Outros jogadores também:** a maioria dos comandos aceita o nome de um jogador e funciona pelo console, como `/fly Alex` ou `/kit starter Alex`.
@@ -203,8 +203,8 @@ O Calcentials não é afiliado ao EssentialsX.
 }
 
 NB = {
-    "summary": "94 kommandoer for å drive en server: /sethome, warps, kits, /tpa, tilfeldig teleportering (/rtp), penger, /sell, chat, stabchat, moderering, utestenging, fengsler, /fly og /god, med menyer du kan klikke i. Importerer hjem fra EssentialsX.",
-    "description": f"""**Alt spillerne spør etter den første dagen, i én plugin.** Hjem, warps, `/tpa`, tilfeldig teleportering, kits, penger, post, chat og moderering: 94 kommandoer som virker slik du kjenner dem fra EssentialsX.
+    "summary": "101 kommandoer for å drive en server: /sethome, warps, kits, /tpa, tilfeldig teleportering (/rtp), penger, /sell, chat, stabchat, moderering, utestenging, fengsler, /fly og /god, med menyer du kan klikke i. Importerer hjem fra EssentialsX.",
+    "description": f"""**Alt spillerne spør etter den første dagen, i én plugin.** Hjem, warps, `/tpa`, tilfeldig teleportering, kits, penger, post, chat og moderering: 101 kommandoer som virker slik du kjenner dem fra EssentialsX.
 
 ## Installer
 
@@ -226,7 +226,7 @@ Den virker som den er. Endre det du vil i `plugins/calcentials/config.toml`.
 ## Dette får staben
 
 - **Moderering:** `/mute`, `/tempban` og `/jail` med varighet, `/invsee`, `/socialspy`, `/staffchat`, `/clearchat` og `/mutechat`.
-- **Hverdagsverktøy:** `/fly`, `/god`, `/speed`, `/heal`, `/feed`, `/repair`, `/more`, `/itemname`, `/ptime` og `/broadcast`.
+- **Hverdagsverktøy:** `/fly`, `/god`, `/speed`, `/heal`, `/feed`, `/repair`, `/more`, `/itemname`, `/day`, `/sun` og `/broadcast`.
 - **Kits laget i spillet:** fyll inventaret og kjør `/createkit`. Fortryllelser og navn blir med.
 - **Dine egne regler:** hjem per rang, ventetid på teleportering, priser, chatformat, kunngjøringer, dagens melding og velkomstmeldinger.
 - **Andre spillere også:** de fleste kommandoene tar et spillernavn og virker fra konsollen, som `/fly Alex` eller `/kit starter Alex`.
@@ -250,8 +250,8 @@ Calcentials er ikke tilknyttet EssentialsX.
 }
 
 SV = {
-    "summary": "94 kommandon för att driva en server: /sethome, warps, kits, /tpa, slumpmässig teleportering (/rtp), pengar, /sell, chatt, personalchatt, moderering, avstängningar, fängelser, /fly och /god, med menyer att klicka i. Importerar hem från EssentialsX.",
-    "description": f"""**Allt spelarna frågar efter första dagen, i ett enda plugin.** Hem, warps, `/tpa`, slumpmässig teleportering, kits, pengar, post, chatt och moderering: 94 kommandon som fungerar så som du känner dem från EssentialsX.
+    "summary": "101 kommandon för att driva en server: /sethome, warps, kits, /tpa, slumpmässig teleportering (/rtp), pengar, /sell, chatt, personalchatt, moderering, avstängningar, fängelser, /fly och /god, med menyer att klicka i. Importerar hem från EssentialsX.",
+    "description": f"""**Allt spelarna frågar efter första dagen, i ett enda plugin.** Hem, warps, `/tpa`, slumpmässig teleportering, kits, pengar, post, chatt och moderering: 101 kommandon som fungerar så som du känner dem från EssentialsX.
 
 ## Installera
 
@@ -273,7 +273,7 @@ Det fungerar som det är. Ändra det du vill i `plugins/calcentials/config.toml`
 ## Det här får personalen
 
 - **Moderering:** `/mute`, `/tempban` och `/jail` med tidsgräns, `/invsee`, `/socialspy`, `/staffchat`, `/clearchat` och `/mutechat`.
-- **Vardagsverktyg:** `/fly`, `/god`, `/speed`, `/heal`, `/feed`, `/repair`, `/more`, `/itemname`, `/ptime` och `/broadcast`.
+- **Vardagsverktyg:** `/fly`, `/god`, `/speed`, `/heal`, `/feed`, `/repair`, `/more`, `/itemname`, `/day`, `/sun` och `/broadcast`.
 - **Kits gjorda i spelet:** fyll ditt förråd och kör `/createkit`. Förtrollningar och namn följer med.
 - **Dina egna regler:** hem per rang, väntetider för teleportering, priser, chattformat, meddelanden på timer, dagens meddelande och välkomstmeddelanden.
 - **Andra spelare också:** de flesta kommandon tar ett spelarnamn och fungerar från konsolen, som `/fly Alex` eller `/kit starter Alex`.
@@ -297,8 +297,8 @@ Calcentials är inte anslutet till EssentialsX.
 }
 
 DE = {
-    "summary": "94 Befehle für deinen Server: /sethome, Warps, Kits, /tpa, zufälliges Teleportieren (/rtp), Geld, /sell, Chat, Team-Chat, Moderation, Banns, Gefängnisse, /fly und /god, mit Menüs zum Anklicken. Importiert Homes aus EssentialsX.",
-    "description": f"""**Alles, wonach Spieler am ersten Tag fragen, in einem Plugin.** Homes, Warps, `/tpa`, zufälliges Teleportieren, Kits, Geld, Post, Chat und Moderation: 94 Befehle, die so funktionieren, wie du sie von EssentialsX kennst.
+    "summary": "101 Befehle für deinen Server: /sethome, Warps, Kits, /tpa, zufälliges Teleportieren (/rtp), Geld, /sell, Chat, Team-Chat, Moderation, Banns, Gefängnisse, /fly und /god, mit Menüs zum Anklicken. Importiert Homes aus EssentialsX.",
+    "description": f"""**Alles, wonach Spieler am ersten Tag fragen, in einem Plugin.** Homes, Warps, `/tpa`, zufälliges Teleportieren, Kits, Geld, Post, Chat und Moderation: 101 Befehle, die so funktionieren, wie du sie von EssentialsX kennst.
 
 ## Installieren
 
@@ -320,7 +320,7 @@ Es läuft sofort. Was du ändern willst, steht in `plugins/calcentials/config.to
 ## Das bekommt dein Team
 
 - **Moderation:** `/mute`, `/tempban` und `/jail` auf Zeit, `/invsee`, `/socialspy`, `/staffchat`, `/clearchat` und `/mutechat`.
-- **Werkzeuge für jeden Tag:** `/fly`, `/god`, `/speed`, `/heal`, `/feed`, `/repair`, `/more`, `/itemname`, `/ptime` und `/broadcast`.
+- **Werkzeuge für jeden Tag:** `/fly`, `/god`, `/speed`, `/heal`, `/feed`, `/repair`, `/more`, `/itemname`, `/day`, `/sun` und `/broadcast`.
 - **Kits aus dem Spiel:** Inventar füllen und `/createkit` eingeben. Verzauberungen und Namen bleiben erhalten.
 - **Deine eigenen Regeln:** Homes pro Rang, Wartezeiten beim Teleportieren, Preise, Chatformat, Ankündigungen, Nachricht des Tages und Beitrittsnachrichten.
 - **Auch für andere Spieler:** Die meisten Befehle nehmen einen Spielernamen und laufen in der Konsole, etwa `/fly Alex` oder `/kit starter Alex`.
@@ -344,8 +344,8 @@ Calcentials gehört nicht zu EssentialsX.
 }
 
 PL = {
-    "summary": "94 komendy do prowadzenia serwera: /sethome, warpy, zestawy, /tpa, losowa teleportacja (/rtp), pieniądze, /sell, czat, czat ekipy, moderacja, bany, więzienia, /fly i /god, z menu do klikania. Importuje domy z EssentialsX.",
-    "description": f"""**Wszystko, o co gracze pytają pierwszego dnia, w jednym pluginie.** Domy, warpy, `/tpa`, losowa teleportacja, zestawy, pieniądze, poczta, czat i moderacja: 94 komendy, które działają tak, jak znasz je z EssentialsX.
+    "summary": "101 komendy do prowadzenia serwera: /sethome, warpy, zestawy, /tpa, losowa teleportacja (/rtp), pieniądze, /sell, czat, czat ekipy, moderacja, bany, więzienia, /fly i /god, z menu do klikania. Importuje domy z EssentialsX.",
+    "description": f"""**Wszystko, o co gracze pytają pierwszego dnia, w jednym pluginie.** Domy, warpy, `/tpa`, losowa teleportacja, zestawy, pieniądze, poczta, czat i moderacja: 101 komendy, które działają tak, jak znasz je z EssentialsX.
 
 ## Instalacja
 
@@ -367,7 +367,7 @@ Działa od razu. Co chcesz, zmienisz w `plugins/calcentials/config.toml`.
 ## Co dostaje ekipa
 
 - **Moderacja:** `/mute`, `/tempban` i `/jail` na czas, `/invsee`, `/socialspy`, `/staffchat`, `/clearchat` i `/mutechat`.
-- **Narzędzia na co dzień:** `/fly`, `/god`, `/speed`, `/heal`, `/feed`, `/repair`, `/more`, `/itemname`, `/ptime` i `/broadcast`.
+- **Narzędzia na co dzień:** `/fly`, `/god`, `/speed`, `/heal`, `/feed`, `/repair`, `/more`, `/itemname`, `/day`, `/sun` i `/broadcast`.
 - **Zestawy tworzone w grze:** napełnij ekwipunek i wpisz `/createkit`. Zaklęcia i nazwy zostają.
 - **Własne zasady:** liczba domów dla rangi, opóźnienia teleportacji, ceny, format czatu, ogłoszenia, wiadomość dnia i wiadomości powitalne.
 - **Także dla innych graczy:** większość komend przyjmuje nick gracza i działa z konsoli, na przykład `/fly Alex` albo `/kit starter Alex`.

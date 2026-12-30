@@ -1,4 +1,4 @@
-**Everything players ask for on day one, in one plugin.** Homes, warps, `/tpa`, random teleport, kits, money, mail, chat and moderation: 94 commands that work the way you know them from EssentialsX.
+**Everything players ask for on day one, in one plugin.** Homes, warps, `/tpa`, random teleport, kits, money, mail, chat and moderation: 101 commands that work the way you know them from EssentialsX.
 
 ## Install
 
@@ -22,7 +22,7 @@ It works as it is. Change what you like in `plugins/calcentials/config.toml`.
 ## What your staff gets
 
 - **Moderation:** `/mute`, `/tempban` and `/jail` with times, `/invsee`, `/socialspy`, `/staffchat`, `/clearchat` and `/mutechat`.
-- **Everyday tools:** `/fly`, `/god`, `/speed`, `/heal`, `/feed`, `/repair`, `/more`, `/itemname`, `/ptime` and `/broadcast`.
+- **Everyday tools:** `/fly`, `/god`, `/speed`, `/heal`, `/feed`, `/repair`, `/more`, `/itemname`, `/day`, `/sun` and `/broadcast`.
 - **Kits made in game:** fill your inventory and run `/createkit`. Enchantments and names are kept.
 - **Your own rules:** homes per rank, teleport delays and cooldowns, prices, the chat format, announcements, the MOTD and join messages.
 - **Other players too:** most commands take a player's name and work from the console, such as `/fly Alex` or `/kit starter Alex`.
