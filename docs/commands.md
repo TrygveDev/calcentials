@@ -173,6 +173,20 @@ With `kit_permissions` on, each kit also needs its own node, `calcentials.kits.<
 | `/trash` (`/disposal`) | `calcentials.trash` | Opens an empty chest. What's in it when you close it is gone. |
 | `/invsee <player>` | `calcentials.invsee` | Shows what an online player carries and wears. It's how it was when you opened it: click the spyglass to look again. You can't take anything. The console gets a list. **console** |
 
+## Time and weather
+
+| Command | Permission | What it does |
+| --- | --- | --- |
+| `/day` | `calcentials.time` | Makes it morning. **console** |
+| `/noon` | `calcentials.time` | Makes it noon. **console** |
+| `/night` | `calcentials.time` | Makes it night. **console** |
+| `/midnight` | `calcentials.time` | Makes it midnight. **console** |
+| `/sun` | `calcentials.weather` | Clears the weather. **console** |
+| `/rain` (`/storm`) | `calcentials.weather` | Makes it rain. **console** |
+| `/thunder` | `calcentials.weather` | Starts a thunderstorm. **console** |
+
+These run vanilla's `/time set` and `/weather` as the console, so they change the overworld for everyone, wherever you are. The time moves forward to the next morning, noon, night or midnight, and the weather lasts as long as vanilla's does. Use vanilla's `/time` and `/weather` for an exact time or length.
+
 ## Your own time and weather
 
 | Command | Permission | What it does |
@@ -236,7 +250,7 @@ Calcite 1.0 has a `/flyspeed` of its own, which answers first. Use `/fspeed` the
 
 Speeds work as in EssentialsX: 1 is vanilla's speed, below 1 is slower, and 10 is `max_fly_speed` or `max_walk_speed`. Players with `calcentials.speed.bypass` go up to the fastest the game allows. EssentialsX's `/speed fly 5` is `/flyspeed 5` here.
 
-`/heal` and `/feed` fill health and hunger in the player's region, with Calcite's `player_heal` and `player_set_food`. `/suicide`, `/lightning`, `/tempban`, `/kickall`, the auto-AFK kick and `/heal`'s effects run vanilla commands as the console, so they need the `console` capability. Calcite gives it unless the server has `require-trusted-plugins=true` ([Status](status.md)).
+`/heal` and `/feed` fill health and hunger in the player's region, with Calcite's `player_heal` and `player_set_food`. `/suicide`, `/lightning`, `/tempban`, `/kickall`, the time and weather commands, the auto-AFK kick and `/heal`'s effects run vanilla commands as the console, so they need the `console` capability. Calcite gives it unless the server has `require-trusted-plugins=true` ([Status](status.md)).
 
 ## Chat
 
@@ -283,8 +297,7 @@ Calcite or vanilla already has these commands, so Calcentials does not add them:
 | --- | --- |
 | `/gmc`, `/gms`, `/gma`, `/gmsp`, `/gamemode` | Calcite's `/gmc`, `/gms`, `/gma`, `/gmsp`, or vanilla `/gamemode` |
 | `/msg`, `/tell`, `/w`, `/whisper` | Vanilla `/msg`, `/tell`, `/w` |
-| `/day`, `/night`, `/time` | Vanilla `/time set day`, `/time set night` |
-| `/sun`, `/storm`, `/weather`, `/thunder` | Vanilla `/weather clear`, `/weather thunder` |
+| `/time`, `/weather` | Vanilla `/time` and `/weather`, or [the short commands](#time-and-weather) |
 | `/tp`, `/tphere`, `/tpall`, `/tppos`, `/tpo` | Vanilla `/tp` |
 | `/give`, `/item`, `/kill`, `/clear`, `/clearinventory`, `/enchant`, `/exp` | Vanilla `/give`, `/kill`, `/clear`, `/enchant`, `/xp` |
 | `/ban`, `/banip`, `/unban`, `/kick`, `/list`, `/me` | Vanilla commands with the same names, and `/pardon` |

@@ -1305,6 +1305,13 @@ fn main() {
     run("/afk brb (player)", GLOBAL, "afk", "player", [("note", Tag.String(String("brb")))])
     run("/suicide (player)", GLOBAL, "suicide", "player", [])
     run("/lightning Alex (console)", GLOBAL, "lightning", "console", [("target", Tag.Long(i64.wrap(ALEX)))])
+    for (label, name) in [("/day (player)", "day"), ("/noon (player)", "noon"), ("/night (player)", "night"), ("/midnight (player)", "midnight"), ("/sun (player)", "sun"), ("/rain (player)", "rain"), ("/thunder (player)", "thunder")] {
+        run(label, GLOBAL, name, "player", [])
+    }
+    run("/day (console)", GLOBAL, "day", "console", [])
+    unsafe { test_host_no_console(1) }
+    run("/day (no console commands)", GLOBAL, "day", "player", [])
+    unsafe { test_host_no_console(0) }
     // Chat, plain and then formatted. Alex ignores Steve, so only Steve gets the formatted line.
     // Without a format, Steve's chat stays as it is until Alex ignores him, then goes only to Steve
     // in vanilla's format.

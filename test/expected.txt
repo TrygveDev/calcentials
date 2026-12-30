@@ -1,6 +1,6 @@
 load -> 0
-commands registered: 130
-permissions registered: 101
+commands registered: 138
+permissions registered: 103
 event subscriptions: 7
 --- default config.toml ---
 # Language for the console and players without a supported client locale: en, zh, ja, es or pt.
@@ -146,7 +146,7 @@ import_worlds = [
 --- manifest ---
 id = "calcentials"
 name = "Calcentials"
-version = "0.5.1"
+version = "0.6.0"
 api_version = "1.25"
 == /homes (player) -> 0
 text <#8a91a8>No homes yet. Set one with /sethome.
@@ -1201,6 +1201,41 @@ console kill Steve
 console execute at Alex run summon minecraft:lightning_bolt ~ ~ ~
 text <#7bd88f>✔ <#c9d1e6>Struck <white>Alex<#c9d1e6>.
 reply 0 <#7bd88f>✔ <#c9d1e6>Struck <white>Alex<#c9d1e6>.
+== /day (player) -> 0
+console time set day
+text <#7bd88f>✔ <#c9d1e6>It's day now.
+reply 0 <#7bd88f>✔ <#c9d1e6>It's day now.
+== /noon (player) -> 0
+console time set noon
+text <#7bd88f>✔ <#c9d1e6>It's noon now.
+reply 0 <#7bd88f>✔ <#c9d1e6>It's noon now.
+== /night (player) -> 0
+console time set night
+text <#7bd88f>✔ <#c9d1e6>It's night now.
+reply 0 <#7bd88f>✔ <#c9d1e6>It's night now.
+== /midnight (player) -> 0
+console time set midnight
+text <#7bd88f>✔ <#c9d1e6>It's midnight now.
+reply 0 <#7bd88f>✔ <#c9d1e6>It's midnight now.
+== /sun (player) -> 0
+console weather clear
+text <#7bd88f>✔ <#c9d1e6>The weather is clear now.
+reply 0 <#7bd88f>✔ <#c9d1e6>The weather is clear now.
+== /rain (player) -> 0
+console weather rain
+text <#7bd88f>✔ <#c9d1e6>It's raining now.
+reply 0 <#7bd88f>✔ <#c9d1e6>It's raining now.
+== /thunder (player) -> 0
+console weather thunder
+text <#7bd88f>✔ <#c9d1e6>There's a thunderstorm now.
+reply 0 <#7bd88f>✔ <#c9d1e6>There's a thunderstorm now.
+== /day (console) -> 0
+console time set day
+text <#7bd88f>✔ <#c9d1e6>It's day now.
+reply 0 <#7bd88f>✔ <#c9d1e6>It's day now.
+== /day (no console commands) -> 0
+text the server refused it (unsupported)
+reply 1 the server refused it (unsupported)
 == player_chat (vanilla format) -> 0
 write 1 1 1 EssLive 227
 text <#8a91a8>Steve is no longer AFK.

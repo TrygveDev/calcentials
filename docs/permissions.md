@@ -68,6 +68,8 @@ Calcite checks a node in this order. First it asks the permission provider, if a
 | `calcentials.itemname` | Op 2 | `/itemname` |
 | `calcentials.itemlore` | Op 2 | `/itemlore` |
 | `calcentials.invsee` | Op 2 | `/invsee` |
+| `calcentials.time` | Op 2 | `/day`, `/noon`, `/night`, `/midnight` |
+| `calcentials.weather` | Op 2 | `/sun`, `/rain`, `/thunder` |
 | `calcentials.ptime` | Op 2 | `/ptime` |
 | `calcentials.pweather` | Op 2 | `/pweather` |
 | `calcentials.motd` | Everyone | `/motd` |

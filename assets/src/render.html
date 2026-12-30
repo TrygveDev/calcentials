@@ -431,15 +431,15 @@ worth = [
     "minecraft:diamond=100",
     "minecraft:emerald=20",`.split("\n");
 
-// Every command, by what it's for, in the order of docs/commands.md.
+// Every command, by what it's for, in columns that fit: up to 12 commands in two groups, or 10 in three.
 const COMMANDS = [
   [["Homes", "house", "sethome home homes delhome renamehome"], ["Warps", "flag", "setwarp warp warps warpinfo warpicon delwarp"]],
   [["Spawn", "oak", "setspawn spawn delspawn"], ["Teleport", "arrow", "back tpr settpr tpself tpoffline top bottom jump"]],
-  [["Requests", "letter", "tpa tpahere tpaall tpaccept tpdeny tpacancel tpauto tptoggle"], ["Away", "z", "afk"], ["Import", "book", "calcentials"]],
-  [["Messages", "mail", "r mail ignore msgtoggle helpop socialspy"], ["Chat", "bubble", "staffchat clearchat mutechat"]],
-  [["Money", "coin", "balance pay paytoggle baltop eco sell worth setworth"], ["Your sky", "moon", "ptime pweather"]],
-  [["Items", "sword", "hat more itemname itemlore repair trash invsee"], ["Moderation", "cross", "mute unmute tempban kickall"]],
-  [["Kits", "chest", "kit kits showkit createkit delkit kitreset"], ["Jails", "bars", "setjail jail unjail jails deljail"]],
+  [["Requests", "letter", "tpa tpahere tpaall tpaccept tpdeny tpacancel tpauto tptoggle"], ["Moderation", "cross", "mute unmute tempban kickall"]],
+  [["Messages", "mail", "r mail ignore msgtoggle helpop socialspy"], ["Kits", "chest", "kit kits showkit createkit delkit kitreset"]],
+  [["Money", "coin", "balance pay paytoggle baltop eco sell worth setworth"], ["Away", "z", "afk"], ["Import", "book", "calcentials"]],
+  [["Items", "sword", "hat more itemname itemlore repair trash invsee"], ["Jails", "bars", "setjail jail unjail jails deljail"]],
+  [["Sky", "moon", "day noon night midnight sun rain thunder ptime pweather"], ["Chat", "bubble", "staffchat clearchat mutechat"]],
   [["Info", "sign", "seen playtime whois near getpos compass depth ping rules motd"]],
   [["Admin", "gear", "heal feed god fly speed flyspeed walkspeed lightning broadcast broadcastworld suicide"]],
 ];
@@ -520,7 +520,7 @@ const IMAGES = {
   "gallery-hero"() {
     const { near } = scene("dusk", 8, { ...GOLDEN, more(g, look, { near }) { street(g, near[100]); zoom(g, 1, 38, near[100], 40, 35, (s, b) => walker(s, 12, b, 0.13, STEVE)); } });
     add(mark(330, "position:absolute;left:66px;top:62px;"));
-    add(el(`<p class="lede" style="left:88px;top:334px;width:1800px;font-size:112px;font-weight:800;letter-spacing:-.04em;color:${NIGHT};text-wrap:nowrap">94 commands. One plugin.</p>`));
+    add(el(`<p class="lede" style="left:88px;top:334px;width:1800px;font-size:112px;font-weight:800;letter-spacing:-.04em;color:${NIGHT};text-wrap:nowrap">101 commands. One plugin.</p>`));
     const y = near[100]; [["/warp", 27], ["/home", 89], ["/kit", 154], ["/sell", 210]].forEach(([s, cx]) => tag(s, cx, y + 14, 0, { css: "font-size:88px;padding:0 22px 8px" }));
   },
   // The menu /homes opens, slot for slot as the plugin lays it out.
@@ -534,7 +534,7 @@ const IMAGES = {
     scene("dusk", 8, { seed: 23, near: [0.055, 0.008, 1.2, 1], far: [0.12, 0.025, 1.7, 2],
       on: [["spruce", 0.02], ["house", 0.08], ["oak", 0.16], ["spruce", 0.36], ["oak", 0.44], ["house", 0.6], ["oak", 0.69], ["spruce", 0.9], ["house", 0.93]] });
     add(mark(58, "position:absolute;left:94px;top:70px;"));
-    add(el(`<h1 style="left:90px;top:160px;font-size:138px;width:1740px">94 commands, one plugin</h1>`));
+    add(el(`<h1 style="left:90px;top:160px;font-size:138px;width:1740px">101 commands, one plugin</h1>`));
     const box = add(el(`<div class="index" style="left:96px;top:334px;width:1728px"></div>`));
     COMMANDS.forEach(col => { const c = el("<div></div>"); col.forEach(([name, pic, list]) => { c.append(el(`<b>${icon(pic, SKY, INK)}${name}</b>`)); list.split(" ").forEach(n => c.append(el(`<span>/${n}</span>`))); }); box.append(c); });
   },
@@ -823,7 +823,7 @@ function trailer() {
     const m = mark(330, `position:absolute;left:${66 - x * 8}px;top:62px;`); m.lastChild.textContent = "calcentials".slice(0, letters);
     texts.push(m.outerHTML + `<p class="lede" style="left:${88 - x * 8}px;top:334px;width:1800px;font-size:112px;font-weight:800;letter-spacing:-.04em;color:${NIGHT};white-space:pre;text-wrap:nowrap">${line}</p>`);
   };
-  const TAG = "94 commands. One plugin.";
+  const TAG = "101 commands. One plugin.";
 
   const scenes = [
     // Home, and into a portal.

@@ -5,12 +5,12 @@
 // cooldowns, random teleport, /top, /bottom, /jump, /r, mail, ignoring, social spy, an economy with
 // /sell and /worth that other plugins can use as a service, mutes, temporary bans and jails, chat
 // formatting, mentions, staff chat, announcements, AFK with auto-AFK, kits (also made in game with
-// /createkit), menus for homes, warps and kits, /hat, /itemname, /invsee and other item commands, a
-// time and weather of your own, /seen, /whois and other information commands, heal, feed, /fly,
-// /speed, god mode, /repair, broadcasts, the MOTD, the rules, and importing homes, warps and balances from
-// EssentialsX. As in EssentialsX, staff can use most of them on other players, and the console can
-// too. Commands Calcite or vanilla already has (game mode shortcuts, /msg, /tell, /time, /weather,
-// /tp, /give, /ban, /kick, /clear, /xp) are left to them.
+// /createkit), menus for homes, warps and kits, /hat, /itemname, /invsee and other item commands,
+// /day, /night, /sun and /rain, a time and weather of your own, /seen, /whois and other information
+// commands, heal, feed, /fly, /speed, god mode, /repair, broadcasts, the MOTD, the rules, and
+// importing homes, warps and balances from EssentialsX. As in EssentialsX, staff can use most of
+// them on other players, and the console can too. Commands Calcite or vanilla already has (game mode
+// shortcuts, /msg, /tell, /time, /weather, /tp, /give, /ban, /kick, /clear, /xp) are left to them.
 //
 // How it stays cheap, following Calcite's rules for plugins:
 // - Region code keeps no state (D42). Everything lives in host-owned records: one saved record per
@@ -56,7 +56,7 @@ import std.yaml.{Yaml, parse as yaml_parse}
 // --- the plugin ----------------------------------------------------------------------------------
 
 /// Every part of the plugin, registered in this order as it loads.
-@plugin(id: "calcentials", name: "Calcentials", version: "0.5.1", api: "1.25")
+@plugin(id: "calcentials", name: "Calcentials", version: "0.6.0", api: "1.25")
 pub struct Calcentials {
     // Config and stored data.
     config: Config
@@ -144,6 +144,8 @@ pub struct Calcentials {
     p_itemlore: PermItemLore
     p_trash: PermTrash
     p_invsee: PermInvsee
+    p_time: PermTime
+    p_weather: PermWeather
     p_ptime: PermPtime
     p_pweather: PermPweather
     p_motd: PermMotd
@@ -244,6 +246,13 @@ pub struct Calcentials {
     c_itemlore: Itemlore
     c_trash: Trash
     c_invsee: Invsee
+    c_day: SetDay
+    c_noon: SetNoon
+    c_night: SetNight
+    c_midnight: SetMidnight
+    c_sun: SetSun
+    c_rain: SetRain
+    c_thunder: SetThunder
     c_ptime: Ptime
     c_pweather: Pweather
     c_motd: Motd
@@ -1158,6 +1167,12 @@ pub struct PermTrash {}
 
 @permission("calcentials.invsee", default: Access.Op, level: 2)
 pub struct PermInvsee {}
+
+@permission("calcentials.time", default: Access.Op, level: 2)
+pub struct PermTime {}
+
+@permission("calcentials.weather", default: Access.Op, level: 2)
+pub struct PermWeather {}
 
 @permission("calcentials.ptime", default: Access.Op, level: 2)
 pub struct PermPtime {}
@@ -7486,6 +7501,60 @@ pub fn inv_open(ctx: RegionCtx, captures: List<u8>) ! AbiError {
     let as_was = loc.text("This is how it was when you opened it.", "显示的是打开时的内容。", "開いたときの中身です。", "Así estaba cuando lo abriste.", "Era assim quando você abriu.")
     _ = try screen.icon(ctx, 53, String("minecraft:spyglass"), LinkedMap<String, Tag>(), "<value>{look}", ["<muted>{as_was}"], "look {m.who}")
     try screen.show(ctx, p)
+}
+
+// --- the world's time and weather ----------------------------------------------------------------
+// These run vanilla's /time and /weather as the console. Calcite's `world_set_time` and
+// `world_set_weather` give a world a time and weather apart from the other worlds', which vanilla's
+// /weather no longer changes, and a time in ticks starts the count of days again.
+
+/// `/day`: makes it morning. The count of days goes on.
+@command("day", requires: "calcentials.time")
+pub fn set_day(ctx: GlobalCtx, src: Source) -> Text ! Text {
+    try ctx.command_run_console("time set day")
+    return good(ctx, language(ctx, asker_of(src)).text("It's day now.", "现在是白天。", "昼にしました。", "Ahora es de día.", "Agora é dia."))
+}
+
+/// `/noon`: makes it noon.
+@command("noon", requires: "calcentials.time")
+pub fn set_noon(ctx: GlobalCtx, src: Source) -> Text ! Text {
+    try ctx.command_run_console("time set noon")
+    return good(ctx, language(ctx, asker_of(src)).text("It's noon now.", "现在是正午。", "正午にしました。", "Ahora es mediodía.", "Agora é meio-dia."))
+}
+
+/// `/night`: makes it night.
+@command("night", requires: "calcentials.time")
+pub fn set_night(ctx: GlobalCtx, src: Source) -> Text ! Text {
+    try ctx.command_run_console("time set night")
+    return good(ctx, language(ctx, asker_of(src)).text("It's night now.", "现在是夜晚。", "夜にしました。", "Ahora es de noche.", "Agora é noite."))
+}
+
+/// `/midnight`: makes it midnight.
+@command("midnight", requires: "calcentials.time")
+pub fn set_midnight(ctx: GlobalCtx, src: Source) -> Text ! Text {
+    try ctx.command_run_console("time set midnight")
+    return good(ctx, language(ctx, asker_of(src)).text("It's midnight now.", "现在是午夜。", "真夜中にしました。", "Ahora es medianoche.", "Agora é meia-noite."))
+}
+
+/// `/sun`: clears the weather, for as long as vanilla's `/weather clear` does.
+@command("sun", requires: "calcentials.weather")
+pub fn set_sun(ctx: GlobalCtx, src: Source) -> Text ! Text {
+    try ctx.command_run_console("weather clear")
+    return good(ctx, language(ctx, asker_of(src)).text("The weather is clear now.", "天气已放晴。", "晴れにしました。", "Ahora el cielo está despejado.", "Agora o céu está limpo."))
+}
+
+/// `/rain`: makes it rain.
+@command("rain", requires: "calcentials.weather", aliases: "storm")
+pub fn set_rain(ctx: GlobalCtx, src: Source) -> Text ! Text {
+    try ctx.command_run_console("weather rain")
+    return good(ctx, language(ctx, asker_of(src)).text("It's raining now.", "现在下雨了。", "雨にしました。", "Ahora está lloviendo.", "Agora está chovendo."))
+}
+
+/// `/thunder`: starts a thunderstorm.
+@command("thunder", requires: "calcentials.weather")
+pub fn set_thunder(ctx: GlobalCtx, src: Source) -> Text ! Text {
+    try ctx.command_run_console("weather thunder")
+    return good(ctx, language(ctx, asker_of(src)).text("There's a thunderstorm now.", "现在是雷暴天气。", "雷雨にしました。", "Ahora hay tormenta.", "Agora há uma tempestade."))
 }
 
 // --- your own time and weather -------------------------------------------------------------------

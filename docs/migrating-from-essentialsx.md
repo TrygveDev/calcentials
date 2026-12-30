@@ -87,6 +87,8 @@ Only homes, warps and balances import. Kits, kit cooldowns and the rest of Essen
 | `essentials.itemlore` | `calcentials.itemlore` |
 | `essentials.disposal` | `calcentials.trash` |
 | `essentials.invsee` | `calcentials.invsee` |
+| `essentials.time.set` | `calcentials.time` |
+| `essentials.weather`, `essentials.thunder` | `calcentials.weather` |
 | `essentials.ptime` | `calcentials.ptime` |
 | `essentials.pweather` | `calcentials.pweather` |
 | `essentials.motd` | `calcentials.motd` |
@@ -152,7 +154,7 @@ Calcite and vanilla Minecraft already have many EssentialsX commands. Calcential
 
 - Game modes: Calcite's `/gmc`, `/gms`, `/gma`, `/gmsp`
 - Private messages: vanilla `/msg`, `/tell`, `/w`. Calcentials's `/r` works with them.
-- Time and weather: vanilla `/time` and `/weather`
+- Time and weather with an argument: vanilla `/time` and `/weather`. Calcentials has `/day`, `/night`, `/sun`, `/rain` and [a few more](commands.md#time-and-weather).
 
 ## Not ported yet
 
